@@ -83,7 +83,7 @@ struct DynamicsConfig {
     aliases = [(format = "ini", section = "Dynamics", key = "time_step")]
   );
   temperatureK @2 :Float64 = 300.0 $Common.mutability(mutableLive) $Common.meta(dimension = temperature, unit = kelvin);
-  boltzmannConstantEvPerK @3 :Float64 = 8.617333262e-5 $Common.mutability(restartOnly) $Common.meta(dimension = entropyHeatCapacity, unit = evPerKelvin);
+  boltzmannConstantEvPerK @3 :Float64 = 8.617333262145177e-5 $Common.mutability(restartOnly) $Common.meta(dimension = entropyHeatCapacity, unit = evPerKelvin);
   pimdBeads @4 :UInt16 = 1 $Common.mutability(restartOnly) $Common.meta(
     aliases = [(format = "ini", section = "Dynamics", key = "beads")]
   );

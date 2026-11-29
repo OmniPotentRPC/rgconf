@@ -757,6 +757,21 @@ fn lineb_example_ini_file_resolves() {
 }
 
 #[test]
+fn boltzmann_defaults_are_the_si_value() {
+    // k_B / e = 1.380649e-23 / 1.602176634e-19 = 8.617333262145177433...e-5 eV/K;
+    // the nearest double is 0x3F16_96FE_94E2_CF9E.
+    const SI_BITS: u64 = 0x3F16_96FE_94E2_CF9E;
+    assert_eq!(8.617333262145177e-5_f64.to_bits(), SI_BITS);
+    let resolution = resolved(Profile::RgconfCanonical);
+    for key in ["dynamics.boltzmannConstantEvPerK", "lineb.boltzmann"] {
+        match field(&resolution, key).value {
+            ParamValue::Float(value) => assert_eq!(value.to_bits(), SI_BITS, "{key} = {value:e}"),
+            ref other => panic!("{key} is not a float: {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn lineb_overlay_overrides_energy_and_tolerances() {
     let base = "\
 [Main]\n\
