@@ -171,6 +171,14 @@ example, =rgconf describe lineb.imageHessianStep= explains the displacement
 used to form image Hessians, its lower bound and how to select the solver
 default. Use =rgconf explain= to see the value selected for a particular run.
 
+* eOn server sections
+
+=akmc=, =coarseGraining= and =amsel= hold the keys of the eOn server sections =[AKMC]=, =[Coarse Graining]= and =[amsel]=, with the defaults of =eon/config.yaml=, which =eon/config.py= reads at run time. Each key has an INI alias with the eOn section and name. rgconf carries the names and defaults. It does not import eOn, and eOn does not read rgconf.
+
+=akmc.thermallyAccessibleWindow= and =akmc.thermallyAccessibleBuffer= are multiples of kT, not energies. =akmc.confidenceScheme= defaults to =old= and =akmc.maxKmcSteps= to 0, which sets no step limit. The eOn pydantic model gives =new= for the scheme, and the configuration file reader does not use that model.
+
+The values of =akmc.confidenceScheme=, =coarseGraining.superbasinScheme=, =amsel.onError=, =amsel.stateConfidence=, =amsel.displacement= and =amsel.activeAtoms= are text with the eOn spelling, such as =good-turing=. The schema does not list the allowed values, so eOn rejects a wrong one, not the resolver.
+
 * Public Rust types
 
 =RuntimeConfig=, =ConvergenceConfig=, =OptimizerConfig=, =LbfgsConfig=, =FireConfig=, =HandoffConfig=, =BandConfig=, =SpringConfig=, =ClimbingImageConfig=, =UnitSystem=, and =RgConf= are =#[non_exhaustive]=, implement =Default=, and expose =with_*= setters. With =--features capnp-wire=, the crate also exposes generated Cap'n Proto wire modules (=rgconf::descriptor_capnp=, =rgconf::band_capnp=, =rgconf::rgconf_capnp=, and siblings) directly from the single-source schemas under =crates/rgconf-core/schema/=.

@@ -756,6 +756,393 @@ fn lineb_example_ini_file_resolves() {
     );
 }
 
+/// The eOn server sections `[AKMC]`, `[Coarse Graining]` and `[amsel]`:
+/// section, INI key, canonical key, default, a non-default INI value and
+/// what it resolves to. Keys and defaults are those of eOn's
+/// `eon/config.yaml`, which `eon/config.py` reads at run time.
+fn eon_server_section_rows() -> Vec<(
+    &'static str,
+    &'static str,
+    &'static str,
+    ParamValue,
+    &'static str,
+    ParamValue,
+)> {
+    vec![
+        (
+            "AKMC",
+            "confidence",
+            "akmc.confidence",
+            ParamValue::Float(0.99),
+            "0.95",
+            ParamValue::Float(0.95),
+        ),
+        (
+            "AKMC",
+            "server_side_process_search",
+            "akmc.serverSideProcessSearch",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+        (
+            "AKMC",
+            "max_kmc_steps",
+            "akmc.maxKmcSteps",
+            ParamValue::Uint(0),
+            "250",
+            ParamValue::Uint(250),
+        ),
+        (
+            "AKMC",
+            "confidence_scheme",
+            "akmc.confidenceScheme",
+            ParamValue::Text("old".into()),
+            "amsel",
+            ParamValue::Text("amsel".into()),
+        ),
+        (
+            "AKMC",
+            "thermally_accessible_window",
+            "akmc.thermallyAccessibleWindow",
+            ParamValue::Float(20.0),
+            "25",
+            ParamValue::Float(25.0),
+        ),
+        (
+            "AKMC",
+            "thermally_accessible_buffer",
+            "akmc.thermallyAccessibleBuffer",
+            ParamValue::Float(0.0),
+            "1.5",
+            ParamValue::Float(1.5),
+        ),
+        (
+            "AKMC",
+            "confidence_correction",
+            "akmc.confidenceCorrection",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+        (
+            "AKMC",
+            "max_rate",
+            "akmc.maxRatePerSecond",
+            ParamValue::Float(0.0),
+            "1e12",
+            ParamValue::Float(1e12),
+        ),
+        (
+            "AKMC",
+            "eq_rate",
+            "akmc.eqRatePerSecond",
+            ParamValue::Float(0.0),
+            "1e10",
+            ParamValue::Float(1e10),
+        ),
+        (
+            "Coarse Graining",
+            "use_mcamc",
+            "coarseGraining.useMcamc",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+        (
+            "Coarse Graining",
+            "state_file",
+            "coarseGraining.stateFile",
+            ParamValue::Text("superbasin".into()),
+            "basins",
+            ParamValue::Text("basins".into()),
+        ),
+        (
+            "Coarse Graining",
+            "superbasin_scheme",
+            "coarseGraining.superbasinScheme",
+            ParamValue::Text("transition_counting".into()),
+            "energy_level",
+            ParamValue::Text("energy_level".into()),
+        ),
+        (
+            "Coarse Graining",
+            "max_size",
+            "coarseGraining.maxSize",
+            ParamValue::Uint(0),
+            "40",
+            ParamValue::Uint(40),
+        ),
+        (
+            "Coarse Graining",
+            "number_of_transitions",
+            "coarseGraining.numberOfTransitions",
+            ParamValue::Uint(5),
+            "8",
+            ParamValue::Uint(8),
+        ),
+        (
+            "Coarse Graining",
+            "energy_increment",
+            "coarseGraining.energyIncrementEv",
+            ParamValue::Float(0.01),
+            "0.02",
+            ParamValue::Float(0.02),
+        ),
+        (
+            "Coarse Graining",
+            "rate_threshold",
+            "coarseGraining.rateThresholdPerSecond",
+            ParamValue::Float(1.0e9),
+            "2.0e8",
+            ParamValue::Float(2.0e8),
+        ),
+        (
+            "Coarse Graining",
+            "superbasin_confidence",
+            "coarseGraining.superbasinConfidence",
+            ParamValue::Bool(true),
+            "false",
+            ParamValue::Bool(false),
+        ),
+        (
+            "Coarse Graining",
+            "use_askmc",
+            "coarseGraining.useAskmc",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+        (
+            "Coarse Graining",
+            "askmc_confidence",
+            "coarseGraining.askmcConfidence",
+            ParamValue::Float(0.9),
+            "0.8",
+            ParamValue::Float(0.8),
+        ),
+        (
+            "Coarse Graining",
+            "askmc_barrier_raise_param",
+            "coarseGraining.askmcBarrierRaiseParam",
+            ParamValue::Float(1.5),
+            "1.25",
+            ParamValue::Float(1.25),
+        ),
+        (
+            "Coarse Graining",
+            "askmc_high_barrier_def",
+            "coarseGraining.askmcHighBarrierDef",
+            ParamValue::Float(2.0),
+            "3.0",
+            ParamValue::Float(3.0),
+        ),
+        (
+            "Coarse Graining",
+            "askmc_barrier_test_on",
+            "coarseGraining.askmcBarrierTestOn",
+            ParamValue::Bool(true),
+            "false",
+            ParamValue::Bool(false),
+        ),
+        (
+            "Coarse Graining",
+            "askmc_connections_test_on",
+            "coarseGraining.askmcConnectionsTestOn",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+        (
+            "amsel",
+            "discover_decide",
+            "amsel.discoverDecide",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+        (
+            "amsel",
+            "e_min_init",
+            "amsel.eMinInitEv",
+            ParamValue::Float(0.5),
+            "0.4",
+            ParamValue::Float(0.4),
+        ),
+        (
+            "amsel",
+            "e_min_step",
+            "amsel.eMinStepEv",
+            ParamValue::Float(0.05),
+            "0.025",
+            ParamValue::Float(0.025),
+        ),
+        (
+            "amsel",
+            "e_min_floor",
+            "amsel.eMinFloorEv",
+            ParamValue::Float(0.05),
+            "0.1",
+            ParamValue::Float(0.1),
+        ),
+        (
+            "amsel",
+            "cv_threshold",
+            "amsel.cvThreshold",
+            ParamValue::Float(10.0),
+            "4.0",
+            ParamValue::Float(4.0),
+        ),
+        (
+            "amsel",
+            "on_error",
+            "amsel.onError",
+            ParamValue::Text("fallback_single".into()),
+            "raise",
+            ParamValue::Text("raise".into()),
+        ),
+        (
+            "amsel",
+            "state_confidence",
+            "amsel.stateConfidence",
+            ParamValue::Text("heuristic".into()),
+            "good-turing",
+            ParamValue::Text("good-turing".into()),
+        ),
+        (
+            "amsel",
+            "reverse_barrier_tolerance",
+            "amsel.reverseBarrierToleranceEv",
+            ParamValue::Float(0.02),
+            "0.03",
+            ParamValue::Float(0.03),
+        ),
+        (
+            "amsel",
+            "displacement",
+            "amsel.displacement",
+            ParamValue::Text("eon".into()),
+            "direction_cover",
+            ParamValue::Text("direction_cover".into()),
+        ),
+        (
+            "amsel",
+            "active_atoms",
+            "amsel.activeAtoms",
+            ParamValue::Text("decaf_clustering".into()),
+            "median_outlier",
+            ParamValue::Text("median_outlier".into()),
+        ),
+        (
+            "amsel",
+            "direction_seed",
+            "amsel.directionSeed",
+            ParamValue::Uint(0),
+            "17",
+            ParamValue::Uint(17),
+        ),
+        (
+            "amsel",
+            "discover_wait_for_confidence",
+            "amsel.discoverWaitForConfidence",
+            ParamValue::Bool(false),
+            "true",
+            ParamValue::Bool(true),
+        ),
+    ]
+}
+
+#[test]
+fn eon_server_sections_hold_the_eon_defaults() {
+    let cat = catalog().expect("catalog");
+    for profile in [
+        Profile::RgconfCanonical,
+        Profile::EonLegacyIni,
+        Profile::EonServerYaml,
+    ] {
+        let resolution = resolved(profile);
+        for (section, ini_key, key, default, _, _) in eon_server_section_rows() {
+            assert_eq!(
+                field(&resolution, key).value,
+                default,
+                "{key} under {}",
+                profile.name()
+            );
+            let spec = cat.get(key).unwrap_or_else(|| panic!("missing spec {key}"));
+            assert_eq!(spec.default_value, default, "{key}");
+            assert!(
+                spec.aliases.iter().any(|alias| alias.format == "ini"
+                    && alias.section == section
+                    && alias.key == ini_key),
+                "{key} lacks the alias [{section}] {ini_key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn eon_server_sections_cover_every_key_of_their_struct() {
+    let cat = catalog().expect("catalog");
+    let rows = eon_server_section_rows();
+    for (prefix, count) in [("akmc.", 9), ("coarseGraining.", 14), ("amsel.", 12)] {
+        let mut expected: Vec<&str> = rows
+            .iter()
+            .map(|row| row.2)
+            .filter(|key| key.starts_with(prefix))
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(expected.len(), count, "{prefix}");
+        let mut found: Vec<&str> = cat
+            .params
+            .iter()
+            .map(|spec| spec.key.as_str())
+            .filter(|key| key.starts_with(prefix))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, expected, "{prefix}");
+    }
+}
+
+#[test]
+fn eon_server_sections_load_from_ini() {
+    let mut text = String::new();
+    let mut section = "";
+    for (name, ini_key, _, _, raw, _) in eon_server_section_rows() {
+        if name != section {
+            text.push_str(&format!("[{name}]\n"));
+            section = name;
+        }
+        text.push_str(&format!("{ini_key} = {raw}\n"));
+    }
+    let mut resolver = Resolver::new(Profile::EonServerYaml);
+    resolver
+        .merge_ini(ConfigLayer::JobConfigFile, &text, "config.ini")
+        .unwrap();
+    let resolution = resolver.resolve().unwrap();
+    for (_, _, key, _, _, expected) in eon_server_section_rows() {
+        assert_eq!(field(&resolution, key).value, expected, "{key}");
+        assert_eq!(
+            field(&resolution, key).status,
+            ValueStatus::ExplicitlySet,
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn eon_thermal_window_is_a_multiple_of_kt() {
+    let cat = catalog().expect("catalog");
+    for key in [
+        "akmc.thermallyAccessibleWindow",
+        "akmc.thermallyAccessibleBuffer",
+    ] {
+        let spec = cat.get(key).unwrap_or_else(|| panic!("missing spec {key}"));
+        assert_eq!(spec.dimension, "dimensionless", "{key}");
+        assert_eq!(spec.unit, "none", "{key}");
+    }
+    assert!(cat.get("akmc.thermallyAccessibleWindowEv").is_none());
+}
+
 #[test]
 fn boltzmann_defaults_are_the_si_value() {
     // k_B / e = 1.380649e-23 / 1.602176634e-19 = 8.617333262145177433...e-5 eV/K;

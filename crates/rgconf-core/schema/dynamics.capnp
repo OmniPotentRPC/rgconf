@@ -475,14 +475,54 @@ struct HyperdynamicsConfig {
   bondBoostRcutAngstrom @7 :Float64 = 3.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
 }
 
+# eOn server `[AKMC]` section. Keys and defaults are those of eon/config.yaml,
+# which eon/config.py reads at run time.
 struct AkmcConfig {
-  confidence @0 :Float64 = 0.99 $Common.mutability(mutableLive);
-  thermallyAccessibleWindowEv @1 :Float64 = 20.0 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
-  maxEnersEv @2 :Float64 = 999999.0 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
-  serverSideProcessSearch @3 :Bool = false $Common.mutability(restartOnly);
-  confidenceScheme @4 :Text = "new" $Common.mutability(mutableLive);
-  confidenceCorrection @5 :Bool = false $Common.mutability(mutableLive);
-  maxKmcSteps @6 :UInt64 = 100 $Common.mutability(mutableLive);
+  confidence @0 :Float64 = 0.99 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "AKMC", key = "confidence")]
+  );
+  # Multiples of kT above the lowest barrier of a state, not an energy in eV.
+  # The field was `thermallyAccessibleWindowEv` in 0.1.0.
+  thermallyAccessibleWindow @1 :Float64 = 20.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = dimensionless,
+    unit = none,
+    aliases = [(format = "ini", section = "AKMC", key = "thermally_accessible_window")],
+    doc = "Width of the thermally accessible window in multiples of kT."
+  );
+  # Was `maxEnersEv`, which no eOn key defines.
+  retiredMaxEnersEv @2 :Void;
+  serverSideProcessSearch @3 :Bool = false $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "AKMC", key = "server_side_process_search")]
+  );
+  # One of old, new, sampling, dynamics, amsel.
+  confidenceScheme @4 :Text = "old" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "AKMC", key = "confidence_scheme")]
+  );
+  confidenceCorrection @5 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "AKMC", key = "confidence_correction")]
+  );
+  # Zero runs without a step limit.
+  maxKmcSteps @6 :UInt64 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "AKMC", key = "max_kmc_steps")]
+  );
+  thermallyAccessibleBuffer @7 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = dimensionless,
+    unit = none,
+    aliases = [(format = "ini", section = "AKMC", key = "thermally_accessible_buffer")],
+    doc = "Buffer beyond the thermally accessible window in multiples of kT."
+  );
+  # Zero leaves rates uncapped.
+  maxRatePerSecond @8 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "AKMC", key = "max_rate")]
+  );
+  # Zero leaves fast forward and reverse pairs as they are.
+  eqRatePerSecond @9 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "AKMC", key = "eq_rate")]
+  );
 }
 
 struct KdbConfig {
@@ -501,20 +541,120 @@ struct RecyclingConfig {
   moveDistanceAngstrom @2 :Float64 = 0.2 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
 }
 
+# eOn server `[Coarse Graining]` section. Keys and defaults are those of
+# eon/config.yaml. The six members of 0.1.0 named no eOn key and are retired.
 struct CoarseGrainingConfig {
-  useMilestones @0 :Bool = false $Common.mutability(mutableLive);
-  rateMethod @1 :Text = "novotny" $Common.mutability(mutableLive);
-  absorbingRadius @2 :UInt32 = 1 $Common.mutability(mutableLive);
-  projectNotTransient @3 :Bool = false $Common.mutability(mutableLive);
-  energyWindowEv @4 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
-  useAmsel @5 :Bool = false $Common.mutability(mutableLive);
+  retiredUseMilestones @0 :Void;
+  retiredRateMethod @1 :Void;
+  retiredAbsorbingRadius @2 :Void;
+  retiredProjectNotTransient @3 :Void;
+  retiredEnergyWindowEv @4 :Void;
+  retiredUseAmsel @5 :Void;
+  useMcamc @6 :Bool = false $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "use_mcamc")]
+  );
+  stateFile @7 :Text = "superbasin" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "state_file")]
+  );
+  # One of transition_counting, energy_level, rate.
+  superbasinScheme @8 :Text = "transition_counting" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "superbasin_scheme")]
+  );
+  # Zero leaves the superbasin size unbounded.
+  maxSize @9 :UInt32 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "max_size")]
+  );
+  numberOfTransitions @10 :UInt32 = 5 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "number_of_transitions")]
+  );
+  energyIncrementEv @11 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "Coarse Graining", key = "energy_increment")]
+  );
+  rateThresholdPerSecond @12 :Float64 = 1.0e9 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "Coarse Graining", key = "rate_threshold")]
+  );
+  superbasinConfidence @13 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "superbasin_confidence")]
+  );
+  useAskmc @14 :Bool = false $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "use_askmc")]
+  );
+  askmcConfidence @15 :Float64 = 0.9 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "askmc_confidence")]
+  );
+  askmcBarrierRaiseParam @16 :Float64 = 1.5 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "askmc_barrier_raise_param")]
+  );
+  askmcHighBarrierDef @17 :Float64 = 2.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "askmc_high_barrier_def")]
+  );
+  askmcBarrierTestOn @18 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "askmc_barrier_test_on")]
+  );
+  askmcConnectionsTestOn @19 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Coarse Graining", key = "askmc_connections_test_on")]
+  );
 }
 
+# eOn server `[amsel]` section. Keys and defaults are those of eon/config.yaml.
+# The four members of 0.1.0 named no eOn key and are retired.
 struct AmselConfig {
-  rateErrorTolerance @0 :Float64 = 0.2 $Common.mutability(mutableLive);
-  probabilityFluxShare @1 :Float64 = 0.99 $Common.mutability(mutableLive);
-  equilibriumCheckSteps @2 :UInt32 = 10 $Common.mutability(mutableLive);
-  equilibriumTolerance @3 :Float64 = 0.05 $Common.mutability(mutableLive);
+  retiredRateErrorTolerance @0 :Void;
+  retiredProbabilityFluxShare @1 :Void;
+  retiredEquilibriumCheckSteps @2 :Void;
+  retiredEquilibriumTolerance @3 :Void;
+  discoverDecide @4 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "discover_decide")]
+  );
+  eMinInitEv @5 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "amsel", key = "e_min_init")]
+  );
+  eMinStepEv @6 :Float64 = 0.05 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "amsel", key = "e_min_step")]
+  );
+  eMinFloorEv @7 :Float64 = 0.05 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "amsel", key = "e_min_floor")]
+  );
+  cvThreshold @8 :Float64 = 10.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "cv_threshold")]
+  );
+  # One of fallback_single, unavailable_mcamc, raise.
+  onError @9 :Text = "fallback_single" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "on_error")]
+  );
+  # One of heuristic, good-turing, reverse-capped, two-sided.
+  stateConfidence @10 :Text = "heuristic" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "state_confidence")]
+  );
+  reverseBarrierToleranceEv @11 :Float64 = 0.02 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "amsel", key = "reverse_barrier_tolerance")]
+  );
+  # One of eon, direction_cover.
+  displacement @12 :Text = "eon" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "displacement")]
+  );
+  # One of decaf_clustering, median_outlier.
+  activeAtoms @13 :Text = "decaf_clustering" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "active_atoms")]
+  );
+  directionSeed @14 :UInt64 = 0 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "direction_seed")]
+  );
+  discoverWaitForConfidence @15 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "amsel", key = "discover_wait_for_confidence")]
+  );
 }
 
 struct BgsdConfig {
