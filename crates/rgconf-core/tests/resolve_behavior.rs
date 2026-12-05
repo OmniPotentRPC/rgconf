@@ -1111,7 +1111,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("neighbors", 11),
     ];
     assert_eq!(capabilities_operation_ordinals(schema), expected);
-    assert!(schema.contains("const protocolMinor :UInt16 = 5;"));
+    assert!(schema.contains("const protocolMinor :UInt16 = 6;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
     ));
@@ -1125,6 +1125,39 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
     ] {
         assert!(schema.contains(name), "missing {name}");
     }
+}
+
+/// `unknown` is ordinal 0, so a message that predates the field decodes
+/// as unclassified. `unsupported` and `supported` follow it.
+#[test]
+fn capabilities_periodic_support_defaults_to_unknown() {
+    let schema = include_str!("../schema/potential.capnp");
+    assert!(schema.contains("periodic @21 :PeriodicSupport = unknown;"));
+    let start = schema
+        .find("enum PeriodicSupport {")
+        .expect("PeriodicSupport");
+    let body = &schema[start + "enum PeriodicSupport {".len()..];
+    let body = body.split('}').next().expect("PeriodicSupport close");
+    let mut ordinals = Vec::new();
+    for raw in body.lines() {
+        let line = raw.split('#').next().expect("line").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut words = line.trim_end_matches(';').split_whitespace();
+        let name = words.next().expect("enumerant name");
+        let ordinal = words.next().expect("enumerant ordinal");
+        assert!(
+            ordinal.starts_with('@') && words.next().is_none(),
+            "enumerant {name} is not a bare ordinal"
+        );
+        let number = ordinal[1..].parse().expect("ordinal number");
+        ordinals.push((name, number));
+    }
+    assert_eq!(
+        ordinals,
+        [("unknown", 0u16), ("unsupported", 1), ("supported", 2),]
+    );
 }
 
 /// The neighbour declaration grows at the end: the fields rgpot compiled
