@@ -67,8 +67,8 @@ The ``orca`` arm (``PotentialConfig`` 31, ``PotentialSpec`` 7) with ``ORCAParams
 The ``qmcpack`` arm (``PotentialConfig`` 32) with ``QmcpackParams`` is the configuration of the ``qmcpackc`` engine shim, which runs QMCPACK either as a child process for each section or in the calling process with the system kept loaded between sections. Its reply carries ``PotentialResult.energyUncertainty`` (33), ``energySamples`` (34) and ``forcesValid`` (35) set to false, and its ``Capabilities`` set ``energyStochastic`` (20).
 
 ``Capabilities.periodic`` (21) is ``PeriodicSupport``, and the default is ``unknown``.
-An older server never writes the field.
-A client reading a reply with the field missing gets the default ``unknown``.
+A server that predates the field does not write it, and a server that answers ``unknown`` leaves it at the default, so a client reading either reply gets ``unknown``.
+A reply with the field missing therefore does not mean the server predates the field; it means the server did not report a classification.
 ``supported`` means the potential applies periodic boundaries.
 ``unsupported`` means it does not.
 The potentials schema protocol minor is 6.

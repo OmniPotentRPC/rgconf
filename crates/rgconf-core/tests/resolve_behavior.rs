@@ -1127,8 +1127,9 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
     }
 }
 
-/// `unknown` is ordinal 0, so a message that predates the field decodes
-/// as unclassified. `unsupported` and `supported` follow it.
+/// `unknown` is ordinal 0, so a server that predates the field, and one
+/// that answers `unknown`, both read back as `unknown`. `unsupported` and
+/// `supported` follow it.
 #[test]
 fn capabilities_periodic_support_defaults_to_unknown() {
     let schema = include_str!("../schema/potential.capnp");
