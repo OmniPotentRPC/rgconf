@@ -114,10 +114,11 @@ struct Capabilities {
   buildVersion   @18 :Text; # Version of the build that produced this message; empty when unknown.
   buildRevision  @19 :Text; # Source revision of that build (e.g. a git commit); empty when unknown.
   energyStochastic @20 :Bool = false; # Protocol minor 5: energy is a statistical estimate and every result carries energyUncertainty.
-  periodic @21 :PeriodicSupport = unknown; # Protocol minor 6: whether the potential applies periodic boundaries. unknown is the default, so a server that predates the field stays unclassified.
+  periodic @21 :PeriodicSupport = unknown; # Protocol minor 6: whether the potential applies periodic boundaries. An older server never writes the field. A client reading a reply with the field missing gets the default unknown.
 
   # Whether the potential applies periodic boundaries.
-  # A server that predates the field decodes as unknown.
+  # An older server never writes the field. A client reading a reply
+  # with the field missing gets the default unknown.
   enum PeriodicSupport {
     unknown @0; # The server did not say whether the potential applies periodic boundaries.
     unsupported @1; # The potential does not apply periodic boundaries.
