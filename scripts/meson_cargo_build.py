@@ -18,10 +18,11 @@ def main() -> None:
         env[linker_key] = linker
     command = [
         cargo,
-        "build",
+        "rustc",
         "--locked",
         "-p",
         "rgconf-c-abi",
+        "--lib",
         "--manifest-path",
         str(Path(source) / "Cargo.toml"),
         "--target-dir",
@@ -29,6 +30,12 @@ def main() -> None:
     ]
     if profile == "release":
         command.append("--release")
+    rustc_args = ["--crate-type=cdylib", "--crate-type=staticlib"]
+    if sys.platform.startswith("linux"):
+        rustc_args.append(f"-Clink-arg=-Wl,-soname,{shared_name}")
+    elif sys.platform == "darwin":
+        rustc_args.append(f"-Clink-arg=-Wl,-install_name,@rpath/{shared_name}")
+    command.extend(["--", *rustc_args])
     subprocess.run(command, check=True, env=env)
     built = Path(target) / profile
     shutil.copy2(built / shared_name, out_shared)
