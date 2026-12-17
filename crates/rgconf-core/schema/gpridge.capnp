@@ -41,6 +41,11 @@ enum MetatomicSo3Policy {
   always @2;
 }
 
+enum VibrationalStencil {
+  full @0;
+  vibrational @1;
+}
+
 # Only gpridge-specific band execution controls not already in Band.BandConfig.
 # `band.nimages` resolves into `canonical.band.imageCount = nimages + 2` (10 for default 8).
 struct GpridgeBandExtensions {
@@ -91,6 +96,10 @@ struct GpridgeBandExtensions {
     aliases = [(format = "toml", section = "oracle.metatomic", key = "so3_policy")],
     cliFlags = ["--metatomic-so3-policy"]
   );
+  vibrationalStencil @11 :VibrationalStencil = full $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "toml", section = "band", key = "vibrational_stencil")],
+    cliFlags = ["--vibrational-stencil"]
+  );
 }
 
 struct GpridgeRunConfig {
@@ -110,6 +119,10 @@ struct GpridgeRunConfig {
     aliases = [(format = "toml", section = "run", key = "trace_con_output")],
     cliFlags = ["--trace-con"]
   );
+  gpInit @4 :Text = "" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "toml", section = "run", key = "gp_init")],
+    cliFlags = ["--gp-init"]
+  );
 }
 
 # Isolated legacy gprd wire transport fields (not part of resolved GpridgeConfig).
@@ -125,6 +138,13 @@ struct LegacyDimerWireExtras {
   debugOutputDirectory @8 :Text = "";
   profileDimerTimes @9 :Bool = false;
   runSelector @10 :Int32 = 0;
+  debugPosFile @11 :Text = "";
+  debugEnergyFile @12 :Text = "";
+  debugGradFile @13 :Text = "";
+  debugOutExt @14 :Text = "";
+  debugOffsetMidPoint @15 :Float64 = 0.0;
+  debugDy @16 :Float64 = 0.0;
+  debugDz @17 :Float64 = 0.0;
 }
 
 # Unconsumed legacy keys. They still load, and the resolver marks them
@@ -135,7 +155,8 @@ struct GpridgeDeprecated {
     deprecationReason = "The band solver does not read ci_stability_count.",
     doc = "Retained so older gpridge job files keep loading.",
     aliases = [
-      (format = "toml", section = "band", key = "ci_stability_count", deprecated = true, deprecationNote = "Ignored by the solver. Remove it from the job file.")
+      (format = "toml", section = "band", key = "ci_stability_count", deprecated = true, deprecationNote = "Ignored by the solver. Remove it from the job file."),
+      (format = "toml", section = "band.mmf", key = "ci_stability_count", deprecated = true, deprecationNote = "Ignored by the solver. Remove it from the job file.")
     ]
   );
   usePrune @1 :Bool = false $Common.mutability(mutableLive) $Common.meta(
@@ -143,8 +164,10 @@ struct GpridgeDeprecated {
     deprecationReason = "The band solver does not read use_prune.",
     doc = "Retained so older gpridge job files keep loading.",
     aliases = [
-      (format = "toml", section = "band", key = "use_prune", deprecated = true, deprecationNote = "Ignored by the solver. Remove it from the job file.")
-    ]
+      (format = "toml", section = "band", key = "use_prune", deprecated = true, deprecationNote = "Ignored by the solver. Remove it from the job file."),
+      (format = "toml", section = "run", key = "use_prune", deprecated = true, deprecationNote = "Ignored by the solver. Remove it from the job file.")
+    ],
+    cliFlags = ["--use-prune"]
   );
 }
 

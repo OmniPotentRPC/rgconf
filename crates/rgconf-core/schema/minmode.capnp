@@ -222,6 +222,14 @@ struct GprDimerConfig {
   pruneBegin @18 :UInt32 = 30 $Common.mutability(mutableLive);
   pruneMaxVals @19 :UInt32 = 10 $Common.mutability(mutableLive);
   pruneThreshold @20 :Float64 = 1e-4 $Common.mutability(mutableLive);
+  # Appended for gpridge binary dimer wire parity (ordinals @0..@20 stay put).
+  initialRotationMaxIterations @21 :UInt32 = 6 $Common.mutability(mutableLive);
+  initialRotationConvergenceAngleRad @22 :Float64 = 0.0873 $Common.mutability(mutableLive);
+  relaxationMaxRotationIterations @23 :UInt32 = 10 $Common.mutability(mutableLive);
+  warmupFromInitialLocation @24 :Bool = false $Common.mutability(restartOnly);
+  warmupFromInitHyperparameters @25 :Bool = false $Common.mutability(restartOnly);
+  rotremThreshold @26 :Float64 = 50000.0 $Common.mutability(mutableLive);
+  midpointMaxDispAngstrom @27 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
 }
 
 struct GprDimerPatch {
@@ -246,6 +254,13 @@ struct GprDimerPatch {
   pruneBegin @18 :Common.OptUInt32;
   pruneMaxVals @19 :Common.OptUInt32;
   pruneThreshold @20 :Common.OptFloat64;
+  initialRotationMaxIterations @21 :Common.OptUInt32;
+  initialRotationConvergenceAngleRad @22 :Common.OptFloat64;
+  relaxationMaxRotationIterations @23 :Common.OptUInt32;
+  warmupFromInitialLocation @24 :Common.OptBool;
+  warmupFromInitHyperparameters @25 :Common.OptBool;
+  rotremThreshold @26 :Common.OptFloat64;
+  midpointMaxDispAngstrom @27 :Common.OptFloat64;
 }
 
 struct IndexKConfig {

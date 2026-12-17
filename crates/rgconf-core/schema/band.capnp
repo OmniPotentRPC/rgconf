@@ -89,7 +89,7 @@ struct SpringConfig {
     aliases = [
       (format = "ini", section = "Nudged Elastic Band", key = "energy_weighted"),
       (format = "ini", section = "Nudged Elastic Band", key = "om_spring"),
-      (format = "toml", section = "band", key = "geometric_spring")
+      (format = "toml", section = "band", key = "geometric_spring", transform = "bool_to_geometric_spring")
     ],
     cliFlags = ["--geometric-spring"]
   );
@@ -110,7 +110,7 @@ struct SpringConfig {
     bounds = (hasMinExclusive = true, minExclusive = 0.0),
     aliases = [
       (format = "ini", section = "Nudged Elastic Band", key = "ew_ksp_min"),
-      (format = "toml", section = "band", key = "spring_constant_min")
+      (format = "toml", section = "band", key = "spring_constant_min", transform = "negative_as_unset")
     ],
     cliFlags = ["--spring-constant-min"],
     defaultKind = resolverDerived,
@@ -210,8 +210,13 @@ struct ClimbingImageConfig {
   peakPolicy @7 :PeakSelectionPolicy = globalMaxEnergy $Common.mutability(betweenStepsWithHook);
   maxClimbingPeaks @8 :UInt16 = 1 $Common.mutability(betweenStepsWithHook);
   convergedOnlyOnClimbingImage @9 :Bool = false $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "toml", section = "band", key = "climbing_image_converged_only")],
-    cliFlags = ["--climbing-image-converged-only"]
+    aliases = [
+      (format = "ini", section = "Nudged Elastic Band", key = "climbing_image_converged_only"),
+      (format = "toml", section = "band", key = "climbing_image_converged_only")
+    ],
+    cliFlags = ["--climbing-image-converged-only"],
+    defaultKind = profileDependent,
+    resolverFunction = "resolve_ci_converged_only_from_profile"
   );
 }
 
@@ -281,8 +286,8 @@ struct PathInitConfig {
   method @0 :PathInitMethod = linear $Common.mutability(restartOnly) $Common.meta(
     aliases = [
       (format = "ini", section = "Nudged Elastic Band", key = "initializer"),
-      (format = "toml", section = "band", key = "idpp"),
-      (format = "toml", section = "band", key = "sidpp")
+      (format = "toml", section = "band", key = "idpp", transform = "bool_to_path_init_idpp"),
+      (format = "toml", section = "band", key = "sidpp", transform = "bool_to_path_init_sidpp")
     ],
     cliFlags = ["--idpp", "--sidpp"]
   );
@@ -292,8 +297,13 @@ struct PathInitConfig {
   idppSpringConstant @4 :Float64 = 1.0 $Common.mutability(restartOnly) $Common.meta(dimension = forceConstant, unit = evPerAngstrom2);
   idppOptimizer @5 :Opt.OptimizerMethod = lbfgs $Common.mutability(restartOnly);
   sidppAlphaGrow @6 :Float64 = 0.5 $Common.mutability(restartOnly) $Common.meta(
-    aliases = [(format = "toml", section = "band", key = "sidpp_alpha")],
-    cliFlags = ["--sidpp-alpha"]
+    aliases = [
+      (format = "ini", section = "Nudged Elastic Band", key = "sidpp_growth_alpha"),
+      (format = "toml", section = "band", key = "sidpp_alpha")
+    ],
+    cliFlags = ["--sidpp-alpha"],
+    defaultKind = profileDependent,
+    resolverFunction = "resolve_sidpp_alpha_from_profile"
   );
   sidppRefineFrames @7 :Bool = false $Common.mutability(restartOnly);
   sidppSpringConstant @8 :Float64 = 1.0 $Common.mutability(restartOnly);
@@ -325,6 +335,17 @@ struct PathInitConfig {
       (format = "toml", section = "band", key = "sidpp_reparameterize")
     ]
   );
+  geodesicStepTolerance @16 :Float64 = 1e-6 $Common.mutability(restartOnly);
+  geodesicGradTolerance @17 :Float64 = 1e-6 $Common.mutability(restartOnly);
+  geodesicMaxMoveAngstrom @18 :Float64 = 0.5 $Common.mutability(restartOnly) $Common.meta(dimension = length, unit = angstrom);
+  geodesicLowerRatio @19 :Float64 = 0.95 $Common.mutability(restartOnly);
+  geodesicUpperRatio @20 :Float64 = 1.1 $Common.mutability(restartOnly);
+  geodesicMaxSweeps @21 :UInt32 = 40 $Common.mutability(restartOnly);
+  geodesicMaxIterations @22 :UInt32 = 40 $Common.mutability(restartOnly);
+  geodesicLbfgsMemory @23 :UInt32 = 8 $Common.mutability(restartOnly);
+  geodesicBoundSamples @24 :UInt32 = 10 $Common.mutability(restartOnly);
+  geodesicMaxImages @25 :UInt32 = 32 $Common.mutability(restartOnly);
+  geodesicSeed @26 :UInt64 = 0 $Common.mutability(restartOnly);
 }
 
 struct PathInitPatch {
@@ -344,6 +365,17 @@ struct PathInitPatch {
   sidppGrowth @13 :OptSidppGrowth;
   sidppFrontierTolerance @14 :Common.OptFloat64;
   sidppReparameterize @15 :Common.OptBool;
+  geodesicStepTolerance @16 :Common.OptFloat64;
+  geodesicGradTolerance @17 :Common.OptFloat64;
+  geodesicMaxMoveAngstrom @18 :Common.OptFloat64;
+  geodesicLowerRatio @19 :Common.OptFloat64;
+  geodesicUpperRatio @20 :Common.OptFloat64;
+  geodesicMaxSweeps @21 :Common.OptUInt32;
+  geodesicMaxIterations @22 :Common.OptUInt32;
+  geodesicLbfgsMemory @23 :Common.OptUInt32;
+  geodesicBoundSamples @24 :Common.OptUInt32;
+  geodesicMaxImages @25 :Common.OptUInt32;
+  geodesicSeed @26 :Common.OptUInt64;
 }
 
 struct ZoomNebConfig {

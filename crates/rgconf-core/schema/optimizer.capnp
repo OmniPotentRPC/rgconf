@@ -120,6 +120,7 @@ struct LbfgsConfig {
     bounds = (hasMinExclusive = true, minExclusive = 0.0),
     aliases = [
       (format = "ini", section = "LBFGS", key = "lbfgs_inverse_curvature"),
+      (format = "ini", section = "Optimizer", key = "lbfgs_inverse_curvature"),
       (format = "toml", section = "band.lbfgs", key = "inverse_curvature")
     ],
     cliFlags = ["--neb-lbfgs-inverse-curvature"]
@@ -128,11 +129,15 @@ struct LbfgsConfig {
     dimension = dimensionless,
     unit = none,
     bounds = (hasMinInclusive = true, minInclusive = 0.0),
-    aliases = [(format = "ini", section = "LBFGS", key = "lbfgs_max_inverse_curvature")]
+    aliases = [
+      (format = "ini", section = "LBFGS", key = "lbfgs_max_inverse_curvature"),
+      (format = "ini", section = "Optimizer", key = "lbfgs_max_inverse_curvature")
+    ]
   );
   autoScale @3 :Bool = true $Common.mutability(betweenStepsWithHook) $Common.meta(
     aliases = [
       (format = "ini", section = "LBFGS", key = "lbfgs_auto_scale"),
+      (format = "ini", section = "Optimizer", key = "lbfgs_auto_scale"),
       (format = "toml", section = "band.lbfgs", key = "auto_scale")
     ],
     cliFlags = ["--neb-lbfgs-auto-scale"]
@@ -140,6 +145,7 @@ struct LbfgsConfig {
   angleReset @4 :Bool = true $Common.mutability(mutableLive) $Common.meta(
     aliases = [
       (format = "ini", section = "LBFGS", key = "lbfgs_angle_reset"),
+      (format = "ini", section = "Optimizer", key = "lbfgs_angle_reset"),
       (format = "toml", section = "band.lbfgs", key = "angle_reset")
     ],
     cliFlags = ["--neb-lbfgs-angle-reset"]
@@ -147,16 +153,31 @@ struct LbfgsConfig {
   distanceReset @5 :Bool = true $Common.mutability(mutableLive) $Common.meta(
     aliases = [
       (format = "ini", section = "LBFGS", key = "lbfgs_distance_reset"),
+      (format = "ini", section = "Optimizer", key = "lbfgs_distance_reset"),
       (format = "toml", section = "band.lbfgs", key = "distance_reset")
     ],
     cliFlags = ["--neb-lbfgs-distance-reset"]
   );
-  curvaturePolicy @6 :LbfgsCurvaturePolicy = resetOnNegative $Common.mutability(betweenStepsWithHook);
-  h0Scaling @7 :LbfgsH0Scaling = syOverYy $Common.mutability(betweenStepsWithHook);
-  secantKind @8 :LbfgsSecantKind = standard $Common.mutability(betweenStepsWithHook);
-  projectRigidModes @9 :Bool = false $Common.mutability(betweenStepsWithHook);
-  cautiousEpsilon @10 :Float64 = 1e-6 $Common.mutability(mutableLive) $Common.meta(bounds = (hasMinExclusive = true, minExclusive = 0.0));
-  cautiousAlpha @11 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(bounds = (hasMinExclusive = true, minExclusive = 0.0));
+  curvaturePolicy @6 :LbfgsCurvaturePolicy = resetOnNegative $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_curvature")]
+  );
+  h0Scaling @7 :LbfgsH0Scaling = syOverYy $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_h0")]
+  );
+  secantKind @8 :LbfgsSecantKind = standard $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_secant")]
+  );
+  projectRigidModes @9 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_project_rigid")]
+  );
+  cautiousEpsilon @10 :Float64 = 1e-6 $Common.mutability(mutableLive) $Common.meta(
+    bounds = (hasMinExclusive = true, minExclusive = 0.0),
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_cautious_eps")]
+  );
+  cautiousAlpha @11 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    bounds = (hasMinExclusive = true, minExclusive = 0.0),
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_cautious_alpha")]
+  );
   powellDampingTheta @12 :Float64 = 0.2 $Common.mutability(mutableLive) $Common.meta(bounds = (hasMinExclusive = true, minExclusive = 0.0, hasMaxExclusive = true, maxExclusive = 1.0));
   finiteDifferenceStep @13 :Float64 = 1e-6 $Common.mutability(mutableLive) $Common.meta(
     aliases = [(format = "toml", section = "band.lbfgs", key = "finite_difference")],
@@ -177,6 +198,19 @@ struct LbfgsConfig {
   sketchH0Epsilon @17 :Float64 = 1e-3 $Common.mutability(betweenStepsWithHook) $Common.meta(
     aliases = [(format = "toml", section = "band.lbfgs", key = "sketch_h0_eps")],
     cliFlags = ["--neb-lbfgs-sketch-h0-eps"]
+  );
+  newtonAgreement @18 :Float64 = 2.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "toml", section = "band.lbfgs", key = "newton_agreement")],
+    cliFlags = ["--neb-lbfgs-newton-agreement"]
+  );
+  extraUpdates @19 :UInt32 = 0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_extra_updates")]
+  );
+  stepKind @20 :Text = "lbfgs" $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "lbfgs_step"),
+      (format = "ini", section = "Xtsci", key = "qn_step")
+    ]
   );
 }
 
@@ -199,6 +233,9 @@ struct LbfgsPatch {
   sketchSeed @15 :Common.OptUInt64;
   sketchH0Rank @16 :Common.OptUInt32;
   sketchH0Epsilon @17 :Common.OptFloat64;
+  newtonAgreement @18 :Common.OptFloat64;
+  extraUpdates @19 :Common.OptUInt32;
+  stepKind @20 :Common.OptText;
 }
 
 enum FireVariant {
@@ -298,27 +335,45 @@ struct OptCgUpdateFormula {
 struct CgConfig {
   formula @0 :CgUpdateFormula = polakRibierePolyak $Common.mutability(betweenStepsWithHook) $Common.meta(applicability = "optimizer.method == cg");
   noOvershooting @1 :Bool = false $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "CG", key = "cg_no_overshooting")],
+    aliases = [
+      (format = "ini", section = "CG", key = "cg_no_overshooting"),
+      (format = "ini", section = "Optimizer", key = "cg_no_overshooting")
+    ],
     applicability = "optimizer.method == cg"
   );
   knockOutMaxMove @2 :Bool = false $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "CG", key = "cg_knock_out_max_move")],
+    aliases = [
+      (format = "ini", section = "CG", key = "cg_knock_out_max_move"),
+      (format = "ini", section = "Optimizer", key = "cg_knock_out_max_move")
+    ],
     applicability = "optimizer.method == cg"
   );
   lineSearch @3 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
-    aliases = [(format = "ini", section = "CG", key = "cg_line_search")],
+    aliases = [
+      (format = "ini", section = "CG", key = "cg_line_search"),
+      (format = "ini", section = "Optimizer", key = "cg_line_search")
+    ],
     applicability = "optimizer.method == cg"
   );
   lineConverged @4 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "CG", key = "cg_line_converged")],
+    aliases = [
+      (format = "ini", section = "CG", key = "cg_line_converged"),
+      (format = "ini", section = "Optimizer", key = "cg_line_converged")
+    ],
     applicability = "optimizer.method == cg"
   );
   maxIterLineSearch @5 :UInt32 = 10 $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "CG", key = "cg_max_iter_line_search")],
+    aliases = [
+      (format = "ini", section = "CG", key = "cg_max_iter_line_search"),
+      (format = "ini", section = "Optimizer", key = "cg_max_iter_line_search")
+    ],
     applicability = "optimizer.method == cg"
   );
   maxIterBeforeReset @6 :UInt32 = 0 $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "CG", key = "cg_max_iter_before_reset")],
+    aliases = [
+      (format = "ini", section = "CG", key = "cg_max_iter_before_reset"),
+      (format = "ini", section = "Optimizer", key = "cg_max_iter_before_reset")
+    ],
     applicability = "optimizer.method == cg"
   );
   restartThreshold @7 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(applicability = "optimizer.method == cg");
@@ -350,7 +405,10 @@ struct OptQuickMinVariant {
 struct QuickMinConfig {
   variant @0 :QuickMinVariant = eonFixedStep $Common.mutability(betweenStepsWithHook) $Common.meta(applicability = "optimizer.method == quickMin");
   steepestDescentFallback @1 :Bool = false $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "QuickMin", key = "qm_steepest_descent")],
+    aliases = [
+      (format = "ini", section = "QuickMin", key = "qm_steepest_descent"),
+      (format = "ini", section = "Optimizer", key = "qm_steepest_descent")
+    ],
     applicability = "optimizer.method == quickMin"
   );
   timeStepFs @2 :Float64 = 1.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond, applicability = "optimizer.method == quickMin");
@@ -366,11 +424,17 @@ struct QuickMinPatch {
 
 struct SdConfig {
   alpha @0 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "SD", key = "sd_alpha")],
+    aliases = [
+      (format = "ini", section = "SD", key = "sd_alpha"),
+      (format = "ini", section = "Optimizer", key = "sd_alpha")
+    ],
     applicability = "optimizer.method == steepestDescent"
   );
   twoPointBarzilaiBorwein @1 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
-    aliases = [(format = "ini", section = "SD", key = "sd_two_point")],
+    aliases = [
+      (format = "ini", section = "SD", key = "sd_two_point"),
+      (format = "ini", section = "Optimizer", key = "sd_two_point")
+    ],
     applicability = "optimizer.method == steepestDescent"
   );
 }
@@ -465,13 +529,32 @@ struct OptPreconKind {
 }
 
 struct PackwoodExpPreconConfig {
-  coeffA @0 :Float64 = 3.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = dimensionless, unit = none, bounds = (hasMinExclusive = true, minExclusive = 0.0));
+  coeffA @0 :Float64 = 3.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = dimensionless,
+    unit = none,
+    bounds = (hasMinExclusive = true, minExclusive = 0.0),
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_precon_A")]
+  );
   cutoffScaleRcut @1 :Float64 = 2.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = dimensionless, unit = none, bounds = (hasMinExclusive = true, minExclusive = 1.0));
-  stabilizationMu @2 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = forceConstant, unit = evPerAngstrom2, bounds = (hasMinExclusive = true, minExclusive = 0.0));
+  stabilizationMu @2 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = forceConstant,
+    unit = evPerAngstrom2,
+    bounds = (hasMinExclusive = true, minExclusive = 0.0),
+    aliases = [(format = "ini", section = "Optimizer", key = "lbfgs_precon_mu")]
+  );
   rebuildMoveThresholdAngstrom @3 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
   autoRebuild @4 :Bool = true $Common.mutability(mutableLive);
   energyWeighted @5 :Bool = false $Common.mutability(betweenStepsWithHook);
   minCutoffAngstrom @6 :Float64 = 2.5 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
+  preconRcutAngstrom @7 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    bounds = (hasMinInclusive = true, minInclusive = 0.0),
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "lbfgs_precon_rcut"),
+      (format = "ini", section = "Optimizer.LBFGS", key = "precon_rcut")
+    ]
+  );
 }
 
 struct PackwoodExpPreconPatch {
@@ -482,6 +565,7 @@ struct PackwoodExpPreconPatch {
   autoRebuild @4 :Common.OptBool;
   energyWeighted @5 :Common.OptBool;
   minCutoffAngstrom @6 :Common.OptFloat64;
+  preconRcutAngstrom @7 :Common.OptFloat64;
 }
 
 enum ManifoldKind {
@@ -503,7 +587,12 @@ struct OptManifoldKind {
 }
 
 struct ManifoldConfig {
-  kind @0 :ManifoldKind = euclidean $Common.mutability(restartOnly);
+  kind @0 :ManifoldKind = euclidean $Common.mutability(restartOnly) $Common.meta(
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "xtsci_manifold"),
+      (format = "ini", section = "Xtsci", key = "manifold")
+    ]
+  );
   atomicMassesAmu @1 :List(Float64) $Common.mutability(restartOnly) $Common.meta(dimension = mass, unit = amu);
   stiefelRows @2 :UInt32 = 0 $Common.mutability(restartOnly);
   stiefelCols @3 :UInt32 = 0 $Common.mutability(restartOnly);
@@ -537,6 +626,13 @@ struct ConstraintConfig {
   highsSimplexStrategy @6 :UInt8 = 1 $Common.mutability(mutableLive);
   highsPresolve @7 :Bool = true $Common.mutability(mutableLive);
   eindirPenaltyWeight @8 :Float64 = 10.0 $Common.mutability(betweenStepsWithHook);
+  enableHighs @9 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "xtsci_highs"),
+      (format = "ini", section = "Optimizer.Xtsci", key = "highs"),
+      (format = "ini", section = "Xtsci", key = "highs")
+    ]
+  );
 }
 
 struct ConstraintPatch {
@@ -550,6 +646,7 @@ struct ConstraintPatch {
   highsSimplexStrategy @7 :Common.OptUInt8;
   highsPresolve @8 :Common.OptBool;
   eindirPenaltyWeight @9 :Common.OptFloat64;
+  enableHighs @10 :Common.OptBool;
 }
 
 struct OptimizerPatch {
@@ -609,12 +706,19 @@ struct OptimizerHandoffPatch {
 
 struct OptimizerConfig {
   method @0 :OptimizerMethod = lbfgs $Common.mutability(betweenStepsWithHook) $Common.meta(
-    aliases = [(format = "ini", section = "Optimizer", key = "opt_method")],
-    cliFlags = ["--opt-method"]
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "opt_method"),
+      (format = "ini", section = "Xtsci", key = "method")
+    ],
+    cliFlags = ["--opt-method"],
+    defaultKind = profileDependent,
+    resolverFunction = "resolve_opt_method_from_profile"
   );
   backend @1 :OptimizerBackend = rgmin $Common.mutability(restartOnly) $Common.meta(
     aliases = [(format = "ini", section = "Optimizer", key = "opt_backend")],
-    cliFlags = ["--opt-backend"]
+    cliFlags = ["--opt-backend"],
+    defaultKind = profileDependent,
+    resolverFunction = "resolve_opt_backend_from_profile"
   );
   maxAtomMoveAngstrom @2 :Float64 = 0.2 $Common.mutability(mutableLive) $Common.meta(
     dimension = length,
@@ -624,7 +728,9 @@ struct OptimizerConfig {
       (format = "ini", section = "Optimizer", key = "max_move"),
       (format = "toml", section = "band.lbfgs", key = "max_move")
     ],
-    cliFlags = ["--max-move", "--neb-lbfgs-max-move"]
+    cliFlags = ["--max-move", "--neb-lbfgs-max-move"],
+    defaultKind = profileDependent,
+    resolverFunction = "resolve_max_move_from_profile"
   );
   maxEuclideanMoveAngstrom @3 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
     dimension = length,
@@ -632,9 +738,19 @@ struct OptimizerConfig {
     bounds = (hasMinInclusive = true, minInclusive = 0.0)
   );
   convergence @4 :Conv.ConvergenceConfig;
-  acceptPolicy @5 :StepAcceptPolicy = unconditional $Common.mutability(betweenStepsWithHook);
+  acceptPolicy @5 :StepAcceptPolicy = unconditional $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "lbfgs_accept"),
+      (format = "ini", section = "Xtsci", key = "accept")
+    ]
+  );
   nonmonotoneWindow @6 :UInt32 = 1 $Common.mutability(mutableLive);
-  preconKind @7 :PreconKind = none $Common.mutability(betweenStepsWithHook);
+  preconKind @7 :PreconKind = none $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [
+      (format = "ini", section = "Optimizer", key = "lbfgs_precon"),
+      (format = "ini", section = "Xtsci", key = "precon")
+    ]
+  );
   precon @8 :PackwoodExpPreconConfig;
   manifold @9 :ManifoldConfig;
   constraints @10 :ConstraintConfig;

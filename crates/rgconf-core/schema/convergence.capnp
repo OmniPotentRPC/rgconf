@@ -72,10 +72,13 @@ struct ConvergenceConfig {
     bounds = (hasMinInclusive = true, minInclusive = 1),
     aliases = [
       (format = "ini", section = "Optimizer", key = "max_iterations"),
+      (format = "ini", section = "Nudged Elastic Band", key = "max_iterations"),
       (format = "toml", section = "band", key = "max_iterations"),
       (format = "toml", section = "run", key = "max_iterations")
     ],
-    cliFlags = ["--max-iterations"]
+    cliFlags = ["--max-iterations"],
+    defaultKind = profileDependent,
+    resolverFunction = "resolve_max_iterations_from_profile"
   );
   maxForceCalls @7 :UInt32 = 0 $Common.mutability(mutableLive) $Common.meta(
     dimension = dimensionless,

@@ -11,38 +11,21 @@ const SCHEMA_FILES: &[(&str, &str)] = &[
         "convergence.capnp",
         include_str!("../schema/convergence.capnp"),
     ),
-    (
-        "optimizer.capnp",
-        include_str!("../schema/optimizer.capnp"),
-    ),
+    ("optimizer.capnp", include_str!("../schema/optimizer.capnp")),
     ("refine.capnp", include_str!("../schema/refine.capnp")),
     ("band.capnp", include_str!("../schema/band.capnp")),
-    (
-        "minmode.capnp",
-        include_str!("../schema/minmode.capnp"),
-    ),
-    (
-        "surrogate.capnp",
-        include_str!("../schema/surrogate.capnp"),
-    ),
-    (
-        "potential.capnp",
-        include_str!("../schema/potential.capnp"),
-    ),
-    (
-        "dynamics.capnp",
-        include_str!("../schema/dynamics.capnp"),
-    ),
+    ("minmode.capnp", include_str!("../schema/minmode.capnp")),
+    ("surrogate.capnp", include_str!("../schema/surrogate.capnp")),
+    ("potential.capnp", include_str!("../schema/potential.capnp")),
+    ("dynamics.capnp", include_str!("../schema/dynamics.capnp")),
     ("rate.capnp", include_str!("../schema/rate.capnp")),
     (
         "provenance.capnp",
         include_str!("../schema/provenance.capnp"),
     ),
+    ("eon.capnp", include_str!("../schema/eon.capnp")),
     ("rgconf.capnp", include_str!("../schema/rgconf.capnp")),
-    (
-        "gpridge.capnp",
-        include_str!("../schema/gpridge.capnp"),
-    ),
+    ("gpridge.capnp", include_str!("../schema/gpridge.capnp")),
     (
         "descriptor.capnp",
         include_str!("../schema/descriptor.capnp"),
@@ -177,6 +160,92 @@ impl Catalog {
             out.push(symbol.to_ascii_uppercase());
         }
         out
+    }
+
+    /// Export the entire schema-derived parameter catalog as JSON.
+    pub fn to_json(&self) -> serde_json::Value {
+        let params: Vec<serde_json::Value> = self
+            .params
+            .iter()
+            .map(|spec| {
+                let default_json = match &spec.default_value {
+                    ParamValue::Unset => serde_json::Value::Null,
+                    ParamValue::Bool(v) => serde_json::Value::from(*v),
+                    ParamValue::Int(v) => serde_json::Value::from(*v),
+                    ParamValue::Uint(v) => serde_json::Value::from(*v),
+                    ParamValue::Float(v) => serde_json::Value::from(*v),
+                    ParamValue::Text(v) => serde_json::Value::from(v.as_str()),
+                    ParamValue::IntList(v) => serde_json::json!(v),
+                    ParamValue::FloatList(v) => serde_json::json!(v),
+                    ParamValue::TextList(v) => serde_json::json!(v),
+                };
+                let (kind_name, enum_values) = match &spec.kind {
+                    ScalarKind::Bool => ("bool", None),
+                    ScalarKind::Int => ("int", None),
+                    ScalarKind::Uint => ("uint", None),
+                    ScalarKind::Float => ("float", None),
+                    ScalarKind::Text => ("text", None),
+                    ScalarKind::Enum(names) => ("enum", Some(names.clone())),
+                    ScalarKind::IntList => ("int_list", None),
+                    ScalarKind::FloatList => ("float_list", None),
+                    ScalarKind::TextList => ("text_list", None),
+                };
+                let mutability = match spec.mutability {
+                    Mutability::MutableLive => "mutableLive",
+                    Mutability::BetweenStepsWithHook => "betweenStepsWithHook",
+                    Mutability::RestartOnly => "restartOnly",
+                };
+                let default_kind = match spec.default_kind {
+                    DefaultKind::Literal => "literal",
+                    DefaultKind::Profile => "profileDependent",
+                    DefaultKind::Derived => "resolverDerived",
+                };
+                let aliases: Vec<serde_json::Value> = spec
+                    .aliases
+                    .iter()
+                    .map(|a| {
+                        serde_json::json!({
+                            "format": a.format,
+                            "section": a.section,
+                            "key": a.key,
+                            "transform": a.transform,
+                            "deprecated": a.deprecated,
+                            "deprecationNote": a.deprecation_note,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "key": spec.key,
+                    "kind": kind_name,
+                    "typeName": spec.type_name,
+                    "enumValues": enum_values,
+                    "default": default_json,
+                    "defaultKind": default_kind,
+                    "resolverFunction": spec.resolver_function,
+                    "unit": spec.unit,
+                    "dimension": spec.dimension,
+                    "mutability": mutability,
+                    "bounds": {
+                        "minInclusive": spec.bounds.min_inclusive,
+                        "minExclusive": spec.bounds.min_exclusive,
+                        "maxInclusive": spec.bounds.max_inclusive,
+                        "maxExclusive": spec.bounds.max_exclusive,
+                        "requireFinite": spec.bounds.require_finite,
+                    },
+                    "deprecated": spec.deprecated,
+                    "deprecationReason": spec.deprecation_reason,
+                    "doc": spec.doc,
+                    "cliFlags": spec.cli_flags,
+                    "envVar": Self::env_name(&spec.key),
+                    "aliases": aliases,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "schemaVersion": env!("CARGO_PKG_VERSION"),
+            "paramCount": params.len(),
+            "params": params,
+        })
     }
 }
 
@@ -314,26 +383,60 @@ fn section_owner(section: &str) -> Option<&'static str> {
     Some(match head {
         "Main" | "main" | "runtime" => "runtime",
         "Structure Comparison" => "structureComparison",
-        "Potential" | "LennardJones" | "Morse" | "ZBLPot" | "D3Pot" | "D4Pot" | "XTBPot"
-        | "MOPACPot" | "Metatomic" | "cpmd" | "potential" => "potential",
+        "Potential" | "RgpotPot" | "PluginPotential" | "oracle" | "LennardJones" | "Morse"
+        | "ZBLPot" | "D3Pot" | "D4Pot" | "XTBPot" | "MOPACPot" | "Metatomic" | "cpmd"
+        | "potential" => "potential",
         "Optimizer" | "LBFGS" | "FIRE" | "CG" | "QuickMin" | "SD" | "Xtsci" | "optimizer" => {
             "optimizer"
         }
         "Nudged Elastic Band" | "NEB" | "band" => "band",
         "Saddle Search" | "Dimer" | "Lanczos" | "Davidson" | "ARTn" | "GPR Dimer"
         | "saddleSearch" => "saddleSearch",
+        "Process Search" => "processSearch",
         "Dynamics" | "Thermostat" | "dynamics" => "dynamics",
         "Hessian" => "hessian",
         "Prefactor" => "prefactor",
         "Instanton" => "instanton",
         "Lineb" | "lineb" => "lineb",
+        "gp" | "uncertainty" | "acquisition" | "trust" | "linalg" | "prune" => "surrogate",
         "descriptor" | "soap" => "descriptor",
         "pullback" => "pullback",
         "Debug" | "debug" => "debug",
+        "output" => "output",
         "Serve" => "serve",
         "run" => "run",
         "Refine" => "refine",
         "con" | "conIo" => "conIo",
+        "Paths"
+        | "Communicator"
+        | "DistributedReplica"
+        | "Parallel Replica"
+        | "Basin Hopping"
+        | "Global Optimization"
+        | "Monte Carlo"
+        | "Structure Generation"
+        | "Recycling"
+        | "Job"
+        | "TAD"
+        | "BGP"
+        | "BMD"
+        | "FEHE"
+        | "ASE"
+        | "VASP"
+        | "AMS"
+        | "QSC"
+        | "CatLearn"
+        | "Tersoff"
+        | "EDIP"
+        | "SW"
+        | "EAM"
+        | "BOP"
+        | "TBPot"
+        | "Water"
+        | "FeHe"
+        | "CuH2"
+        | "PyAMFF"
+        | "Potential.Extra" => "eonLegacy",
         _ => return None,
     })
 }
@@ -346,6 +449,17 @@ fn path_matches_owner(path: &str, owner: &str) -> bool {
                 || path.starts_with("conIo.")
                 || path.starts_with("gpridge.run.")
         }
+        "surrogate" => {
+            path.starts_with("surrogateGp.")
+                || path.starts_with("uncertainty.")
+                || path.starts_with("acquisition.")
+                || path.starts_with("trust.")
+                || path.starts_with("linearAlgebra.")
+                || path.starts_with("runtime.")
+                || path.starts_with("gpridge.")
+        }
+        "output" => path.starts_with("gpridge.output.") || path.starts_with("debug."),
+        "potential" => path.starts_with("potential.") || path.starts_with("eonLegacy."),
         other => path == other || path.starts_with(&format!("{other}.")),
     }
 }
@@ -422,11 +536,13 @@ fn walk(
                 TypeHit::Struct(qualified) => {
                     let start = out.len();
                     walk(model, &qualified, &key, out, stack)?;
-                    // An alias on a union-valued field names its discriminant.
+                    // An alias or CLI flag on a union-valued field names its discriminant.
                     // The walk emits that parameter before the arm payloads.
                     if let Some(arm) = out.get_mut(start) {
                         if arm.key == join_key(&key, "arm") {
                             arm.aliases.extend(aliases_from(&field.meta));
+                            arm.cli_flags
+                                .extend(string_list_meta(&field.meta, "cliFlags"));
                         }
                     }
                     continue;
@@ -1517,10 +1633,7 @@ mod tests {
             ParamValue::Text("field".into())
         );
 
-        let cpmd = specs(
-            include_str!("../schema/potential.capnp"),
-            "CPMDCpmdSection",
-        );
+        let cpmd = specs(include_str!("../schema/potential.capnp"), "CPMDCpmdSection");
         assert_eq!(
             spec(&cpmd, "interface").default_value,
             ParamValue::Bool(false)

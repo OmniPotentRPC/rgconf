@@ -22,6 +22,8 @@ enum ThermostatKind {
   bussiCsvr @4;
   gleColoredNoise @5;
   berendsen @6;
+  pile @7;
+  piglet @8;
 }
 
 struct OptThermostatKind {
@@ -45,8 +47,12 @@ struct ThermostatConfig {
     aliases = [(format = "ini", section = "Main", key = "temperature")]
   );
   andersenCollisionFreqPerFs @2 :Float64 = 1.0 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invFemtosecond);
-  andersenAlpha @3 :Float64 = 1.0 $Common.mutability(mutableLive);
-  noseMass @4 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook);
+  andersenAlpha @3 :Float64 = 1.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Dynamics", key = "andersen_alpha")]
+  );
+  noseMass @4 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Dynamics", key = "nose_mass")]
+  );
   nhcChainLength @5 :UInt16 = 3 $Common.mutability(restartOnly);
   langevinFrictionPerFs @6 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invFemtosecond);
   langevinTauFs @7 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
@@ -54,6 +60,20 @@ struct ThermostatConfig {
   gleMatrixAPath @9 :Text = "" $Common.mutability(betweenStepsWithHook);
   gleMatrixCPath @10 :Text = "" $Common.mutability(betweenStepsWithHook);
   gleTimeUnit @11 :Common.CanonicalUnit = femtosecond $Common.mutability(restartOnly);
+  pathBeads @12 :UInt32 = 8 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Dynamics", key = "path_beads")]
+  );
+  pathSprings @13 :Text = "trotter" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Dynamics", key = "path_springs")]
+  );
+  pathPileTauFs @14 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = time,
+    unit = femtosecond,
+    aliases = [(format = "ini", section = "Dynamics", key = "path_pile_tau")]
+  );
+  pathSeed @15 :Int64 = -1 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Dynamics", key = "path_seed")]
+  );
 }
 
 struct ThermostatPatch {
@@ -70,6 +90,10 @@ struct ThermostatPatch {
   gleMatrixCPath @10 :Common.OptText;
   hasGleTimeUnit @11 :Bool = false;
   gleTimeUnit @12 :Common.CanonicalUnit = femtosecond;
+  pathBeads @13 :Common.OptUInt32;
+  pathSprings @14 :Common.OptText;
+  pathPileTauFs @15 :Common.OptFloat64;
+  pathSeed @16 :Common.OptInt64;
 }
 
 struct DynamicsConfig {
@@ -157,8 +181,15 @@ struct PrefactorPatch {
 struct InstantonConfig {
   numBeads @0 :UInt32 = 16 $Common.mutability(restartOnly);
   springScale @1 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook);
-  temperatureK @2 :Float64 = 200.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = temperature, unit = kelvin);
+  temperatureK @2 :Float64 = 200.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = temperature,
+    unit = kelvin,
+    aliases = [(format = "ini", section = "Instanton", key = "temperature")]
+  );
   optimizer @3 :Opt.OptimizerConfig;
+  springs @4 :Text = "trotter" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Instanton", key = "springs")]
+  );
 }
 
 struct InstantonPatch {
@@ -166,6 +197,7 @@ struct InstantonPatch {
   springScale @1 :Common.OptFloat64;
   temperatureK @2 :Common.OptFloat64;
   optimizer @3 :Opt.OptimizerPatch;
+  springs @4 :Common.OptText;
 }
 
 # Fixed-energy line-integral NEB. Energy and both tolerances retain presence
@@ -385,6 +417,12 @@ struct FfsConfig {
   basinEscapeSteps @3 :UInt32 = 5000 $Common.mutability(mutableLive);
   timeStepFs @4 :Float64 = 1.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
   thermostatOverride @5 :ThermostatPatch;
+  # Appended for rgflux FfsConfig parity (ordinals @0..@5 stay put).
+  pointsPerInterface @6 :UInt32 = 128 $Common.mutability(restartOnly);
+  maxTrialSteps @7 :UInt64 = 10000 $Common.mutability(mutableLive);
+  fluxSteps @8 :UInt64 = 200000 $Common.mutability(mutableLive);
+  burnInSteps @9 :UInt64 = 0 $Common.mutability(restartOnly);
+  seed @10 :UInt64 = 1 $Common.mutability(restartOnly);
 }
 
 struct FfsPatch {
@@ -394,6 +432,11 @@ struct FfsPatch {
   basinEscapeSteps @3 :Common.OptUInt32;
   timeStepFs @4 :Common.OptFloat64;
   thermostatOverride @5 :ThermostatPatch;
+  pointsPerInterface @6 :Common.OptUInt32;
+  maxTrialSteps @7 :Common.OptUInt64;
+  fluxSteps @8 :Common.OptUInt64;
+  burnInSteps @9 :Common.OptUInt64;
+  seed @10 :Common.OptUInt64;
 }
 
 struct ProcessSearchConfig {
@@ -405,13 +448,19 @@ struct ProcessSearchConfig {
     resolverFunction = "resolve_minimization_offset_from_max_move"
   );
   defaultPrefactorPerSecond @1 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invSecond);
-  minimizeFirst @2 :Bool = true $Common.mutability(mutableLive);
+  minimizeFirst @2 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Process Search", key = "minimize_first")]
+  );
+  knownSaddles @3 :Text = "" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Process Search", key = "known_saddles")]
+  );
 }
 
 struct ProcessSearchPatch {
   minimizationOffsetAngstrom @0 :Common.OptFloat64;
   defaultPrefactorPerSecond @1 :Common.OptFloat64;
   minimizeFirst @2 :Common.OptBool;
+  knownSaddles @3 :Common.OptText;
 }
 
 struct BasinHoppingConfig {

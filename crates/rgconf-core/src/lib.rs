@@ -71,8 +71,20 @@ pub mod provenance_capnp {
 
 #[cfg(feature = "capnp-wire")]
 #[allow(dead_code, unused_imports, unused_parens, clippy::all)]
+pub mod eon_capnp {
+    include!(concat!(env!("OUT_DIR"), "/eon_capnp.rs"));
+}
+
+#[cfg(feature = "capnp-wire")]
+#[allow(dead_code, unused_imports, unused_parens, clippy::all)]
 pub mod rgconf_capnp {
     include!(concat!(env!("OUT_DIR"), "/rgconf_capnp.rs"));
+}
+
+#[cfg(feature = "capnp-wire")]
+#[allow(dead_code, unused_imports, unused_parens, clippy::all)]
+pub mod gpridge_capnp {
+    include!(concat!(env!("OUT_DIR"), "/gpridge_capnp.rs"));
 }
 
 #[cfg(feature = "capnp-wire")]
@@ -82,7 +94,7 @@ pub mod descriptor_capnp {
 }
 
 /// Packed C ABI version, with the major, minor, and patch bytes in descending order.
-pub const ABI_VERSION: u32 = 0x00_01_00;
+pub const ABI_VERSION: u32 = 0x00_02_00;
 
 pub mod catalog;
 pub mod config;

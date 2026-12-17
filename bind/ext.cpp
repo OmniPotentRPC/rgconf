@@ -28,5 +28,30 @@ NB_MODULE(_core, m) {
     };
     bind_resolver("resolve_ini", rgconf_resolve_ini);
     bind_resolver("resolve_ini_fields_json", rgconf_resolve_ini_fields_json);
+    bind_resolver("resolve_ini_detailed_json", rgconf_resolve_ini_detailed_json);
+    bind_resolver("resolve_toml", rgconf_resolve_toml);
+    bind_resolver("resolve_toml_fields_json", rgconf_resolve_toml_fields_json);
+    bind_resolver("resolve_toml_detailed_json", rgconf_resolve_toml_detailed_json);
+    bind_resolver("resolve_json_fields_json", rgconf_resolve_json_fields_json);
     bind_resolver("resolve_lineb_ini_fields_json", rgconf_resolve_lineb_ini_fields_json);
+    m.def("catalog_json", []() {
+        char *out = nullptr;
+        if (rgconf_catalog_json(&out) != 0) {
+            std::string message = rgconf_last_error();
+            throw nb::value_error(message.c_str());
+        }
+        std::string body = out == nullptr ? std::string() : std::string(out);
+        rgconf_free(out);
+        return body;
+    });
+    m.def("profile_defaults_json", [](const std::string &profile) {
+        char *out = nullptr;
+        if (rgconf_profile_defaults_json(profile.c_str(), &out) != 0) {
+            std::string message = rgconf_last_error();
+            throw nb::value_error(message.c_str());
+        }
+        std::string body = out == nullptr ? std::string() : std::string(out);
+        rgconf_free(out);
+        return body;
+    });
 }

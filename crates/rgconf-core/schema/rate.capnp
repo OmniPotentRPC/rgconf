@@ -613,6 +613,8 @@ struct OhTstConfig @0xb2b74eda7da59ada {
   basin @6 :OptBasinConfig = (value = ()) $Common.meta(applicability = "ohTst.sampler == analyticLangevin");
   transmission @7 :OptTransmissionConfig $Common.meta(applicability = "ohTst.sampler == analyticLangevin");
   anharmonic @8 :OptAnharmonicConfig $Common.meta(applicability = "ohTst.sampler == analyticLangevin");
+  adaptiveMaxIterations @9 :UInt32 = 64 $Common.mutability(mutableLive);
+  adaptiveMaxPlanes @10 :UInt32 = 257 $Common.mutability(mutableLive);
 }
 
 # rgsaddle_hyperplane_budget_t plus the block count of the statistics.
@@ -916,6 +918,8 @@ struct OhTstPatch @0xfba9eca6330afb98 {
   basin @6 :OptBasinPatch;
   transmission @7 :OptTransmissionPatch;
   anharmonic @8 :OptAnharmonicPatch;
+  adaptiveMaxIterations @9 :Common.OptUInt32;
+  adaptiveMaxPlanes @10 :Common.OptUInt32;
 }
 
 struct PlaneSamplingPatch @0xad08498c852cee20 {

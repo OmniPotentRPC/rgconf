@@ -18,7 +18,9 @@ fn main() {
             "schema/dynamics.capnp",
             "schema/rate.capnp",
             "schema/provenance.capnp",
+            "schema/eon.capnp",
             "schema/rgconf.capnp",
+            "schema/gpridge.capnp",
             "schema/descriptor.capnp",
         ];
         for s in &schemas {

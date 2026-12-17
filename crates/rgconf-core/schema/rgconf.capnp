@@ -12,6 +12,7 @@ using Pot = import "potential.capnp";
 using Dyn = import "dynamics.capnp";
 using Rate = import "rate.capnp";
 using Prov = import "provenance.capnp";
+using Eon = import "eon.capnp";
 
 # Root rgconf resolved configuration (`RgConf`) and presence-aware input patch
 # (`RgConfPatch`).
@@ -52,6 +53,15 @@ enum JobKind {
   rpcPotentialServer @22;
   # Fixed-energy line-integral NEB (eOn job = lineb / [Lineb]).
   lineb @23;
+  # Additional eOn job kinds (appended; prior ordinals stay put).
+  processSearch @24;
+  displacementSampling @25;
+  escapeRate @26;
+  finiteDifference @27;
+  gpSurrogate @28;
+  safeHyperdynamics @29;
+  structureComparison @30;
+  unbiasedParallelReplica @31;
 }
 
 struct OptJobKind {
@@ -82,14 +92,52 @@ struct RuntimeConfig {
     ],
     cliFlags = ["--seed"]
   );
-  checkpoint @3 :Bool = false $Common.mutability(mutableLive);
-  quiet @4 :Bool = false $Common.mutability(mutableLive);
-  writeLog @5 :Bool = true $Common.mutability(mutableLive);
+  checkpoint @3 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "checkpoint")]
+  );
+  quiet @4 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "quiet")]
+  );
+  writeLog @5 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "write_log")]
+  );
   maxForceCalls @6 :UInt64 = 0 $Common.mutability(mutableLive) $Common.meta(
     aliases = [(format = "ini", section = "Main", key = "max_force_calls")],
     cliFlags = ["--max-force-calls"]
   );
   finiteDifference @7 :Common.FiniteDifferenceConfig;
+  iniFilename @8 :Text = "config.ini" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "ini_filename")]
+  );
+  conFilename @9 :Text = "pos.con" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "con_filename")]
+  );
+  removeNetForce @10 :Bool = true $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "remove_net_force")]
+  );
+  writeConForces @11 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "write_con_forces")]
+  );
+  parallel @12 :Bool = false $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "parallel")]
+  );
+  inputFormat @13 :Text = "auto" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "input_format")]
+  );
+  defaultVacuum @14 :Float64 = 0.0 $Common.mutability(restartOnly) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Main", key = "default_vacuum")]
+  );
+  singleThreadedClient @15 :Bool = false $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "single_threaded_client")]
+  );
+  cellText @16 :Text = "" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "cell")]
+  );
+  pbc @17 :Bool = true $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Main", key = "pbc")]
+  );
 }
 
 struct RuntimePatch {
@@ -101,18 +149,52 @@ struct RuntimePatch {
   writeLog @5 :Common.OptBool;
   maxForceCalls @6 :Common.OptUInt64;
   finiteDifference @7 :Common.FiniteDifferencePatch;
+  iniFilename @8 :Common.OptText;
+  conFilename @9 :Common.OptText;
+  removeNetForce @10 :Common.OptBool;
+  writeConForces @11 :Common.OptBool;
+  parallel @12 :Common.OptBool;
+  inputFormat @13 :Common.OptText;
+  defaultVacuum @14 :Common.OptFloat64;
+  singleThreadedClient @15 :Common.OptBool;
+  cellText @16 :Common.OptText;
+  pbc @17 :Common.OptBool;
 }
 
 struct StructureComparisonConfig {
-  distanceDifferenceAngstrom @0 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  neighborCutoffAngstrom @1 :Float64 = 3.3 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
-  checkRotation @2 :Bool = false $Common.mutability(mutableLive);
-  indistinguishableAtoms @3 :Bool = true $Common.mutability(mutableLive);
-  energyDifferenceEv @4 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
-  removeTranslation @5 :Bool = true $Common.mutability(mutableLive);
-  useCovalent @6 :Bool = false $Common.mutability(betweenStepsWithHook);
-  covalentScale @7 :Float64 = 1.3 $Common.mutability(betweenStepsWithHook);
-  bruteNeighbors @8 :Bool = false $Common.mutability(betweenStepsWithHook);
+  distanceDifferenceAngstrom @0 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Structure Comparison", key = "distance_difference")]
+  );
+  neighborCutoffAngstrom @1 :Float64 = 3.3 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Structure Comparison", key = "neighbor_cutoff")]
+  );
+  checkRotation @2 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Structure Comparison", key = "check_rotation")]
+  );
+  indistinguishableAtoms @3 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Structure Comparison", key = "indistinguishable_atoms")]
+  );
+  energyDifferenceEv @4 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "Structure Comparison", key = "energy_difference")]
+  );
+  removeTranslation @5 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Structure Comparison", key = "remove_translation")]
+  );
+  useCovalent @6 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Structure Comparison", key = "use_covalent")]
+  );
+  covalentScale @7 :Float64 = 1.3 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Structure Comparison", key = "covalent_scale")]
+  );
+  bruteNeighbors @8 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Structure Comparison", key = "brute_neighbors")]
+  );
 }
 
 struct StructureComparisonPatch {
@@ -209,7 +291,12 @@ struct RgConf {
   runtime @3 :RuntimeConfig;
   structureComparison @4 :StructureComparisonConfig;
   potential @5 :Pot.PotentialConfig $Common.meta(
-    aliases = [(format = "ini", section = "Potential", key = "potential", transform = "eon_potential_selection")]
+    aliases = [
+      (format = "ini", section = "Potential", key = "potential", transform = "eon_potential_selection"),
+      (format = "ini", section = "RgpotPot", key = "backend", transform = "eon_potential_selection"),
+      (format = "toml", section = "oracle", key = "potential", transform = "eon_potential_selection")
+    ],
+    cliFlags = ["--potential"]
   );
   optimizer @6 :Opt.OptimizerConfig;
   band @7 :Band.BandConfig;
@@ -261,6 +348,8 @@ struct RgConf {
   # when any rate member is present, so bytes from before the rate layout
   # are refused rather than read.
   rateSchema @45 :UInt16 = 0 $Common.mutability(restartOnly);
+  # eOn server/host companion sections (eon.capnp). Appended; prior ordinals stay put.
+  eonLegacy @46 :Eon.EonLegacyConfig;
 }
 
 # Namespaced parameter a third party adds without forking RgConf ordinals.
@@ -306,4 +395,5 @@ struct RgConfPatch {
   bennettChandler @28 :Rate.BennettChandlerPatch;
   hyperplaneTi @29 :Rate.HyperplaneTiPatch;
   rateSchema @30 :Common.OptUInt16;
+  eonLegacy @31 :Eon.EonLegacyPatch;
 }
