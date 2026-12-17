@@ -2,6 +2,17 @@
 
 <!-- towncrier release notes start -->
 
+## [0.4.0] - 2026-12-17
+
+### Added
+
+- `crates/rgconf-core/schema/eon.capnp` companion schema (`EonLegacyConfig`: `Paths`, `Communicator`, `DistributedReplica`, `AMS`, `ASE`, `SocketNWChemPot`) wired into `RgConf.eonLegacy` (@46) and `capnp-wire`.
+- `gpridge.capnp` wired into `capnp-wire`, Meson install, and `rgconf-schema` dependency variables, with additive fields for `VibrationalStencil`, `GpridgeRunConfig.gpInit`, `LbfgsConfig.newtonAgreement`, `GpConfig` SCG/Adam/prior controls, `UncertaintyConfig.stablePosteriorVariance`, `LinearAlgebraConfig.cutlassPluginPath`, `PluginPotentialParams.paramsPath`, `EamTableParams` (`eamTable` @33), `PathInitConfig` geodesic fields, `FfsConfig` Rust fields, and `LammpcMdPatch` (potentials protocol minor 7).
+- Complete TOML, INI, and CLI alias coverage for all 130 `gpridge` `option_surfaces.toml` keys and eOn L0/server sections, with `gpridgeLegacyToml` and `eonLegacyIni` profile resolvers and transforms (`bool_to_geometric_spring`, `bool_to_path_init_idpp`, `bool_to_path_init_sidpp`, `bool_to_torch_determinism`, `negative_as_unset`, `[run]` dual-home override semantics).
+- C ABI minor 0.2.0 (`include/rgconf.h`) and Python bindings (`rgconf._core` + ctypes fallback) adding `rgconf_resolve_ini_detailed_json`, `rgconf_resolve_toml`, `rgconf_resolve_toml_fields_json`, `rgconf_resolve_toml_detailed_json`, `rgconf_resolve_toml_with_cli_json`, `rgconf_resolve_json_fields_json`, `rgconf_catalog_json`, and `rgconf_profile_defaults_json`.
+- Meson `schema_only` option (`meson.options`) and `rgconf-schema` / `rgconf` dependency overrides so C/C++/Fortran consumers can wrap `rgconf` schemas without invoking Cargo.
+
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

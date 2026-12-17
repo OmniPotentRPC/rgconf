@@ -50,7 +50,7 @@ eOn server sections
 ===================
 
 
-``akmc``, ``coarseGraining`` and ``amsel`` hold the keys of the eOn server sections ``[AKMC]``, ``[Coarse Graining]`` and ``[amsel]``, with the defaults of ``eon/config.yaml``, which ``eon/config.py`` reads at run time. Each key has an INI alias with the eOn section and name. rgconf carries the names and defaults. It does not import eOn, and eOn does not read rgconf.
+``akmc``, ``coarseGraining``, ``amsel``, and ``eonLegacy`` (``eon.capnp``) hold the keys of the eOn server and host sections (``[AKMC]``, ``[Coarse Graining]``, ``[amsel]``, ``[Paths]``, ``[Communicator]``, ``[Distributed Replica]``, ``[AMS_ENV]``, ``[AMS]``, ``[AMS_IO]``, ``[ASE_NWCHEM]``, ``[ASE_ORCA]``, and ``[SocketNWChemPot]``), with the defaults of ``eon/config.yaml``. Each key has an INI alias with the eOn section and name.
 
 ``akmc.thermallyAccessibleWindow`` and ``akmc.thermallyAccessibleBuffer`` are multiples of kT, not energies. ``akmc.confidenceScheme`` defaults to ``old`` and ``akmc.maxKmcSteps`` to 0, which sets no step limit. The eOn pydantic model gives ``new`` for the scheme, and the configuration file reader does not use that model.
 
@@ -61,21 +61,21 @@ Public Rust types
 =================
 
 
-``RuntimeConfig``, ``ConvergenceConfig``, ``OptimizerConfig``, ``LbfgsConfig``, ``FireConfig``, ``HandoffConfig``, ``BandConfig``, ``SpringConfig``, ``ClimbingImageConfig``, ``UnitSystem``, and ``RgConf`` are ``#[non_exhaustive]``, implement ``Default``, and expose ``with_*`` setters. With ``--features capnp-wire``, the crate also exposes generated Cap'n Proto wire modules (``rgconf::descriptor_capnp``, ``rgconf::band_capnp``, ``rgconf::rgconf_capnp``, and siblings) directly from the single-source schemas under ``crates/rgconf-core/schema/``.
+``RuntimeConfig``, ``ConvergenceConfig``, ``OptimizerConfig``, ``LbfgsConfig``, ``FireConfig``, ``HandoffConfig``, ``BandConfig``, ``SpringConfig``, ``ClimbingImageConfig``, ``UnitSystem``, and ``RgConf`` are ``#[non_exhaustive]``, implement ``Default``, and expose ``with_*`` setters. With ``--features capnp-wire``, the crate also exposes generated Cap'n Proto wire modules for all 15 bundled schemas (``rgconf::common_capnp``, ``rgconf::band_capnp``, ``rgconf::descriptor_capnp``, ``rgconf::eon_capnp``, ``rgconf::gpridge_capnp``, ``rgconf::potential_capnp``, ``rgconf::rgconf_capnp``, and siblings) directly from ``crates/rgconf-core/schema/``.
 
 
-Descriptor companion schema and band metrics
-============================================
+Companion schemas and band metrics
+==================================
 
 
-``descriptor.capnp`` declares ``RgDescConfig`` (``canonical``, ``descriptor``, ``pullback``) covering SOAP, ACE (``aceNu3``), inverse-distance/Morse pair, Steinhardt order parameters, and descriptor-to-Cartesian pullback settings. ``band.capnp`` appends ``BandConfig.metric`` (@16) for descriptor-space Riemannian NEB metrics and tangent projection.
+``descriptor.capnp`` declares ``RgDescConfig`` (``canonical``, ``descriptor``, ``pullback``) covering SOAP, ACE (``aceNu3``), inverse-distance/Morse pair, Steinhardt order parameters, and descriptor-to-Cartesian pullback settings. ``band.capnp`` appends ``BandConfig.metric`` (@16) for descriptor-space Riemannian NEB metrics and tangent projection. ``gpridge.capnp`` declares ``GpridgeConfig`` for gpridge-specific driver, trace, pruning, and extension keys. ``eon.capnp`` declares ``EonLegacyConfig`` (``RgConf.eonLegacy`` @46) for eOn host and server sections.
 
 
-C ABI
-=====
+C ABI and Meson packaging
+=========================
 
 
-``include/rgconf.h`` defines ``RGCONF_ABI_VERSION_MAJOR``, ``RGCONF_ABI_VERSION_MINOR``, ``RGCONF_ABI_VERSION_PATCH``, and ``RGCONF_ABI_VERSION``. ``rgconf_abi_version`` returns the packed value. ``rgconf_resolve_ini`` and ``rgconf_apply_edit`` write a heap buffer released with ``rgconf_free``.
+``include/rgconf.h`` defines ``RGCONF_ABI_VERSION_MAJOR``, ``RGCONF_ABI_VERSION_MINOR``, ``RGCONF_ABI_VERSION_PATCH``, and ``RGCONF_ABI_VERSION`` (0.2.0). ``rgconf_abi_version`` returns the packed value. ``rgconf_resolve_ini``, ``rgconf_resolve_ini_fields_json``, ``rgconf_resolve_ini_detailed_json``, ``rgconf_resolve_toml``, ``rgconf_resolve_toml_fields_json``, ``rgconf_resolve_toml_detailed_json``, ``rgconf_resolve_toml_with_cli_json``, ``rgconf_resolve_json_fields_json``, ``rgconf_catalog_json``, ``rgconf_profile_defaults_json``, and ``rgconf_apply_edit`` write a heap buffer released with ``rgconf_free``. Enabling the Meson option ``schema_only`` exports ``rgconf_schema_dep`` (``rgconf-schema``) without invoking Cargo.
 
 
 Python
