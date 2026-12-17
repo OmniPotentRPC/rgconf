@@ -14,8 +14,14 @@ platforms = ["linux-64"]
 [feature.docs.dependencies]
 sphinx = ">=8.0,<9"
 emacs = ">=29,<31"
+sphinx-copybutton = ">=0.5"
+sphinx-design = ">=0.6"
+sphinx-sitemap = ">=2.6"
+
+[feature.docs.pypi-dependencies]
+shibuya = ">=2025.0"
 
 [feature.docs.tasks]
 docs-export = { cmd = "emacs --batch -l export.el", cwd = "docs" }
 docs-llm = { cmd = "python3 tools/generate_llm_docs.py" }
-docs-build = { cmd = "sphinx-build -b html -n docs/source docs/build", depends-on = ["docs-export", "docs-llm"] }
+docs-build = { cmd = "sphinx-build -b html -W -n docs/source docs/build", depends-on = ["docs-export", "docs-llm"] }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none" role="img" aria-labelledby="rgcFavTitle">
+  <title id="rgcFavTitle">rgconf</title>
+  <desc>Layered Cap'n Proto configuration stack and RFC 9162 provenance seal.</desc>
+  <rect x="8" y="8" width="80" height="80" rx="18" fill="#1E1B4B"/>
+  <rect x="15" y="15" width="66" height="66" rx="14" fill="none" stroke="#3730A3" stroke-width="1.5"/>
+  <circle cx="24" cy="24" r="1.8" fill="#A5B4FC"/>
+  <circle cx="72" cy="24" r="1.8" fill="#A5B4FC"/>
+  <circle cx="24" cy="72" r="1.8" fill="#A5B4FC"/>
+  <circle cx="72" cy="72" r="1.8" fill="#A5B4FC"/>
+  <polygon points="48,22 70,33 48,44 26,33" fill="#EEF2FF" fill-opacity="0.22" stroke="#EEF2FF" stroke-width="2.2" stroke-linejoin="round"/>
+  <polyline points="26,44.5 48,55.5 70,44.5" stroke="#A5B4FC" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="26,56 48,67 70,56" stroke="#FBBF24" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="48" y1="33" x2="48" y2="67" stroke="#FBBF24" stroke-width="2.0" stroke-linecap="round" stroke-dasharray="2.5 2.5"/>
+  <circle cx="48" cy="33" r="3.4" fill="#EEF2FF" stroke="#1E1B4B" stroke-width="1.2"/>
+  <circle cx="48" cy="67" r="5.2" fill="#FBBF24" stroke="#1E1B4B" stroke-width="1.8"/>
+  <circle cx="48" cy="67" r="1.9" fill="#FEF3C7"/>
+</svg>
