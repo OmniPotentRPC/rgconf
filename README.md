@@ -1,33 +1,48 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/source/_static/logo-light.svg">
+    <img alt="rgconf -- Cap'n Proto Configuration Single Source of Truth" src="docs/source/_static/logo-light.svg" width="380">
+  </picture>
+</p>
+
 # rgconf
 
-`rgconf` is the parameter-resolution and provenance library for the
-OmniPotentRPC stack. It turns layered Cap'n Proto configuration defaults,
-files, environment variables, command-line options, and runtime edits into one
-validated configuration. Every resolved value retains its origin, and
-configuration snapshots can be recorded in an RFC 9162 transparency log.
+`rgconf` is the single-source Cap'n Proto configuration schema, 8-layer
+deterministic parameter resolver, and RFC 9162 provenance library for the
+OmniPotentRPC and TheochemUI ecosystem. It bundles 15 `.capnp` schemas covering
+1,591 canonical parameters across 41 domains, folds defaults, compatibility
+profiles, INI/TOML/JSON files, environment variables, CLI flags, and runtime
+edits into one validated configuration, and audits snapshots and edits in an
+RFC 9162 transparency log.
 
-The project provides a Rust library, the `rgconf` command-line program, a C
-ABI, and Python bindings.
+The workspace ships four polyglot surfaces from one source:
+
+- **Rust** (`rgconf`, with optional `capnp-wire` feature compiling all 15 `.capnp` schemas)
+- **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`)
+- **C11 ABI 0.2.0 & Meson** (`rgconf-c-abi`, `include/rgconf.h`, plus Cargo-free `schema_only=true` Meson wrap `rgconf-schema`)
+- **Python** (`rgconf` PyO3 `_core` extension with automatic `ctypes` fallback and nanobind wrapper)
 
 ## Install
 
-Install the 0.4.0 CLI from crates.io and the matching Python binding from PyPI.
+Install the 0.4.0 CLI from crates.io and the matching Python package from PyPI:
 
 ```console
 cargo install --locked rgconf-cli --version 0.4.0
 python -m pip install "rgconf==0.4.0"
 ```
 
-Enable the optional `capnp-wire` feature on the Rust `rgconf` crate to compile
-and re-export typed `capnp` Rust modules (all 15 bundled `.capnp` schemas,
-including `rgconf::descriptor_capnp`, `rgconf::gpridge_capnp`, and
-`rgconf::eon_capnp`, for binary wire exchange with `rgdesc`, `rgmin`,
-`rgsaddle`, `rgflux`, `gpridge`, and `eOn`).
+In Rust, add `rgconf` (optionally with `capnp-wire` to export typed Cap'n Proto
+wire modules such as `rgconf::descriptor_capnp`, `rgconf::gpridge_capnp`,
+`rgconf::eon_capnp`, and `rgconf::potential_capnp`):
 
-For a development checkout, use `cargo install --locked --path crates/rgconf-cli`
-and `python -m pip install ./python` from the repository root. The Rust
-library crate lives in `crates/rgconf-core`.
-To build the C library and install its header and pkg-config metadata:
+```toml
+[dependencies]
+rgconf = { version = "0.4", features = ["capnp-wire"] }
+```
+
+For C, C++, or Fortran builds via Meson (or pass `-Dschema_only=true` to wrap
+`rgconf-schema` without Cargo):
 
 ```console
 meson setup build --buildtype=release --prefix="$HOME/.local"
@@ -36,44 +51,41 @@ meson install -C build
 
 ## Quick start
 
-Create `job.ini`:
-
-```ini
-[Optimizer]
-converged_force = 0.03
-```
-
-Resolve it using the legacy EON profile:
+Resolve an eOn INI file and verify the RFC 9162 Merkle inclusion proof:
 
 ```console
-rgconf resolve --profile eonLegacyIni --ini job.ini
+rgconf resolve --profile eonLegacyIni --ini examples/lineb.ini
+rgconf explain --profile eonLegacyIni --ini examples/lineb.ini
+rgconf describe band.imageCount
 ```
 
-The equivalent Python call is:
+In Python, layer CLI overrides onto a gpridge TOML job file:
 
 ```python
-from rgconf import resolve_ini
+from rgconf import resolve_toml_with_cli
 
-resolved = resolve_ini(
-    "eonLegacyIni",
-    """[Optimizer]
-converged_force = 0.03
-""",
-    "job.ini",
+detailed = resolve_toml_with_cli(
+    "gpridgeLegacyToml",
+    '[run]\nmax_iterations = 25\n[oracle]\npotential = "lj"\n',
+    ["--max-iterations", "77"],
+    "gpr.toml",
 )
-print(resolved)
+assert detailed["fields"]["band.convergence.maxIterations"]["value"] == 77
+assert detailed["fields"]["band.convergence.maxIterations"]["layer"] == "cliFlag"
 ```
 
 ## Documentation
 
-The [user guide](https://rgconf.rgoswami.me/) covers resolution,
-schema extension, deprecation, parameters, precedence, and upstream
-compatibility. The [Rust API reference](https://rgconf.rgoswami.me/api/rgconf/)
-is built from the same release tag as the manual. See the
-[changelog](https://github.com/OmniPotentRPC/rgconf/blob/main/CHANGELOG.md) for
-release notes.
+The [documentation site](https://rgconf.rgoswami.me/) (authored in Org-mode
+under `docs/orgmode/` and built with Sphinx + Shibuya) covers:
 
-The public C interface is declared in [`include/rgconf.h`](include/rgconf.h).
+- **Tutorials**: [CLI quickstart](https://rgconf.rgoswami.me/tutorials/resolve.html), [Rust](https://rgconf.rgoswami.me/tutorials/getting-started-rust.html), [Python & C11 ABI](https://rgconf.rgoswami.me/tutorials/getting-started-python-c.html), [Fixed-energy LI-NEB](https://rgconf.rgoswami.me/tutorials/fixed-energy-lineb.html)
+- **How-to guides**: [Ecosystem integration](https://rgconf.rgoswami.me/howto/ecosystem-integration.html), [Extending the schema](https://rgconf.rgoswami.me/howto/extend-schema.html), [Deprecation & migration](https://rgconf.rgoswami.me/howto/deprecation.html)
+- **Reference**: [Bundled schemas](https://rgconf.rgoswami.me/reference/schemas.html), [Parameters, profiles, units & APIs](https://rgconf.rgoswami.me/reference/parameters.html), [Rust API (rustdoc)](https://rgconf.rgoswami.me/api/rgconf/), [`include/rgconf.h`](include/rgconf.h)
+- **Explanation**: [Architecture & SSoT](https://rgconf.rgoswami.me/explanation/architecture.html), [Precedence & mutability hooks](https://rgconf.rgoswami.me/explanation/precedence.html), [Upstream RFC 9162 gaps](https://rgconf.rgoswami.me/explanation/upstream.html)
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes and [CITATION.cff](CITATION.cff)
+for citation metadata.
 
 ## License
 

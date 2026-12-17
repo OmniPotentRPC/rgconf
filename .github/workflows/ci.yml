@@ -25,7 +25,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install "maturin>=1.7,<2" pytest "sphinx>=8.0,<9"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install "maturin>=1.7,<2" pytest -r docs/requirements.txt
       - name: schema
         run: capnp compile -o- -Icrates/rgconf-core/schema crates/rgconf-core/schema/*.capnp >/dev/null
       - name: Check published crate contents
@@ -71,8 +71,8 @@ jobs:
         run: |
           emacs --batch -l docs/export.el
           python3 tools/generate_llm_docs.py
-          sphinx-build -b html -n docs/source docs/build
-          git diff --exit-code
+          sphinx-build -b html -W -n docs/source docs/build
+          git diff --exit-code -- docs/llms.txt docs/llms-full.txt AGENTS.md docs/source/reference/source-parameter-map.rst
       - name: Stage the tagged manual and Rust API
         if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
         run: cp -R target/doc docs/build/api

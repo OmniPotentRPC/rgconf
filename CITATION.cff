@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: "rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance"
+message: "If you use rgconf in your work, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: Goswami
+    given-names: Rohit
+    email: rgoswami@ieee.org
+    orcid: "https://orcid.org/0000-0002-2393-8056"
+repository-code: "https://github.com/OmniPotentRPC/rgconf"
+url: "https://rgconf.rgoswami.me"
+license: MIT
+version: "0.4.0"
+date-released: "2026-12-17"
+keywords:
+  - configuration
+  - capnproto
+  - provenance
+  - rfc9162
+  - computational-chemistry
+  - atomistic-simulation
+  - rust
+  - polyglot-ffi
