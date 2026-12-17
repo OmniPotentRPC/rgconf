@@ -114,10 +114,56 @@ impl std::fmt::Display for Resolution {
     }
 }
 
+fn param_value_json(value: &ParamValue) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        ParamValue::Unset => Value::Null,
+        ParamValue::Bool(v) => Value::from(*v),
+        ParamValue::Int(v) => Value::from(*v),
+        ParamValue::Uint(v) => Value::from(*v),
+        ParamValue::Float(v) => Value::from(*v),
+        ParamValue::Text(v) => Value::from(v.as_str()),
+        ParamValue::IntList(v) => serde_json::json!(v),
+        ParamValue::FloatList(v) => serde_json::json!(v),
+        ParamValue::TextList(v) => serde_json::json!(v),
+    }
+}
+
 impl Resolution {
     /// Canonical parameters with their resolved scalar and list types.
     pub fn values_json(&self) -> serde_json::Value {
         self.selected_values_json(|_| true)
+    }
+
+    /// Canonical parameters with resolved value, provenance status, layer, origin, and mutability.
+    pub fn detailed_json(&self) -> serde_json::Value {
+        let fields: serde_json::Map<String, serde_json::Value> = self
+            .fields
+            .iter()
+            .map(|(key, field)| {
+                let mutability = match field.mutability {
+                    Mutability::MutableLive => "mutableLive",
+                    Mutability::BetweenStepsWithHook => "betweenStepsWithHook",
+                    Mutability::RestartOnly => "restartOnly",
+                };
+                (
+                    key.clone(),
+                    serde_json::json!({
+                        "value": param_value_json(&field.value),
+                        "status": field.status.name(),
+                        "layer": field.layer.name(),
+                        "origin": field.origin,
+                        "via": field.via,
+                        "unit": field.unit,
+                        "mutability": mutability,
+                    }),
+                )
+            })
+            .collect();
+        serde_json::json!({
+            "profile": self.profile.name(),
+            "fields": fields,
+        })
     }
 
     /// Typed settings shared by LI-NEB hosts and standalone searches.
@@ -129,21 +175,7 @@ impl Resolution {
         self.fields
             .iter()
             .filter(|(key, _)| keep(key))
-            .map(|(key, field)| {
-                use serde_json::Value;
-                let value = match &field.value {
-                    ParamValue::Unset => Value::Null,
-                    ParamValue::Bool(v) => Value::from(*v),
-                    ParamValue::Int(v) => Value::from(*v),
-                    ParamValue::Uint(v) => Value::from(*v),
-                    ParamValue::Float(v) => Value::from(*v),
-                    ParamValue::Text(v) => Value::from(v.as_str()),
-                    ParamValue::IntList(v) => serde_json::json!(v),
-                    ParamValue::FloatList(v) => serde_json::json!(v),
-                    ParamValue::TextList(v) => serde_json::json!(v),
-                };
-                (key.clone(), value)
-            })
+            .map(|(key, field)| (key.clone(), param_value_json(&field.value)))
             .collect::<serde_json::Map<_, _>>()
             .into()
     }
@@ -209,10 +241,20 @@ impl Resolver {
     }
 
     fn absorb(&mut self, layer: ConfigLayer, incoming: Vec<Assignment>) -> Result<(), Error> {
+        let profile = self.profile;
         let bucket = self.layers.entry(layer).or_default();
         for item in incoming {
-            if let Some(previous) = bucket.iter().find(|have| have.key == item.key) {
+            if let Some(pos) = bucket.iter().position(|have| have.key == item.key) {
+                let previous = &bucket[pos];
                 if !previous.value.agrees(&item.value) {
+                    if let Some(next_wins) =
+                        legacy_toml_precedence(profile, &item.key, &previous.via, &item.via)
+                    {
+                        if next_wins {
+                            bucket[pos] = item;
+                        }
+                        continue;
+                    }
                     return Err(Error::message(format!(
                         "contradictory values for `{}`: `{}` from {} and `{}` from {}",
                         item.key, previous.value, previous.via, item.value, item.via
@@ -227,7 +269,7 @@ impl Resolver {
     pub fn apply_assignment(resolution: &mut Resolution, hit: &Assignment) -> Result<(), Error> {
         let backup = resolution.fields.get(&hit.key).cloned();
         apply_user(&mut resolution.fields, ConfigLayer::LiveRuntimeEdit, hit)?;
-        if let Err(err) = validate::validate(&resolution.fields) {
+        if let Err(err) = validate::validate_for_profile(&resolution.fields, resolution.profile) {
             if let Some(previous) = backup {
                 resolution.fields.insert(hit.key.clone(), previous);
             }
@@ -252,13 +294,53 @@ impl Resolver {
         }
         apply_refine(&mut fields, &self.layers, self.profile)?;
         apply_formulas(&mut fields, self.profile)?;
-        validate::validate(&fields)?;
+        validate::validate_for_profile(&fields, self.profile)?;
         Ok(Resolution {
             profile: self.profile,
             fields,
             edits: Vec::new(),
         })
     }
+}
+
+fn legacy_toml_precedence(
+    profile: Profile,
+    key: &str,
+    prev_via: &str,
+    next_via: &str,
+) -> Option<bool> {
+    if profile != Profile::GpridgeLegacyToml {
+        return None;
+    }
+    if matches!(
+        key,
+        "band.convergence.maxIterations"
+            | "band.optimizer.convergence.maxIterations"
+            | "band.convergence.forceToleranceEvPerAngstrom"
+            | "band.optimizer.convergence.forceToleranceEvPerAngstrom"
+    ) {
+        let prev_run = prev_via.starts_with("[run]");
+        let next_run = next_via.starts_with("[run]");
+        if next_run && !prev_run {
+            return Some(true);
+        }
+        if prev_run && !next_run {
+            return Some(false);
+        }
+    }
+    if key == "band.pathInit.method" {
+        let prev_sidpp = prev_via.contains("sidpp");
+        let next_sidpp = next_via.contains("sidpp");
+        let prev_idpp = prev_via.contains("idpp") && !prev_sidpp;
+        let next_idpp = next_via.contains("idpp") && !next_sidpp;
+        if next_sidpp && prev_idpp {
+            return Some(true);
+        }
+        if prev_sidpp && next_idpp {
+            return Some(false);
+        }
+    }
+    None
 }
 
 fn field_from_spec(spec: &ParamSpec) -> ResolvedField {
@@ -522,6 +604,106 @@ fn formula(
             ValueStatus::DerivedFromUnset,
             "derived:eon.lineb_options_t.perp_tol".to_string(),
         )),
+        "resolve_ci_converged_only_from_profile" => {
+            if matches!(profile, Profile::GpridgePaper | Profile::GpridgeLegacyToml) {
+                Some((
+                    ParamValue::Bool(true),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_sidpp_alpha_from_profile" => {
+            if matches!(profile, Profile::GpridgePaper | Profile::GpridgeLegacyToml) {
+                Some((
+                    ParamValue::Float(0.33),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_max_iterations_from_profile" => {
+            if matches!(profile, Profile::GpridgePaper | Profile::GpridgeLegacyToml)
+                && key.starts_with("band.")
+            {
+                Some((
+                    ParamValue::Uint(200),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_max_move_from_profile" => {
+            if matches!(profile, Profile::GpridgePaper | Profile::GpridgeLegacyToml)
+                && key.starts_with("band.")
+            {
+                Some((
+                    ParamValue::Float(0.1),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_opt_method_from_profile" => {
+            if matches!(profile, Profile::EonLegacyIni | Profile::EonServerYaml) {
+                Some((
+                    ParamValue::Text("cg".to_string()),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_opt_backend_from_profile" => {
+            if matches!(profile, Profile::EonLegacyIni | Profile::EonServerYaml) {
+                Some((
+                    ParamValue::Text("eonLegacy".to_string()),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_hyperparameter_workflow_from_profile" => {
+            if profile == Profile::GpridgeLegacyToml {
+                Some((
+                    ParamValue::Text("scg".to_string()),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
+        "resolve_minimization_offset_from_max_move" => {
+            let max_move = number_of(fields, "optimizer.maxAtomMoveAngstrom")?;
+            Some((
+                ParamValue::Float(max_move),
+                ValueStatus::DerivedFromUnset,
+                "derived:optimizer.maxAtomMoveAngstrom".to_string(),
+            ))
+        }
+        "resolve_metatomic_uncertainty_from_profile" => {
+            if profile == Profile::GpridgeLegacyToml {
+                Some((
+                    ParamValue::Float(1.0),
+                    ValueStatus::ProfileDefault,
+                    format!("profile:{}", profile.name()),
+                ))
+            } else {
+                None
+            }
+        }
         _ if key == "potential.arm" => {
             let arm = if profile == Profile::EonServerYaml {
                 "external"

@@ -1513,7 +1513,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("neighbors", 11),
     ];
     assert_eq!(capabilities_operation_ordinals(schema), expected);
-    assert!(schema.contains("const protocolMinor :UInt16 = 6;"));
+    assert!(schema.contains("const protocolMinor :UInt16 = 7;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
     ));
@@ -2165,5 +2165,280 @@ fn descriptor_and_band_metric_bounds_and_mutability() {
     assert_eq!(
         field(&resolution, "band.metric.tikhonovDamping").value,
         ParamValue::Float(0.05)
+    );
+}
+
+#[test]
+fn gpridge_legacy_toml_dual_home_transforms_and_cli_overrides() {
+    let toml = r#"
+[run]
+max_iterations = 42
+converged_force = 0.04
+
+[band]
+max_iterations = 99
+converged_force = 0.2
+idpp = true
+sidpp = true
+geometric_spring = true
+spring_constant_min = -1.0
+
+[linalg]
+threads = 2
+
+[uncertainty]
+accept_tau_relative = -1.0
+
+[oracle]
+potential = "metatomic"
+
+[oracle.metatomic]
+model = "/models/pet.pt"
+device = "cuda:0"
+rotations = 8
+so3_probe = true
+uncertainty_threshold = 0.05
+
+[oracle.plugin]
+plugin_name = "myplug"
+library_path = "/opt/libplug.so"
+params_path = "/opt/plug.bin"
+"#;
+    let mut resolver = Resolver::new(Profile::GpridgeLegacyToml);
+    resolver
+        .merge_toml(ConfigLayer::JobConfigFile, toml, "gpr.toml")
+        .unwrap();
+    let res = resolver.resolve().unwrap();
+    // [run] overrides [band] for dual-home fields in gpridgeLegacyToml
+    assert_eq!(
+        field(&res, "band.convergence.maxIterations").value,
+        ParamValue::Uint(42)
+    );
+    assert_eq!(
+        field(&res, "band.convergence.forceToleranceEvPerAngstrom").value,
+        ParamValue::Float(0.04)
+    );
+    assert_eq!(
+        field(&res, "linearAlgebra.threads").value,
+        ParamValue::Uint(2)
+    );
+    // sidpp beats idpp in gpridgeLegacyToml
+    assert_eq!(
+        field(&res, "band.pathInit.method").value,
+        ParamValue::Text("sidpp".into())
+    );
+    assert_eq!(
+        field(&res, "band.spring.kind").value,
+        ParamValue::Text("geometric".into())
+    );
+    // negative_as_unset leaves ewKMin derived as 0.1 * constant (5.0 -> 0.5)
+    assert_eq!(
+        field(&res, "band.spring.ewKMinEvPerAngstrom2").value,
+        ParamValue::Float(0.5)
+    );
+    assert_eq!(
+        field(&res, "potential.arm").value,
+        ParamValue::Text("metatomic".into())
+    );
+    assert_eq!(
+        field(&res, "potential.metatomic.modelPath").value,
+        ParamValue::Text("/models/pet.pt".into())
+    );
+    assert_eq!(
+        field(&res, "potential.metatomic.device").value,
+        ParamValue::Text("cuda:0".into())
+    );
+    assert_eq!(
+        field(&res, "potential.metatomic.nSymmetryRotations").value,
+        ParamValue::Int(8)
+    );
+    assert_eq!(
+        field(&res, "potential.metatomic.so3ProbeScatter").value,
+        ParamValue::Bool(true)
+    );
+    assert_eq!(
+        field(&res, "potential.metatomic.uncertaintyThreshold").value,
+        ParamValue::Float(0.05)
+    );
+    assert_eq!(
+        field(&res, "potential.plugin.pluginName").value,
+        ParamValue::Text("myplug".into())
+    );
+    assert_eq!(
+        field(&res, "potential.plugin.libraryPath").value,
+        ParamValue::Text("/opt/libplug.so".into())
+    );
+    assert_eq!(
+        field(&res, "potential.plugin.paramsPath").value,
+        ParamValue::Text("/opt/plug.bin".into())
+    );
+
+    // Profile defaults for gpridgeLegacyToml
+    let defaults = resolved(Profile::GpridgeLegacyToml);
+    assert_eq!(
+        field(&defaults, "band.climbingImage.convergedOnlyOnClimbingImage").value,
+        ParamValue::Bool(true)
+    );
+    assert_eq!(
+        field(&defaults, "band.pathInit.sidppAlphaGrow").value,
+        ParamValue::Float(0.33)
+    );
+    assert_eq!(
+        field(&defaults, "band.convergence.maxIterations").value,
+        ParamValue::Uint(200)
+    );
+    assert_eq!(
+        field(&defaults, "band.optimizer.maxAtomMoveAngstrom").value,
+        ParamValue::Float(0.1)
+    );
+    assert_eq!(
+        field(&defaults, "surrogateGp.hyperparameterWorkflow").value,
+        ParamValue::Text("scg".into())
+    );
+    assert_eq!(
+        field(&defaults, "potential.metatomic.uncertaintyThreshold").value,
+        ParamValue::Float(1.0)
+    );
+
+    // Setup-only max_iterations = 0 is valid in gpridgeLegacyToml
+    let mut setup_only = Resolver::new(Profile::GpridgeLegacyToml);
+    setup_only
+        .merge_toml(
+            ConfigLayer::JobConfigFile,
+            "[run]\nmax_iterations = 0\n",
+            "setup.toml",
+        )
+        .unwrap();
+    let setup_res = setup_only.resolve().unwrap();
+    assert_eq!(
+        field(&setup_res, "band.convergence.maxIterations").value,
+        ParamValue::Uint(0)
+    );
+
+    // CLI override layer on top of TOML
+    let mut cli_res = Resolver::new(Profile::GpridgeLegacyToml);
+    cli_res
+        .merge_toml(ConfigLayer::JobConfigFile, toml, "gpr.toml")
+        .unwrap();
+    cli_res
+        .merge_args(&[
+            "--potential".into(),
+            "plugin".into(),
+            "--potential-library".into(),
+            "/cli/override.so".into(),
+            "--potential-params".into(),
+            "/cli/override.bin".into(),
+            "--use-prune".into(),
+        ])
+        .unwrap();
+    let final_res = cli_res.resolve().unwrap();
+    assert_eq!(
+        field(&final_res, "potential.arm").value,
+        ParamValue::Text("plugin".into())
+    );
+    assert_eq!(
+        field(&final_res, "potential.plugin.libraryPath").value,
+        ParamValue::Text("/cli/override.so".into())
+    );
+    assert_eq!(
+        field(&final_res, "potential.plugin.paramsPath").value,
+        ParamValue::Text("/cli/override.bin".into())
+    );
+}
+
+#[test]
+fn eon_legacy_ini_rgpot_and_potential_aliases() {
+    let ini = r#"
+[Potential]
+potential = nwchemc
+pair_cutoff = 12.0
+pair_switch_width = 1.5
+lammps_threads = 4
+lammps_logging = true
+log_potential = true
+emt_rasmussen = false
+ext_pot_path = ./my_pot
+potentials_path = /pots
+mpi_poll_period = 0.25
+
+[RgpotPot]
+basis = 6-31g*
+theory = dft
+scf_type = b3lyp
+charge = -1
+multiplicity = 2
+memory_mb = 2048
+ranks_per_image = 4
+torch_determinism_strict = true
+xtb_paramset = GFN1xTB
+xtb_accuracy = 0.5
+table_path = /eam/Al.setfl
+table_format = setfl
+
+[Paths]
+states = custom_states
+
+[Communicator]
+number_of_CPUs = 8
+
+[Optimizer]
+lbfgs_precon_rcut = 3.5
+xtsci_highs = true
+"#;
+    let mut resolver = Resolver::new(Profile::EonLegacyIni);
+    resolver
+        .merge_ini(ConfigLayer::JobConfigFile, ini, "config.ini")
+        .unwrap();
+    let res = resolver.resolve().unwrap();
+    assert_eq!(
+        field(&res, "potential.arm").value,
+        ParamValue::Text("nwchem".into())
+    );
+    assert_eq!(
+        field(&res, "potential.nwchem.basis").value,
+        ParamValue::Text("6-31g*".into())
+    );
+    assert_eq!(
+        field(&res, "potential.nwchem.charge").value,
+        ParamValue::Int(-1)
+    );
+    assert_eq!(
+        field(&res, "potential.ranksPerImage").value,
+        ParamValue::Uint(4)
+    );
+    assert_eq!(
+        field(&res, "potential.metatomic.torchDeterminism").value,
+        ParamValue::Text("deterministic".into())
+    );
+    assert_eq!(
+        field(&res, "potential.eamTable.tablePath").value,
+        ParamValue::Text("/eam/Al.setfl".into())
+    );
+    assert_eq!(
+        field(&res, "eonLegacy.paths.states").value,
+        ParamValue::Text("custom_states".into())
+    );
+    assert_eq!(
+        field(&res, "eonLegacy.communicator.numberOfCpus").value,
+        ParamValue::Uint(8)
+    );
+    assert_eq!(
+        field(&res, "optimizer.precon.preconRcutAngstrom").value,
+        ParamValue::Float(3.5)
+    );
+    assert_eq!(
+        field(&res, "optimizer.constraints.enableHighs").value,
+        ParamValue::Bool(true)
+    );
+
+    // Profile defaults for eonLegacyIni
+    let defaults = resolved(Profile::EonLegacyIni);
+    assert_eq!(
+        field(&defaults, "optimizer.method").value,
+        ParamValue::Text("cg".into())
+    );
+    assert_eq!(
+        field(&defaults, "optimizer.backend").value,
+        ParamValue::Text("eonLegacy".into())
     );
 }

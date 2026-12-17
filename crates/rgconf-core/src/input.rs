@@ -178,9 +178,9 @@ fn lineb_assignment(
     if let Some(&(spec, alias)) =
         names.get(&(section.to_ascii_lowercase(), key.to_ascii_lowercase()))
     {
-        out.push(named_assignment(
-            spec, alias, value, path, line, section, key,
-        )?);
+        if let Some(hit) = named_assignment(spec, alias, value, path, line, section, key)? {
+            out.push(hit);
+        }
     } else if LINEB_GROUPS
         .iter()
         .any(|group| section.eq_ignore_ascii_case(group))
@@ -302,7 +302,10 @@ pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
                 let Some(spec) = cat.get(key) else {
                     continue;
                 };
-                let transformed = apply_flag_transform(spec, parsed.clone())?;
+                let transformed = apply_flag_transform(spec, arg, parsed.clone())?;
+                if matches!(transformed, ParamValue::Unset) {
+                    continue;
+                }
                 let coerced = coerce_for(spec, &transformed, &format!("CLI:{arg}"), 1, arg)?;
                 out.push(Assignment {
                     key: key.clone(),
@@ -335,19 +338,22 @@ fn named_assignment(
     line: u32,
     section: &str,
     key: &str,
-) -> Result<Assignment, Error> {
+) -> Result<Option<Assignment>, Error> {
     let origin = format!("{path}:{line}");
     let transformed = match alias {
         Some(alias) => apply_named_transform(alias, value, path, line, key)?,
         None => value,
     };
+    if matches!(transformed, ParamValue::Unset) {
+        return Ok(None);
+    }
     let coerced = coerce_for(spec, &transformed, &origin, line, key)?;
     let deprecated = alias.is_some_and(|item| item.deprecated) || spec.deprecated;
     let note = alias
         .map(|item| item.deprecation_note.clone())
         .filter(|note| !note.is_empty())
         .unwrap_or_else(|| spec.deprecation_reason.clone());
-    Ok(Assignment {
+    Ok(Some(Assignment {
         key: spec.key.clone(),
         value: coerced,
         origin: origin.clone(),
@@ -357,7 +363,7 @@ fn named_assignment(
         deprecated,
         deprecation_note: note,
         refine_suffix: None,
-    })
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -372,47 +378,48 @@ fn push_named(
     out: &mut Vec<Assignment>,
 ) -> Result<(), Error> {
     let origin = format!("{path}:{line}");
-    if let Some(targets) =
-        cat.alias_index
-            .get(&(format.to_string(), section.to_string(), key.to_string()))
-    {
-        for target in targets {
-            let spec = cat
-                .get(target)
-                .ok_or_else(|| Error::message(format!("missing spec {target}")))?;
-            let alias = spec
-                .aliases
-                .iter()
-                .find(|item| item.format == format && item.section == section && item.key == key);
-            out.push(named_assignment(
-                spec,
-                alias,
-                value.clone(),
-                path,
-                line,
-                section,
-                key,
-            )?);
+    let formats: &[&str] = if format == "json" {
+        &["json", "toml", "ini", "yaml"]
+    } else {
+        &[format]
+    };
+    for &candidate_format in formats {
+        if let Some(targets) = cat.alias_index.get(&(
+            candidate_format.to_string(),
+            section.to_string(),
+            key.to_string(),
+        )) {
+            for target in targets {
+                let spec = cat
+                    .get(target)
+                    .ok_or_else(|| Error::message(format!("missing spec {target}")))?;
+                let alias = spec.aliases.iter().find(|item| {
+                    item.format == candidate_format && item.section == section && item.key == key
+                });
+                if let Some(hit) =
+                    named_assignment(spec, alias, value.clone(), path, line, section, key)?
+                {
+                    out.push(hit);
+                }
+            }
+            return Ok(());
         }
-        return Ok(());
-    }
-    if let Some((_, suffix)) = cat
-        .refine_aliases
-        .iter()
-        .find(|(alias, _)| alias.format == format && alias.section == section && alias.key == key)
-    {
-        out.push(Assignment {
-            key: format!("refine.pending.{suffix}"),
-            value,
-            origin,
-            line,
-            column: 1,
-            via: format!("[{section}] {key}"),
-            deprecated: false,
-            deprecation_note: String::new(),
-            refine_suffix: Some(suffix.clone()),
-        });
-        return Ok(());
+        if let Some((_, suffix)) = cat.refine_aliases.iter().find(|(alias, _)| {
+            alias.format == candidate_format && alias.section == section && alias.key == key
+        }) {
+            out.push(Assignment {
+                key: format!("refine.pending.{suffix}"),
+                value,
+                origin,
+                line,
+                column: 1,
+                via: format!("[{section}] {key}"),
+                deprecated: false,
+                deprecation_note: String::new(),
+                refine_suffix: Some(suffix.clone()),
+            });
+            return Ok(());
+        }
     }
     let canonical = if section.is_empty() {
         key.to_string()
@@ -553,18 +560,33 @@ pub fn apply_named_transform(
 
 fn apply_flag_transform(
     spec: &crate::catalog::ParamSpec,
+    flag: &str,
     value: ParamValue,
 ) -> Result<ParamValue, Error> {
-    let transform = spec.aliases.iter().find_map(|alias| {
-        if alias.transform.is_empty() {
-            None
-        } else {
-            Some(alias.transform.as_str())
-        }
-    });
-    match transform {
-        Some(name) => apply_transform(name, value),
-        None => Ok(value),
+    let explicit = match flag {
+        "--idpp" => Some("bool_to_path_init_idpp"),
+        "--sidpp" => Some("bool_to_path_init_sidpp"),
+        "--geometric-spring" => Some("bool_to_geometric_spring"),
+        "--spring-constant-min" | "--accept-tau-relative" => Some("negative_as_unset"),
+        "--potential" => Some("eon_potential_selection"),
+        "--nimages" => Some("total_from_intermediate_plus_2"),
+        _ => None,
+    };
+    if let Some(name) = explicit {
+        return apply_transform(name, value);
+    }
+    let mut transforms: Vec<&str> = spec
+        .aliases
+        .iter()
+        .filter(|alias| !alias.transform.is_empty())
+        .map(|alias| alias.transform.as_str())
+        .collect();
+    transforms.sort_unstable();
+    transforms.dedup();
+    if transforms.len() == 1 {
+        apply_transform(transforms[0], value)
+    } else {
+        Ok(value)
     }
 }
 
@@ -606,15 +628,57 @@ pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Erro
     if name == "eon_potential_selection" {
         return eon_potential_selection(value);
     }
+    if name == "bool_to_geometric_spring" {
+        return match value {
+            ParamValue::Bool(true) => Ok(ParamValue::Text("geometric".to_string())),
+            ParamValue::Bool(false) => Ok(ParamValue::Text("uniform".to_string())),
+            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
+            other => Err(Error::message(format!(
+                "geometric_spring must be boolean or spring kind, not {other}"
+            ))),
+        };
+    }
+    if name == "bool_to_path_init_idpp" {
+        return match value {
+            ParamValue::Bool(true) => Ok(ParamValue::Text("idpp".to_string())),
+            ParamValue::Bool(false) => Ok(ParamValue::Unset),
+            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
+            other => Err(Error::message(format!(
+                "idpp must be boolean or path init method, not {other}"
+            ))),
+        };
+    }
+    if name == "bool_to_path_init_sidpp" {
+        return match value {
+            ParamValue::Bool(true) => Ok(ParamValue::Text("sidpp".to_string())),
+            ParamValue::Bool(false) => Ok(ParamValue::Unset),
+            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
+            other => Err(Error::message(format!(
+                "sidpp must be boolean or path init method, not {other}"
+            ))),
+        };
+    }
+    if name == "bool_to_torch_determinism" {
+        return match value {
+            ParamValue::Bool(true) => Ok(ParamValue::Text("deterministic".to_string())),
+            ParamValue::Bool(false) => Ok(ParamValue::Text("fast".to_string())),
+            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
+            other => Err(Error::message(format!(
+                "torch_determinism_strict must be boolean or determinism mode, not {other}"
+            ))),
+        };
+    }
+    if name == "negative_as_unset" {
+        if value.is_negative_number() {
+            return Ok(ParamValue::Unset);
+        }
+        return Ok(value);
+    }
     Err(Error::message(format!("unknown value transform `{name}`")))
 }
 
-/// Map an eOn `[Potential] potential` token onto the potential union arm.
-///
-/// eOn names two backends differently from the union: `morse_pt` is the
-/// platinum Morse potential and `ext_pot` the external-program potential.
-/// Every other token passes through and is checked against the arms. The
-/// mapping applies to this alias only, so other enums never see it.
+/// Map an eOn `[Potential] potential` / `[RgpotPot] backend` / `[oracle] potential`
+/// token onto the potential union arm.
 fn eon_potential_selection(value: ParamValue) -> Result<ParamValue, Error> {
     let ParamValue::Text(text) = value else {
         return Err(Error::message(format!(
@@ -625,6 +689,15 @@ fn eon_potential_selection(value: ParamValue) -> Result<ParamValue, Error> {
     let arm = match folded.as_str() {
         "morse_pt" => "morse",
         "ext_pot" => "external",
+        "nwchemc" => "nwchem",
+        "cpmdc" | "opencpmd" => "cpmd",
+        "lammpc" => "lammps",
+        "orcac" => "orca",
+        "qmcpackc" => "qmcpack",
+        "mopacc" => "mopac",
+        "eam_al" | "eam" | "eam_table" => "eamTable",
+        "lj_cluster" => "lj",
+        "muller_brown" => "mullerBrown",
         _ => return Ok(ParamValue::Text(text)),
     };
     Ok(ParamValue::Text(arm.to_string()))

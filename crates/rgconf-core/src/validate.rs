@@ -2,11 +2,18 @@
 
 use crate::catalog::{catalog, Bounds, ParamSpec};
 use crate::error::Error;
-use crate::resolve::{ResolvedField, ValueStatus};
+use crate::resolve::{Profile, ResolvedField, ValueStatus};
 use crate::value::{ParamValue, ScalarKind};
 use std::collections::BTreeMap;
 
 pub fn validate(fields: &BTreeMap<String, ResolvedField>) -> Result<(), Error> {
+    validate_for_profile(fields, Profile::RgconfCanonical)
+}
+
+pub fn validate_for_profile(
+    fields: &BTreeMap<String, ResolvedField>,
+    profile: Profile,
+) -> Result<(), Error> {
     // eOn [Lineb] wording first so shared keys keep ParametersINI.cpp messages.
     check_lineb(fields)?;
     let cat = catalog()?;
@@ -14,6 +21,15 @@ pub fn validate(fields: &BTreeMap<String, ResolvedField>) -> Result<(), Error> {
         let Some(spec) = cat.get(key) else {
             continue;
         };
+        if profile == Profile::GpridgeLegacyToml
+            && matches!(
+                key.as_str(),
+                "band.convergence.maxIterations" | "band.optimizer.convergence.maxIterations"
+            )
+            && field.value == ParamValue::Uint(0)
+        {
+            continue;
+        }
         check_spec(spec, field)?;
     }
     Ok(())
