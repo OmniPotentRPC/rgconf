@@ -1,9 +1,135 @@
-Precedence
-==========
+===================================================
+Precedence, mutability hooks, and environment rules
+===================================================
 
 
-A field starts at its schema literal with status ``defaultValue``. A profile function then replaces it with ``profileDefault`` or, when the value is copied from another field, ``derivedFromUnset``. A user layer that sets the field wins over both. A higher user layer replaces a lower one and the status becomes ``layeredOverride``. One user layer is ``explicitlySet``. A winning deprecated alias is ``deprecatedAlias``. A ``ParamEdit`` is ``mutatedMidRun`` at the live edit layer.
+Every parameter passes through a single deterministic fold from lowest to
+highest layer. Higher layers override lower layers; contradictions within
+the same layer are rejected immediately unless a compatibility profile defines
+an explicit legacy precedence rule.
 
-``restartOnly`` fields reject a live edit. A checkpoint restart may change them. ``mutableLive`` edits record no hook. ``betweenStepsWithHook`` edits record the hook for that key: LBFGS history, the preconditioner, climbing images, band spacing, the thermostat, the potential, the dimer, or the cell.
+Eight precedence layers (ConfigLayer)
+-------------------------------------
 
-Environment names are ``RGCONF_`` plus the canonical key, with a capital letter after a lower case letter gaining an underscore. ``band.imageCount`` is ``RGCONF_BAND_IMAGE_COUNT``. That variable is the total image count. The ``--images`` flag is the intermediate count and adds two.
+.. table::
+
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | Ordinal | ``ConfigLayer`` variant  | Source                                                                                       |
+    +=========+==========================+==============================================================================================+
+    | @0      | ``schemaDefault``        | Literal default value declared in ``\*.capnp``.                                              |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @1      | ``compatibilityProfile`` | Profile defaults and derived-from-unset formulas (``eonLegacyIni``, ``gpridgePaper``, etc.). |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @2      | ``userGlobalToml``       | User-level configuration file (for example ``~/.config/rgconf/config.toml``).                |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @3      | ``projectToml``          | Project- or workspace-level configuration file.                                              |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @4      | ``jobConfigFile``        | Per-job INI, TOML, or JSON input file.                                                       |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @5      | ``environmentVar``       | ``RGCONF_*`` process environment variables.                                                  |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @6      | ``cliFlag``              | Command-line overrides (``386`` registered CLI flags).                                       |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    | @7      | ``liveRuntimeEdit``      | In-flight ``ParamEdit`` mutation via ``apply_edit`` / ``rgconf_apply_edit``.                 |
+    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+
+Seven provenance statuses (ValueStatus)
+---------------------------------------
+
+Each ``ResolvedField`` carries one ``ValueStatus`` explaining how its final value
+was produced:
+
+.. table::
+
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``ValueStatus``      | Meaning                                                                                                                  |
+    +======================+==========================================================================================================================+
+    | ``defaultValue``     | Unchanged Cap'n Proto literal default at ``schemaDefault``.                                                              |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``profileDefault``   | Materialized by the active ``CompatibilityProfile`` at ``compatibilityProfile``.                                         |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``derivedFromUnset`` | Computed from another resolved field (for example ``zoom.triggerForce`` or ``ewKMin``) because the caller left it unset. |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``explicitlySet``    | Supplied by exactly one user layer (``userGlobalToml`` through ``cliFlag``).                                             |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``layeredOverride``  | Supplied by multiple user layers; the highest layer won and earlier origins stay recorded in ``history``.                |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``deprecatedAlias``  | Winning assignment arrived through a deprecated legacy alias (such as ``ci_stability_count`` or ``use_prune``).          |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+    | ``mutatedMidRun``    | Updated after initial resolution through ``apply_edit`` at ``liveRuntimeEdit``.                                          |
+    +----------------------+--------------------------------------------------------------------------------------------------------------------------+
+
+Same-layer conflict detection
+-----------------------------
+
+Two aliases in the **same** ``ConfigLayer`` that map to the same canonical key:
+
+- **Equal normalized values**: accepted, retaining both origins in ``history``.
+
+- **Different normalized values**: rejected with an error naming both keys and
+  values, preventing silent last-write-wins bugs inside a single file.
+
+- **Explicit legacy exceptions** (``gpridgeLegacyToml`` only):
+
+  - ``[run]`` wins over ``[band]`` for ``max_iterations`` and ``force_tol``.
+
+  - ``sidpp`` wins over ``idpp`` for ``band.pathInit.method``.
+
+Runtime mutability tiers and EditAction hooks
+---------------------------------------------
+
+Each schema field carries a ``$Common.mutability(...)`` tier enforced by
+``apply_edit``:
+
+.. table::
+
+    +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
+    | ``MutabilityTier``       | Live edit (``EditOrigin::LiveCall``)                                              | Checkpoint restart (``EditOrigin::CheckpointRestart``) |
+    +==========================+===================================================================================+========================================================+
+    | ``mutableLive``          | Allowed; returns ``[EditAction::None]``.                                          | Allowed.                                               |
+    +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
+    | ``betweenStepsWithHook`` | Allowed; returns deterministic ``EditAction`` hooks for the solver step boundary. | Allowed.                                               |
+    +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
+    | ``restartOnly``          | Rejected with an error.                                                           | Allowed.                                               |
+    +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
+
+When a ``betweenStepsWithHook`` parameter changes, ``apply_edit`` computes the
+exact transition actions from the canonical key:
+
+.. table::
+
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Canonical key pattern                                                                      | Emitted ``EditAction`` hooks                                           |
+    +============================================================================================+========================================================================+
+    | Contains ``optimizer.method`` or ``lbfgs``                                                 | ``resetLbfgsHistory``                                                  |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Contains ``preconditioner`` or ``neighbor``                                                | ``rebuildPreconditioner``                                              |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Contains ``spring``, ``tangent``, ``projection``, ``climbing``, or ends with ``forceNorm`` | ``recomputeClimbingImage``                                             |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Ends with ``imageCount`` or contains ``zoom``                                              | ``redistributeBandImages``                                             |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Contains ``thermostat``                                                                    | ``reinitializeThermostatRng``                                          |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Starts with ``potential.``                                                                 | ``reopenPotential``, ``clearForceCache``, ``resetLbfgsAfterPotential`` |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Contains ``dimer`` or ``estimator``                                                        | ``reseedDimerRotation``                                                |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Contains ``cell`` or ``solidState``                                                        | ``clearEndpointCache``, ``resetLbfgsAfterCell``                        |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+    | Any other ``betweenStepsWithHook`` key                                                     | ``none``                                                               |
+    +--------------------------------------------------------------------------------------------+------------------------------------------------------------------------+
+
+Environment variable naming
+---------------------------
+
+Environment variables use the prefix ``RGCONF_`` followed by the canonical key
+with dots replaced by underscores and camelCase boundaries split before each
+uppercase letter following a lowercase letter:
+
+- ``band.imageCount`` -> ``RGCONF_BAND_IMAGE_COUNT`` (total image count, including
+  both endpoints; by contrast, CLI ``--images`` and INI ``[Nudged Elastic Band] images``
+  supply the **intermediate** count and add two).
+
+- ``optimizer.convergence.forceToleranceEvPerAngstrom`` ->
+  ``RGCONF_OPTIMIZER_CONVERGENCE_FORCE_TOLERANCE_EV_PER_ANGSTROM``.

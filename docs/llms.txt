@@ -1,12 +1,24 @@
 # rgconf
 
+> Single-source Cap'n Proto configuration schema (15 bundled schemas, 1,591 parameters across 41 domains), 8-layer deterministic resolver, CODATA 2018 units, and RFC 9162 provenance for Rust, C11 ABI 0.2.0, Python, Meson, and CLI.
+
 Generated from docs/orgmode. Do not edit by hand.
 
-- docs/orgmode/home.org
-- docs/orgmode/tutorials/resolve.org
-- docs/orgmode/howto/extend-schema.org
-- docs/orgmode/howto/deprecation.org
-- docs/orgmode/reference/parameters.org
-- docs/orgmode/explanation/precedence.org
-- docs/orgmode/explanation/upstream.org
-- docs/source/reference/source-parameter-map.rst
+## Documentation pages
+
+- [docs/orgmode/index.org](https://rgconf.rgoswami.me/)
+- [docs/orgmode/tutorials/resolve.org](https://rgconf.rgoswami.me/tutorials/resolve.html)
+- [docs/orgmode/tutorials/getting-started-rust.org](https://rgconf.rgoswami.me/tutorials/getting-started-rust.html)
+- [docs/orgmode/tutorials/getting-started-python-c.org](https://rgconf.rgoswami.me/tutorials/getting-started-python-c.html)
+- [docs/orgmode/tutorials/fixed-energy-lineb.org](https://rgconf.rgoswami.me/tutorials/fixed-energy-lineb.html)
+- [docs/orgmode/howto/ecosystem-integration.org](https://rgconf.rgoswami.me/howto/ecosystem-integration.html)
+- [docs/orgmode/howto/extend-schema.org](https://rgconf.rgoswami.me/howto/extend-schema.html)
+- [docs/orgmode/howto/deprecation.org](https://rgconf.rgoswami.me/howto/deprecation.html)
+- [docs/orgmode/reference/schemas.org](https://rgconf.rgoswami.me/reference/schemas.html)
+- [docs/orgmode/reference/parameters.org](https://rgconf.rgoswami.me/reference/parameters.html)
+- [docs/orgmode/explanation/architecture.org](https://rgconf.rgoswami.me/explanation/architecture.html)
+- [docs/orgmode/explanation/precedence.org](https://rgconf.rgoswami.me/explanation/precedence.html)
+- [docs/orgmode/explanation/upstream.org](https://rgconf.rgoswami.me/explanation/upstream.html)
+- [docs/orgmode/changelog.org](https://rgconf.rgoswami.me/changelog.html)
+- [docs/orgmode/citation.org](https://rgconf.rgoswami.me/citation.html)
+- [docs/source/reference/source-parameter-map.rst](https://rgconf.rgoswami.me/reference/source-parameter-map.html)

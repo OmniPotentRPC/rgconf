@@ -1,0 +1,128 @@
+#+TITLE: Architecture and single source of truth
+#+OPTIONS: toc:nil num:nil
+
+=rgconf= consolidates configuration schemas, legacy format resolution, unit
+conversion, and cryptographic run provenance across the 13-repository
+OmniPotentRPC and TheochemUI ecosystem into one versioned Cap'n Proto and Rust
+artifact.
+
+#+BEGIN_EXPORT rst
+.. figure:: /_static/rgconf-layer-architecture.svg
+   :class: rgconf-figure
+   :alt: rgconf v0.4.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across 13 repositories.
+
+   End-to-end architecture of ``rgconf`` v0.4.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving 13 repositories.
+#+END_EXPORT
+
+#+BEGIN_EXPORT rst
+.. _why-ssot:
+#+END_EXPORT
+
+* Why one Cap'n Proto schema instead of per-repo configs
+
+Atomistic simulation workflows chain multiple binaries in one run: a host
+driver (=eOn= or =gpridge=), structural descriptors (=rgdesc=), local and
+saddle optimizers (=rgmin=, =rgsaddle=), flux/rate calculators (=rgflux=), and
+an out-of-process potential server (=rgpot= plus C/C++ shims =cpmdc=,
+=lammpc=, =nwchemc=, =orcac=, =qmcpackc=).
+
+When each repository defines its own INI/TOML parser and copy of the schema,
+three classes of bugs appear silently:
+
+1. *Default drift*: one component defaults to =maxAtomL2= while another uses
+   =l2Euclidean=, or one rounds =0.001 Ha/Bohr= to =0.0514221 eV/Angstrom=
+   while another computes from CODATA 2018 constants.
+2. *Duplicate ownership*: multiple structs declare independent copies of
+   =refine=, =thermostat=, or =potential.kind=, creating contradictory states.
+3. *Unverifiable provenance*: a scientific artifact cannot prove which layer
+   supplied a tolerance or whether a parameter changed mid-run.
+
+=rgconf= eliminates all three by making =crates/rgconf-core/schema/*.capnp=
+the sole schema definition and enforcing three structural invariants on
+=RgConf=:
+
+- *No top-level refine*: minimization handoff lives in =optimizer.handoff=,
+  band refinement in =band.refine=, and saddle refinement in
+  =saddleSearch.refine=.
+- *No top-level thermostat*: molecular dynamics owns =dynamics.thermostat=,
+  and flux methods (=ffs=, =ohTst=, =pafi=, =bennettChandler=) hold
+  =ThermostatPatch= overrides that inherit =dynamics.thermostat= when unset.
+- *No redundant potential kind*: the active union arm on
+  =Pot.PotentialConfig= is the sole authority for the potential backend.
+
+#+BEGIN_EXPORT rst
+.. _schema-only-meson:
+#+END_EXPORT
+
+* Cargo-free Meson consumption for C, C++, and Fortran engines
+
+Potential engine shims (=rgpot=, =cpmdc=, =lammpc=, =nwchemc=, =orcac=,
+=qmcpackc=) are pure C/C++ Meson projects that compile Cap'n Proto wire types
+with =capnp= / =c-capnproto= and must not pull Rust or Cargo into HPC cluster
+builds.
+
+=rgconf/meson.build= exposes a boolean option =schema_only= (=meson.options=).
+When a consumer wraps =rgconf= with =default_options: ['schema_only=true']=,
+Meson registers =rgconf-schema= (exporting =schemadir=, =potential_schema=,
+=common_schema=, =gpridge_schema=, and =eon_schema=) and installs all 15
+=.capnp= files without searching for =cargo= or =rustc=.
+
+Consumers that also want runtime INI/TOML/JSON resolution (=gpridge=, =eOn=)
+leave =schema_only=false= and link against =rgconf= (=include/rgconf.h= +
+=librgconf_c_abi.so=/=.dylib=, C ABI 0.2.0).
+
+#+BEGIN_EXPORT rst
+.. _patch-overlay:
+#+END_EXPORT
+
+* Presence-aware Cap'n Proto patch overlays vs full snapshots
+
+A common pitfall when sharing a global schema across Rust solver crates
+(=rgmin=, =rgsaddle=, =rgflux=) is overwriting crate-local defaults with
+unrelated schema defaults.
+
+Every configurable domain in =rgconf= therefore provides a paired =*Patch=
+struct whose fields use Cap'n Proto union wrappers (=OptFloat64=, =OptUInt32=,
+=OptBool=, =OptText=, and typed enum wrappers):
+
+#+BEGIN_SRC capnp
+struct OptFloat64 {
+  union {
+    unset @0 :Void;
+    value @1 :Float64;
+  }
+}
+#+END_SRC
+
+Because =unset= and =value= are mutually exclusive union arms, the invalid
+state "not set, yet carrying a payload" is unrepresentable on the wire.
+Downstream Rust crates enable =rgconf = { version = "0.4", features = ["capnp-wire"] }=
+and write a field onto their native config struct only when the patch arm is
+=Value(...)=.
+
+#+BEGIN_EXPORT rst
+.. _potentials-schema-migration:
+#+END_EXPORT
+
+* Consolidation of potentials-schema and eon-schema
+
+Prior to v0.2.0--v0.4.0, =OmniPotentRPC/potentials-schema= and =eon-schema=
+existed as separate repositories with manual diffs across consumers:
+
+- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 7) absorbed
+  =potentials-schema= completely, keeping all wire ordinals intact while
+  adding ORCA, QMCPACK, periodic capability classification, and EAM tables.
+- =eon.capnp= (=@0x9e0a4c71d28f5b31=, =RgConf.eonLegacy= @46) plus catalog
+  =SourceAlias= annotations absorbed =eon-schema= without leaking eOn host
+  plumbing into core physics structs.
+- =descriptor.capnp= (=@0x9c4e7f2a8b1d3051=) and =gpridge.capnp=
+  (=@0xdb9dd5c47d0cf5a1=) remain clean companion schemas beside =RgConf=.
+
+* RFC 9162 transparency log integration
+
+=ProvenanceLog= builds deterministic =rgconf-leaf/v1= records for resolved
+parameters, CycloneDX SBOM purls, archive digests, and live =ParamEdit=
+mutations, then delegates hashing and Merkle-tree storage directly to
+=rfc9162::leaf_hash= and =rfc9162_log::Store=. =rgconf= never reimplements
+cryptographic hashing; upstream gaps in =rfc9162= v0.11.0 are tracked
+explicitly in @@rst::doc:`/explanation/upstream`@@.

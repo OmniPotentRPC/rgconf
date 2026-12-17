@@ -1,13 +1,34 @@
-#+TITLE: rgconf
+#+TITLE: Overview
+#+OPTIONS: toc:nil num:nil title:nil
 
-rgconf is the parameter and provenance library for the OmniPotentRPC stack.
-One Cap'n Proto schema describes a run. A Rust resolver folds defaults, files,
-environment variables, command line flags, and runtime edits. Provenance
-leaves are RFC 9162 hashes from the =rfc9162= crate.
+#+BEGIN_EXPORT rst
+:orphan:
 
-* Read next
-- The tutorial shows one client file becoming a resolved band.
-- The extension how-to adds a third party key without forking ordinals.
-- The deprecation how-to covers =eon-schema= and the rgpot schema.
-- The reference lists the public types.
-- The precedence explanation is the rule the resolver implements.
+========
+Overview
+========
+#+END_EXPORT
+
+=rgconf= is the parameter-resolution and provenance library for the
+OmniPotentRPC and TheochemUI stack. Fifteen bundled Cap'n Proto schemas define
+1,591 canonical parameters across 41 domains. A Rust resolver folds 8 layers
+(schema defaults, compatibility profiles, configuration files, environment
+variables, command-line flags, and live runtime edits) and records verifiable
+RFC 9162 provenance leaves through the =rfc9162= crate.
+
+This page is kept for backward compatibility with earlier links to
+=/home.html=. Start from the main documentation landing page at
+@@rst::doc:`/index`@@, or jump directly to a section:
+
+- *Tutorials*: @@rst::doc:`/tutorials/resolve`@@,
+  @@rst::doc:`/tutorials/getting-started-rust`@@,
+  @@rst::doc:`/tutorials/getting-started-python-c`@@,
+  @@rst::doc:`/tutorials/fixed-energy-lineb`@@.
+- *How-to guides*: @@rst::doc:`/howto/ecosystem-integration`@@,
+  @@rst::doc:`/howto/extend-schema`@@, @@rst::doc:`/howto/deprecation`@@.
+- *Reference*: @@rst::doc:`/reference/schemas`@@,
+  @@rst::doc:`/reference/parameters`@@,
+  @@rst::doc:`/reference/source-parameter-map`@@.
+- *Explanation*: @@rst::doc:`/explanation/architecture`@@,
+  @@rst::doc:`/explanation/precedence`@@,
+  @@rst::doc:`/explanation/upstream`@@.

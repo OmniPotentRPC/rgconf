@@ -1,106 +1,248 @@
-Reference
-=========
+=====================================
+Parameters, profiles, units, and APIs
+=====================================
 
 
+This reference summarizes the compatibility profiles, derived value rules,
+CODATA 2018 unit system, CLI subcommands, Rust crate exports, C11 ABI 0.2.0
+functions, and Python module API in ``rgconf`` v0.4.0.
 
-Profiles
-========
+Compatibility profiles
+----------------------
 
+.. table::
 
-``rgconfCanonical``, ``eonLegacyIni``, ``eonServerYaml``, ``gpridgePaper``, ``gpridgeLegacyToml``, and ``aseDropin``.
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | Profile name          | CLI / parser aliases    | Key default policy                                                                                                                                                                                       |
+    +=======================+=========================+==========================================================================================================================================================================================================+
+    | ``rgconfCanonical``   | ``canonical``           | System-size-independent ``maxAtomL2`` across optimizer, band, and saddle search.                                                                                                                         |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``eonLegacyIni``      | ``eon-legacy-ini``      | Optimizer uses ``l2Euclidean`` (``0.01 eV/Angstrom``); band and saddle use ``maxAtomL2``; unset band force inherits optimizer force; LI-NEB tolerances default to ``0.001 sqrt(eV)``.                    |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``eonServerYaml``     | ``eon-server-yaml``     | Selects ``akmcProcessSearch`` job and ``external`` potential matching ``eon/config.yaml``.                                                                                                               |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``gpridgePaper``      | ``gpridge-paper``       | ``modelProfile = gprdZbl``, 10 total images (``nimages + 2``), band force tolerance computed from CODATA 2018 ``(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0`` (not rounded ``0.0514221``).               |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``gpridgeLegacyToml`` | ``gpridge-legacy-toml`` | ``modelProfile = extended``, 10 total images, band force tolerance ``0.05 eV/Angstrom``, ``maxIterations = 200``, ``[run]`` wins over ``[band]`` for shared keys, legacy TOML boolean transforms active. |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``aseDropin``         | ``ase-dropin``          | ASE ``fmax`` (``maxAtomL2`` at ``0.05 eV/Angstrom``) and ``maxstep = 0.2 Angstrom``.                                                                                                                     |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 
-``eonLegacyIni`` uses ``l2Euclidean`` for the optimizer norm and ``maxAtomL2`` for the band and the saddle search. The band force copies the optimizer force when the band value is unset. ``eonServerYaml`` selects the ``akmcProcessSearch`` job and the ``external`` potential. Both gpridge profiles use 10 images. The paper force is one thousandth of a hartree per bohr, converted with the CODATA 2018 constants, not the rounded 0.0514221 figure.
+Derived value formulas
+----------------------
 
+When the caller leaves a derived parameter unset, the resolver evaluates its
+formula instead of copying the raw Cap'n Proto literal default:
 
-Layers
-======
+.. table::
 
+    +---------------------------------------------------------------------+----------------+----------------------------------------------------------------------------------------------------------------------+
+    | Canonical key                                                       | Schema literal | Runtime formula when unset                                                                                           |
+    +=====================================================================+================+======================================================================================================================+
+    | ``band.zoom.triggerForceEvPerAngstrom``                             | ``0.5``        | ``band.convergence.forceToleranceEvPerAngstrom * band.zoom.triggerForceMultiplier`` (multiplier defaults to ``10``). |
+    +---------------------------------------------------------------------+----------------+----------------------------------------------------------------------------------------------------------------------+
+    | ``band.spring.ewKMinEvPerAngstrom2``                                | ``0.972``      | ``0.1 * band.spring.constantEvPerAngstrom2``.                                                                        |
+    +---------------------------------------------------------------------+----------------+----------------------------------------------------------------------------------------------------------------------+
+    | ``band.convergence.forceToleranceEvPerAngstrom`` (``eonLegacyIni``) | ``0.01``       | Copies resolved ``optimizer.convergence.forceToleranceEvPerAngstrom`` when band tolerance is unset.                  |
+    +---------------------------------------------------------------------+----------------+----------------------------------------------------------------------------------------------------------------------+
 
-User layers, from lowest to highest, are the global file, the project file, the job file, the environment, the command line, and a live edit. Schema defaults and the profile sit underneath. Two aliases in one layer that normalize to different numbers are an error and the message names both keys. Equal values keep both origins.
+CODATA 2018 units and physical dimensions
+-----------------------------------------
 
+``rgconf::units`` defines 16 ``Dimension`` variants and 33 ``Unit`` variants backed
+by exact CODATA 2018 conversion constants (``BOHR_IN_ANGSTROM = 0.529177210903``,
+``HARTREE_IN_EV = 27.211386245988``, ``EV_IN_KJ_PER_MOL = 96.48533212331002``,
+``EV_PER_ANGSTROM3_IN_GPA = 160.2176634``,
+``EON_TIME_UNIT_IN_FEMTOSECONDS = 10.1805055``,
+``ATOMIC_TIME_UNIT_IN_FEMTOSECONDS = 0.024188843265857``,
+``ELECTRON_MASS_IN_AMU = 0.000548579909065``, ``KCAL_IN_KJ = 4.184``):
 
-Derived values
-==============
+.. table::
 
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | Dimension             | Canonical unit       | Supported ``Unit`` variants                                                      |
+    +=======================+======================+==================================================================================+
+    | ``Dimensionless``     | ``none``             | ``none``                                                                         |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Length``            | ``angstrom``         | ``angstrom``, ``bohr``, ``nanometer``                                            |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Energy``            | ``ev``               | ``ev``, ``hartree``, ``rydberg``, ``kjPerMol``, ``kcalPerMol``                   |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Time``              | ``femtosecond``      | ``femtosecond``, ``picosecond``, ``second``, ``eonTimeUnit``, ``atomicTimeUnit`` |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Force``             | ``evPerAngstrom``    | ``evPerAngstrom``, ``hartreePerBohr``                                            |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``ForceConstant``     | ``evPerAngstrom2``   | ``evPerAngstrom2``, ``hartreePerBohr2``                                          |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``PressureStress``    | ``evPerAngstrom3``   | ``evPerAngstrom3``, ``hartreePerBohr3``, ``gpa``                                 |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Angle``             | ``radian``           | ``radian``, ``degree``                                                           |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Mass``              | ``amu``              | ``amu``, ``electronMass``                                                        |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Temperature``       | ``kelvin``           | ``kelvin``                                                                       |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Charge``            | ``elementaryCharge`` | ``elementaryCharge``                                                             |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Frequency``         | ``invCm``            | ``invCm``                                                                        |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Dipole``            | ``debye``            | ``debye``                                                                        |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``Memory``            | ``megabyte``         | ``megabyte``, ``gigabyte``                                                       |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``MassWeightedForce`` | ``sqrtEv``           | ``sqrtEv``                                                                       |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
+    | ``InverseRootEnergy`` | ``invSqrtEv``        | ``invSqrtEv``                                                                    |
+    +-----------------------+----------------------+----------------------------------------------------------------------------------+
 
-``band.zoom.triggerForceEvPerAngstrom`` is the band force tolerance times ``triggerForceMultiplier`` (10 unless set). ``band.spring.ewKMinEvPerAngstrom2`` is one tenth of ``constantEvPerAngstrom2``. The schema file still carries the literals 0.5 and 0.972. The resolver uses the formulas when the user left the field unset. Those literals are not the runtime default.
+``convert_stress`` additionally converts between
+``StressSign::CauchyPositiveTensile`` (ASE / solid-state NEB convention) and
+``StressSign::VirialPositiveCompressive`` (i-PI / OpenCPMD convention).
 
+CLI subcommands (rgconf-cli)
+----------------------------
+
+.. table::
+
+    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
+    | Command                                                                         | Behavior                                                                                             |
+    +=================================================================================+======================================================================================================+
+    | ``rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Resolves layered inputs and prints every field whose status is not ``defaultValue``.                 |
+    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
+    | ``rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Prints all 1,591 resolved fields, appends them to an RFC 9162 log, and verifies ``inclusion_ok(0)``. |
+    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
+    | ``rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]`` | Runs full resolution and bounds validation, exiting non-zero on any error.                           |
+    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
+    | ``rgconf describe <canonical-key>``                                             | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key.                 |
+    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
+
+Public Rust crate exports (rgconf)
+----------------------------------
+
+- Core resolver: ``Resolver``, ``Resolution``, ``ResolvedField``, ``Profile``,
+  ``ConfigLayer``, ``ValueStatus``, ``ParamValue``, ``Error``, ``Located``.
+
+- Runtime edits and provenance: ``apply_edit``, ``ParamEdit``, ``EditOrigin``,
+  ``EditAction``, ``ProvenanceLog``, ``UPSTREAM_PATCHES``.
+
+- Units: ``Unit``, ``StressSign``, ``convert``, ``convert_stress``.
+
+- Typed config structs (all ``#[non_exhaustive]``, implementing ``Default`` and
+  ``with_*`` setters): ``RuntimeConfig``, ``ConvergenceConfig``, ``OptimizerConfig``,
+  ``LbfgsConfig``, ``FireConfig``, ``HandoffConfig``, ``BandConfig``, ``SpringConfig``,
+  ``ClimbingImageConfig``, ``UnitSystem``, ``RgConf``.
+
+- Feature-gated ``capnp-wire``: all 15 generated ``\*_capnp`` modules (see
+  :doc:`/reference/schemas`).
+
+C11 ABI 0.2.0 (include/rgconf.h)
+--------------------------------
+
+Compile-time contract: ``RGCONF_ABI_VERSION_MAJOR=0``,
+``RGCONF_ABI_VERSION_MINOR=2``, ``RGCONF_ABI_VERSION_PATCH=0``, packed
+``RGCONF_ABI_VERSION=0x000200``. All 16 exported functions:
+
+.. table::
+
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | Function                                                                         | Purpose                                                                     |
+    +==================================================================================+=============================================================================+
+    | ``rgconf_abi_version(void)``                                                     | Returns packed ABI version (``0x000200``).                                  |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_last_error(void)``                                                      | Returns thread-local error string from the last failing call.               |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_free(char *ptr)``                                                       | Frees any heap string returned via ``\*out_text`` (``NULL`` safe).          |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_ini(profile, text, path, out_text)``                            | Resolves INI into ``key=value`` text lines.                                 |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_ini_fields_json(profile, text, path, out_text)``                | Resolves INI into a flat canonical JSON object.                             |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_ini_detailed_json(profile, text, path, out_text)``              | Resolves INI into a detailed JSON envelope with provenance per field.       |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_toml(profile, text, path, out_text)``                           | Resolves TOML into ``key=value`` text lines.                                |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_toml_fields_json(profile, text, path, out_text)``               | Resolves TOML into a flat canonical JSON object.                            |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_toml_detailed_json(profile, text, path, out_text)``             | Resolves TOML into a detailed JSON envelope with provenance.                |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)`` | Layers CLI flag overrides on top of TOML into a detailed JSON envelope.     |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_json_fields_json(profile, text, path, out_text)``               | Resolves JSON into a flat canonical JSON object.                            |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_catalog_json(out_text)``                                                | Exports the schema-derived 1,591-parameter catalog as JSON.                 |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_profile_defaults_json(profile, out_text)``                              | Exports resolved defaults for a named compatibility profile as JSON.        |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_lineb_sections_json(profile, text, path, out_text)``            | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields.     |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)``          | Resolves scoped LI-NEB fields from a host INI file.                         |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+    | ``rgconf_apply_edit(profile, key, value, checkpoint, out_text)``                 | Applies one runtime edit (``checkpoint=0`` live, ``1`` checkpoint restart). |
+    +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
+
+Python module API (rgconf)
+--------------------------
+
+``python/rgconf/__init__.py`` prefers the compiled PyO3 extension
+(``rgconf._core``) and falls back transparently to ``librgconf_c_abi`` via
+``ctypes``. All 12 public exports:
+
+- ``abi_version() -> int``
+
+- ``resolve_ini(profile, text, path``"stdin.ini") -> str=
+
+- ``resolve_ini_fields(profile, text, path``"stdin.ini") -> dict=
+
+- ``resolve_ini_detailed(profile, text, path``"stdin.ini") -> dict=
+
+- ``resolve_toml(profile, text, path``"stdin.toml") -> str=
+
+- ``resolve_toml_fields(profile, text, path``"stdin.toml") -> dict=
+
+- ``resolve_toml_detailed(profile, text, path``"stdin.toml") -> dict=
+
+- ``resolve_toml_with_cli(profile, text, argv, path``"stdin.toml") -> dict=
+
+- ``resolve_json_fields(profile, text, path``"stdin.json") -> dict=
+
+- ``resolve_lineb_ini_fields(profile, text, path``"stdin.ini") -> dict=
+
+- ``catalog() -> dict``
+
+- ``profile_defaults(profile) -> dict``
+
+Domain-specific notes
+---------------------
 
 Fixed-energy LI-NEB
-===================
+~~~~~~~~~~~~~~~~~~~
 
+The ``lineb`` job reads ``lineb.*`` parameters from ``[Lineb]``. Energies use eV,
+force tolerances (``opt_tol``, ``perp_tol``) use ``sqrt(eV)`` (default ``0.001``), and
+``endpoint_kappa`` uses ``1 / sqrt(eV)`` (``0`` selects gradient-normalized
+``endpoint_scale``). Booleans (``endpoint_convergence``, ``linear_seed``,
+``projected_verlet``, ``interpolated_force_clock``, ``interpolated_hessian``,
+``molecular``, ``adjacent_alignment``) all default to ``false``.
 
-The ``lineb`` job uses the ``lineb.*`` parameters in the eOn ``[Lineb]`` section. Energy is in eV and force tolerances are in √eV. Unset tolerances resolve to 0.001.
+eOn server and host sections
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For a fixed endpoint restraint, set ``endpoint_kappa`` to the coefficient in inverse square-root eV. Zero selects the gradient-normalized ``endpoint_scale``. Set ``endpoint_convergence`` to test ``opt_tol`` on the two endpoints and ``perp_tol`` on the interior images. Set ``linear_seed`` to join the two MEP energy crossings with a straight line. The Cu(110) example uses this straight seed, while the ammonia borane example follows the MEP. Set ``projected_verlet`` to use velocity projection with velocity Verlet. Each Boolean defaults to false.
+``akmc``, ``coarseGraining``, ``amsel``, and ``eonLegacy`` (``eon.capnp``) mirror the
+sections of ``eon/config.yaml`` (``[AKMC]``, ``[Coarse Graining]``, ``[amsel]``,
+``[Paths]``, ``[Communicator]``, ``[Distributed Replica]``, ``[AMS]``, ``[AMS_ENV]``,
+``[AMS_IO]``, ``[ASE_POT]``, ``[ASE_NWCHEM]``, ``[ASE_ORCA]``, ``[SocketNWChemPot]``).
+``akmc.thermallyAccessibleWindow`` and ``akmc.thermallyAccessibleBuffer`` are
+multiples of kT (not energies). ``akmc.confidenceScheme`` defaults to ``old`` and
+``akmc.maxKmcSteps`` defaults to ``0`` (unbounded). Free-text eOn scheme selectors
+(``confidenceScheme``, ``superbasinScheme``, ``amsel.onError``,
+``amsel.stateConfidence``, ``amsel.displacement``, ``amsel.activeAtoms``) pass
+through for eOn's own validation.
 
+gpridge TOML transforms
+~~~~~~~~~~~~~~~~~~~~~~~
 
-Inspect a parameter
-===================
-
-
-``rgconf describe`` prints the type, description, unit, numerical bounds and
-CLI spellings recorded in the installed schema. Pass a canonical key. For
-example, ``rgconf describe lineb.imageHessianStep`` explains the displacement
-used to form image Hessians, its lower bound and how to select the solver
-default. Use ``rgconf explain`` to see the value selected for a particular run.
-
-
-eOn server sections
-===================
-
-
-``akmc``, ``coarseGraining``, ``amsel``, and ``eonLegacy`` (``eon.capnp``) hold the keys of the eOn server and host sections (``[AKMC]``, ``[Coarse Graining]``, ``[amsel]``, ``[Paths]``, ``[Communicator]``, ``[Distributed Replica]``, ``[AMS_ENV]``, ``[AMS]``, ``[AMS_IO]``, ``[ASE_NWCHEM]``, ``[ASE_ORCA]``, and ``[SocketNWChemPot]``), with the defaults of ``eon/config.yaml``. Each key has an INI alias with the eOn section and name.
-
-``akmc.thermallyAccessibleWindow`` and ``akmc.thermallyAccessibleBuffer`` are multiples of kT, not energies. ``akmc.confidenceScheme`` defaults to ``old`` and ``akmc.maxKmcSteps`` to 0, which sets no step limit. The eOn pydantic model gives ``new`` for the scheme, and the configuration file reader does not use that model.
-
-The values of ``akmc.confidenceScheme``, ``coarseGraining.superbasinScheme``, ``amsel.onError``, ``amsel.stateConfidence``, ``amsel.displacement`` and ``amsel.activeAtoms`` are text with the eOn spelling, such as ``good-turing``. The schema does not list the allowed values, so eOn rejects a wrong one, not the resolver.
-
-
-Public Rust types
-=================
-
-
-``RuntimeConfig``, ``ConvergenceConfig``, ``OptimizerConfig``, ``LbfgsConfig``, ``FireConfig``, ``HandoffConfig``, ``BandConfig``, ``SpringConfig``, ``ClimbingImageConfig``, ``UnitSystem``, and ``RgConf`` are ``#[non_exhaustive]``, implement ``Default``, and expose ``with_*`` setters. With ``--features capnp-wire``, the crate also exposes generated Cap'n Proto wire modules for all 15 bundled schemas (``rgconf::common_capnp``, ``rgconf::band_capnp``, ``rgconf::descriptor_capnp``, ``rgconf::eon_capnp``, ``rgconf::gpridge_capnp``, ``rgconf::potential_capnp``, ``rgconf::rgconf_capnp``, and siblings) directly from ``crates/rgconf-core/schema/``.
-
-
-Companion schemas and band metrics
-==================================
-
-
-``descriptor.capnp`` declares ``RgDescConfig`` (``canonical``, ``descriptor``, ``pullback``) covering SOAP, ACE (``aceNu3``), inverse-distance/Morse pair, Steinhardt order parameters, and descriptor-to-Cartesian pullback settings. ``band.capnp`` appends ``BandConfig.metric`` (@16) for descriptor-space Riemannian NEB metrics and tangent projection. ``gpridge.capnp`` declares ``GpridgeConfig`` for gpridge-specific driver, trace, pruning, and extension keys. ``eon.capnp`` declares ``EonLegacyConfig`` (``RgConf.eonLegacy`` @46) for eOn host and server sections.
-
-
-C ABI and Meson packaging
-=========================
-
-
-``include/rgconf.h`` defines ``RGCONF_ABI_VERSION_MAJOR``, ``RGCONF_ABI_VERSION_MINOR``, ``RGCONF_ABI_VERSION_PATCH``, and ``RGCONF_ABI_VERSION`` (0.2.0). ``rgconf_abi_version`` returns the packed value. ``rgconf_resolve_ini``, ``rgconf_resolve_ini_fields_json``, ``rgconf_resolve_ini_detailed_json``, ``rgconf_resolve_toml``, ``rgconf_resolve_toml_fields_json``, ``rgconf_resolve_toml_detailed_json``, ``rgconf_resolve_toml_with_cli_json``, ``rgconf_resolve_json_fields_json``, ``rgconf_catalog_json``, ``rgconf_profile_defaults_json``, and ``rgconf_apply_edit`` write a heap buffer released with ``rgconf_free``. Enabling the Meson option ``schema_only`` exports ``rgconf_schema_dep`` (``rgconf-schema``) without invoking Cargo.
-
-
-Python
-======
-
-
-``python/`` is a PyO3 crate named ``_core``, the same shape as rgmin. ``bind/ext.cpp`` is the nanobind module in the rgsaddle style and links the C ABI. ``rgconf.resolve_ini`` uses the extension when it is installed and the C ABI otherwise.
-
-Use ``rgconf.resolve_ini_fields(profile, text, path)`` to pass values to a
-solver. It returns a dictionary keyed by canonical parameter name with
-native Python booleans, integers, floats, strings, lists and ``None`` for
-unset fields. It uses the same validation and profile defaults as the CLI.
-
-
-.. code-block:: python
-
-   from rgconf import resolve_ini_fields
-
-   fields = resolve_ini_fields("eonLegacyIni", "[Lineb]\ninterpolated_force_clock = true\n")
-   assert fields["lineb.interpolatedForceClock"] is True
-
-
-
-Provenance
-==========
-
-
-Config fields, SBOM purls, archive digests, and ``ParamEdit`` records are appended to ``rfc9162_log::Store``. The leaf hash is ``rfc9162::leaf_hash``. rgconf does not hash a leaf itself. Gaps are listed in the upstream page.
+Under ``gpridgeLegacyToml``, ``rgconf`` applies legacy boolean and sentinel
+transforms defined on ``SourceAlias.transform``: ``bool_to_geometric_spring``,
+``bool_to_path_init_idpp``, ``bool_to_path_init_sidpp``,
+``bool_to_torch_determinism``, and ``negative_as_unset``, plus ``[run]`` precedence
+over ``[band]`` when both declare shared iteration or force-tolerance keys.
