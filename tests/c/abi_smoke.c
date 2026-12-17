@@ -46,6 +46,35 @@ int main(void) {
         fprintf(stderr, "null output was not rejected safely\n");
         return 1;
     }
+
+    const char *toml = "[run]\nmax_iterations = 25\n[oracle]\npotential = \"lj\"\n";
+    const char *argv[] = {"--max-iterations", "77"};
+    if (rgconf_resolve_toml_with_cli_json("gpridgeLegacyToml", toml, "gpr.toml", 2, argv, &out) != 0) {
+        fprintf(stderr, "toml+cli failed: %s\n", rgconf_last_error());
+        return 1;
+    }
+    if (strstr(out, "\"band.convergence.maxIterations\"") == NULL || strstr(out, "77") == NULL) {
+        fprintf(stderr, "toml+cli missing override\n%s\n", out);
+        rgconf_free(out);
+        return 1;
+    }
+    rgconf_free(out);
+
+    if (rgconf_catalog_json(&out) != 0 || strstr(out, "\"paramCount\"") == NULL) {
+        fprintf(stderr, "catalog failed: %s\n", rgconf_last_error());
+        rgconf_free(out);
+        return 1;
+    }
+    rgconf_free(out);
+
+    if (rgconf_profile_defaults_json("gpridgeLegacyToml", &out) != 0 ||
+        strstr(out, "\"band.convergence.maxIterations\"") == NULL) {
+        fprintf(stderr, "defaults failed: %s\n", rgconf_last_error());
+        rgconf_free(out);
+        return 1;
+    }
+    rgconf_free(out);
+
     rgconf_free(NULL);
     return 0;
 }

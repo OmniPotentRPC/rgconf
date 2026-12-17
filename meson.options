@@ -1,0 +1,8 @@
+# Copyright 2023--present rgconf developers
+
+option(
+    'schema_only',
+    type: 'boolean',
+    value: false,
+    description: 'Expose Cap\'n Proto schemas only without building the Rust C ABI',
+)

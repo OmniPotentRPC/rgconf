@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define RGCONF_ABI_VERSION_MAJOR 0
-#define RGCONF_ABI_VERSION_MINOR 1
+#define RGCONF_ABI_VERSION_MINOR 2
 #define RGCONF_ABI_VERSION_PATCH 0
 #define RGCONF_ABI_VERSION \
     ((RGCONF_ABI_VERSION_MAJOR << 16) | (RGCONF_ABI_VERSION_MINOR << 8) | RGCONF_ABI_VERSION_PATCH)
@@ -21,7 +21,7 @@ uint32_t rgconf_abi_version(void);
  * call succeeded. Invalidated by the next rgconf call on this thread. */
 const char *rgconf_last_error(void);
 
-/* Release a buffer returned by rgconf_resolve_ini or rgconf_apply_edit. */
+/* Release a buffer returned by any rgconf_* JSON/text entrypoint. */
 void rgconf_free(char *ptr);
 
 /* Resolve an INI document. On success *out_text is a heap buffer of
@@ -31,6 +31,37 @@ int rgconf_resolve_ini(const char *profile, const char *text, const char *path, 
 /* Resolve an INI document into a JSON object keyed by canonical parameter name.
  * The caller releases the returned buffer with rgconf_free. */
 int rgconf_resolve_ini_fields_json(const char *profile, const char *text, const char *path, char **out_text);
+
+/* Resolve an INI document into a detailed JSON envelope containing value,
+ * provenance status, layer, origin, via, unit, and mutability per field. */
+int rgconf_resolve_ini_detailed_json(const char *profile, const char *text, const char *path, char **out_text);
+
+/* Resolve a TOML document. */
+int rgconf_resolve_toml(const char *profile, const char *text, const char *path, char **out_text);
+
+/* Resolve a TOML document into a JSON object keyed by canonical parameter name. */
+int rgconf_resolve_toml_fields_json(const char *profile, const char *text, const char *path, char **out_text);
+
+/* Resolve a TOML document into a detailed JSON envelope with provenance. */
+int rgconf_resolve_toml_detailed_json(const char *profile, const char *text, const char *path, char **out_text);
+
+/* Resolve a TOML document layered with CLI flag overrides into a detailed JSON envelope. */
+int rgconf_resolve_toml_with_cli_json(
+    const char *profile,
+    const char *toml_text,
+    const char *path,
+    int argc,
+    const char *const *argv,
+    char **out_text);
+
+/* Resolve a JSON document into a JSON object keyed by canonical parameter name. */
+int rgconf_resolve_json_fields_json(const char *profile, const char *text, const char *path, char **out_text);
+
+/* Export the schema-derived parameter catalog (types, defaults, aliases, bounds, CLI flags) as JSON. */
+int rgconf_catalog_json(char **out_text);
+
+/* Export resolved default values for a named compatibility profile as JSON. */
+int rgconf_profile_defaults_json(const char *profile, char **out_text);
 
 /* Resolve sectioned eOn JSON (including INI-derived string values) for LI-NEB.
  * Canonical search groups and registered INI aliases share the catalog's

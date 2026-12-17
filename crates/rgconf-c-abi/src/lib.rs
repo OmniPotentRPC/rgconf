@@ -94,9 +94,169 @@ pub extern "C" fn rgconf_resolve_ini_fields_json(
     resolve_ini_output(profile, text, path, out_text, ResolutionFormat::IniFields)
 }
 
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_resolve_ini_detailed_json(
+    profile: *const c_char,
+    text: *const c_char,
+    path: *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::IniDetailed)
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_resolve_toml(
+    profile: *const c_char,
+    text: *const c_char,
+    path: *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::Toml)
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_resolve_toml_fields_json(
+    profile: *const c_char,
+    text: *const c_char,
+    path: *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::TomlFields)
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_resolve_toml_detailed_json(
+    profile: *const c_char,
+    text: *const c_char,
+    path: *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    resolve_ini_output(
+        profile,
+        text,
+        path,
+        out_text,
+        ResolutionFormat::TomlDetailed,
+    )
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_resolve_json_fields_json(
+    profile: *const c_char,
+    text: *const c_char,
+    path: *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::JsonFields)
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_resolve_toml_with_cli_json(
+    profile: *const c_char,
+    toml_text: *const c_char,
+    path: *const c_char,
+    argc: c_int,
+    argv: *const *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_text.is_null() {
+            return Err("out_text is null".to_string());
+        }
+        unsafe {
+            *out_text = std::ptr::null_mut();
+        }
+        let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
+        let text = if toml_text.is_null() {
+            ""
+        } else {
+            c_str(toml_text, "toml_text")?
+        };
+        let path = if path.is_null() {
+            "config.toml"
+        } else {
+            c_str(path, "path")?
+        };
+        if argc < 0 {
+            return Err("argc must be non-negative".to_string());
+        }
+        let mut args = Vec::with_capacity(argc as usize);
+        if argc > 0 {
+            if argv.is_null() {
+                return Err("argv is null".to_string());
+            }
+            for i in 0..(argc as usize) {
+                let ptr = unsafe { *argv.add(i) };
+                args.push(c_str(ptr, "argv[i]")?.to_string());
+            }
+        }
+        let mut resolver = Resolver::new(profile);
+        if !text.is_empty() {
+            resolver
+                .merge_toml(ConfigLayer::JobConfigFile, text, path)
+                .map_err(|err| err.to_string())?;
+        }
+        if !args.is_empty() {
+            resolver.merge_args(&args).map_err(|err| err.to_string())?;
+        }
+        let resolution = resolver.resolve().map_err(|err| err.to_string())?;
+        Ok(resolution.detailed_json().to_string())
+    }));
+    export_result(result, out_text)
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_catalog_json(out_text: *mut *mut c_char) -> c_int {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_text.is_null() {
+            return Err("out_text is null".to_string());
+        }
+        unsafe {
+            *out_text = std::ptr::null_mut();
+        }
+        let cat = rgconf::catalog::catalog().map_err(|err| err.to_string())?;
+        Ok(cat.to_json().to_string())
+    }));
+    export_result(result, out_text)
+}
+
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn rgconf_profile_defaults_json(
+    profile: *const c_char,
+    out_text: *mut *mut c_char,
+) -> c_int {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_text.is_null() {
+            return Err("out_text is null".to_string());
+        }
+        unsafe {
+            *out_text = std::ptr::null_mut();
+        }
+        let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
+        let resolution = Resolver::new(profile)
+            .resolve()
+            .map_err(|err| err.to_string())?;
+        Ok(resolution.values_json().to_string())
+    }));
+    export_result(result, out_text)
+}
+
 enum ResolutionFormat {
     Ini,
     IniFields,
+    IniDetailed,
+    Toml,
+    TomlFields,
+    TomlDetailed,
+    JsonFields,
     LinebSections,
     LinebIni,
 }
@@ -158,6 +318,21 @@ fn resolve_ini_output(
             resolver
                 .merge_assignments(ConfigLayer::JobConfigFile, hits)
                 .map_err(|err| err.to_string())?;
+        } else if matches!(
+            format,
+            ResolutionFormat::Toml | ResolutionFormat::TomlFields | ResolutionFormat::TomlDetailed
+        ) {
+            if !text.is_empty() {
+                resolver
+                    .merge_toml(ConfigLayer::JobConfigFile, text, path)
+                    .map_err(|err| err.to_string())?;
+            }
+        } else if matches!(format, ResolutionFormat::JsonFields) {
+            if !text.is_empty() {
+                resolver
+                    .merge_json(ConfigLayer::JobConfigFile, text, path)
+                    .map_err(|err| err.to_string())?;
+            }
         } else if !text.is_empty() {
             resolver
                 .merge_ini(ConfigLayer::JobConfigFile, text, path)
@@ -165,13 +340,25 @@ fn resolve_ini_output(
         }
         let resolution = resolver.resolve().map_err(|err| err.to_string())?;
         Ok(match format {
-            ResolutionFormat::Ini => resolution.to_string(),
-            ResolutionFormat::IniFields => resolution.values_json().to_string(),
+            ResolutionFormat::Ini | ResolutionFormat::Toml => resolution.to_string(),
+            ResolutionFormat::IniFields
+            | ResolutionFormat::TomlFields
+            | ResolutionFormat::JsonFields => resolution.values_json().to_string(),
+            ResolutionFormat::IniDetailed | ResolutionFormat::TomlDetailed => {
+                resolution.detailed_json().to_string()
+            }
             ResolutionFormat::LinebIni | ResolutionFormat::LinebSections => {
                 resolution.lineb_values_json().to_string()
             }
         })
     }));
+    export_result(result, out_text)
+}
+
+fn export_result(
+    result: Result<Result<String, String>, Box<dyn std::any::Any + Send>>,
+    out_text: *mut *mut c_char,
+) -> c_int {
     match result {
         Ok(Ok(body)) => {
             clear_error();
@@ -276,7 +463,7 @@ mod tests {
 
     #[test]
     fn abi_version_matches_the_header_contract() {
-        assert_eq!(rgconf_abi_version(), pack_abi(0, 1, 0));
+        assert_eq!(rgconf_abi_version(), pack_abi(0, 2, 0));
     }
 
     #[test]
@@ -311,5 +498,65 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         assert!(err.contains("restartOnly"), "{err}");
+    }
+
+    #[test]
+    fn resolve_toml_with_cli_and_catalog_json_work() {
+        let profile = c("gpridgeLegacyToml");
+        let toml = c("[run]\nmax_iterations = 25\n[oracle]\npotential = \"lj\"\n");
+        let path = c("gpr.toml");
+        let arg0 = c("--max-iterations");
+        let arg1 = c("77");
+        let argv = [arg0.as_ptr(), arg1.as_ptr()];
+        let mut out = std::ptr::null_mut();
+        let code = rgconf_resolve_toml_with_cli_json(
+            profile.as_ptr(),
+            toml.as_ptr(),
+            path.as_ptr(),
+            argv.len() as c_int,
+            argv.as_ptr(),
+            &mut out,
+        );
+        assert_eq!(
+            code,
+            0,
+            "{}",
+            unsafe { CStr::from_ptr(rgconf_last_error()) }.to_string_lossy()
+        );
+        let body = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        rgconf_free(out);
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["profile"], "gpridgeLegacyToml");
+        assert_eq!(
+            parsed["fields"]["band.convergence.maxIterations"]["value"],
+            77
+        );
+        assert_eq!(
+            parsed["fields"]["band.convergence.maxIterations"]["layer"],
+            "cliFlag"
+        );
+
+        let mut cat_out = std::ptr::null_mut();
+        assert_eq!(rgconf_catalog_json(&mut cat_out), 0);
+        let cat_body = unsafe { CStr::from_ptr(cat_out) }
+            .to_string_lossy()
+            .into_owned();
+        rgconf_free(cat_out);
+        let cat_json: serde_json::Value = serde_json::from_str(&cat_body).unwrap();
+        assert!(cat_json["paramCount"].as_u64().unwrap() > 100);
+
+        let mut def_out = std::ptr::null_mut();
+        assert_eq!(
+            rgconf_profile_defaults_json(profile.as_ptr(), &mut def_out),
+            0
+        );
+        let def_body = unsafe { CStr::from_ptr(def_out) }
+            .to_string_lossy()
+            .into_owned();
+        rgconf_free(def_out);
+        let def_json: serde_json::Value = serde_json::from_str(&def_body).unwrap();
+        assert_eq!(def_json["band.convergence.maxIterations"], 200);
     }
 }

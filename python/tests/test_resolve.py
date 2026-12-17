@@ -1,8 +1,16 @@
 # Copyright 2023--present rgconf developers
 
-from rgconf import abi_version, resolve_ini
+from rgconf import (
+    abi_version,
+    catalog,
+    profile_defaults,
+    resolve_ini,
+    resolve_json_fields,
+    resolve_toml_fields,
+    resolve_toml_with_cli,
+)
 
-ABI = (0 << 16) | (1 << 8) | 0
+ABI = (0 << 16) | (2 << 8) | 0
 
 
 def test_abi_version_matches_header():
@@ -57,3 +65,30 @@ def test_eon_lineb_resolves_the_selected_potential():
     resolved = resolve_ini("eonLegacyIni", ini)
     assert "potential.arm=morse " in resolved
     assert "lineb.energyEv=-0.55 " in resolved
+
+
+def test_resolve_toml_with_cli_and_catalog_exports():
+    toml_doc = "[run]\nmax_iterations = 25\n[oracle]\npotential = \"lj\"\n"
+    fields = resolve_toml_fields("gpridgeLegacyToml", toml_doc, "gpr.toml")
+    assert fields["band.convergence.maxIterations"] == 25
+
+    detailed = resolve_toml_with_cli(
+        "gpridgeLegacyToml",
+        toml_doc,
+        ["--max-iterations", "77"],
+        "gpr.toml",
+    )
+    assert detailed["fields"]["band.convergence.maxIterations"]["value"] == 77
+    assert detailed["fields"]["band.convergence.maxIterations"]["layer"] == "cliFlag"
+
+    cat = catalog()
+    assert cat["paramCount"] > 100
+    defaults = profile_defaults("gpridgeLegacyToml")
+    assert defaults["band.convergence.maxIterations"] == 200
+
+    json_fields = resolve_json_fields(
+        "eonLegacyIni",
+        '{"Optimizer": {"converged_force": 0.025}}',
+        "client.json",
+    )
+    assert json_fields["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025

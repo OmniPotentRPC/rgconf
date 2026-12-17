@@ -23,6 +23,20 @@ fn resolution(profile: &str, text: &str, path: &str) -> PyResult<rgconf::Resolut
     Ok(resolution)
 }
 
+fn resolution_toml(profile: &str, text: &str, path: &str) -> PyResult<rgconf::Resolution> {
+    let profile = Profile::parse(profile)
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    let mut resolver = Resolver::new(profile);
+    if !text.is_empty() {
+        resolver
+            .merge_toml(ConfigLayer::JobConfigFile, text, path)
+            .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    }
+    resolver
+        .resolve()
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))
+}
+
 #[pyfunction]
 fn resolve_ini(profile: &str, text: &str, path: &str) -> PyResult<String> {
     Ok(resolution(profile, text, path)?.to_string())
@@ -31,6 +45,89 @@ fn resolve_ini(profile: &str, text: &str, path: &str) -> PyResult<String> {
 #[pyfunction]
 fn resolve_ini_fields_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
     Ok(resolution(profile, text, path)?.values_json().to_string())
+}
+
+#[pyfunction]
+fn resolve_ini_detailed_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    Ok(resolution(profile, text, path)?.detailed_json().to_string())
+}
+
+#[pyfunction]
+fn resolve_toml(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    Ok(resolution_toml(profile, text, path)?.to_string())
+}
+
+#[pyfunction]
+fn resolve_toml_fields_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    Ok(resolution_toml(profile, text, path)?
+        .values_json()
+        .to_string())
+}
+
+#[pyfunction]
+fn resolve_toml_detailed_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    Ok(resolution_toml(profile, text, path)?
+        .detailed_json()
+        .to_string())
+}
+
+#[pyfunction]
+fn resolve_toml_with_cli_json(
+    profile: &str,
+    text: &str,
+    argv: Vec<String>,
+    path: &str,
+) -> PyResult<String> {
+    let profile = Profile::parse(profile)
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    let mut resolver = Resolver::new(profile);
+    if !text.is_empty() {
+        resolver
+            .merge_toml(ConfigLayer::JobConfigFile, text, path)
+            .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    }
+    if !argv.is_empty() {
+        resolver
+            .merge_args(&argv)
+            .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    }
+    let res = resolver
+        .resolve()
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    Ok(res.detailed_json().to_string())
+}
+
+#[pyfunction]
+fn resolve_json_fields_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    let profile = Profile::parse(profile)
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    let mut resolver = Resolver::new(profile);
+    if !text.is_empty() {
+        resolver
+            .merge_json(ConfigLayer::JobConfigFile, text, path)
+            .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    }
+    let res = resolver
+        .resolve()
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    Ok(res.values_json().to_string())
+}
+
+#[pyfunction]
+fn catalog_json() -> PyResult<String> {
+    let cat = rgconf::catalog::catalog()
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    Ok(cat.to_json().to_string())
+}
+
+#[pyfunction]
+fn profile_defaults_json(profile: &str) -> PyResult<String> {
+    let profile = Profile::parse(profile)
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    let res = Resolver::new(profile)
+        .resolve()
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    Ok(res.values_json().to_string())
 }
 
 #[pyfunction]
@@ -54,6 +151,14 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(abi_version, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_ini, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_ini_fields_json, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_ini_detailed_json, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_toml, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_toml_fields_json, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_toml_detailed_json, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_toml_with_cli_json, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_json_fields_json, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog_json, module)?)?;
+    module.add_function(wrap_pyfunction!(profile_defaults_json, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_lineb_ini_fields_json, module)?)?;
     Ok(())
 }
