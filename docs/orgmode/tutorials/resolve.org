@@ -7,11 +7,11 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 
 * Install the CLI
 
-Install the 0.5.0 binary from crates.io (or from a local checkout with
+Install the 0.6.0 binary from crates.io (or from a local checkout with
 =cargo install --locked --path crates/rgconf-cli=):
 
 #+BEGIN_SRC bash
-cargo install --locked rgconf-cli --version 0.5.0
+cargo install --locked rgconf-cli --version 0.6.0
 #+END_SRC
 
 * Write an eOn INI client file
@@ -91,7 +91,7 @@ than raising a same-layer conflict error.
 
 * Ask for an RFC 9162 inclusion proof
 
-Run =rgconf explain= to emit all 1,591 resolved fields (including untouched
+Run =rgconf explain= to emit all 1,602 resolved fields (including untouched
 =defaultValue= entries), append them to an in-memory =rfc9162_log::Store=,
 and verify the Merkle inclusion proof of the first leaf:
 

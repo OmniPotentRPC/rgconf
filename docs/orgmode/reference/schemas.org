@@ -1,9 +1,9 @@
 #+TITLE: Bundled Cap'n Proto schemas
 #+OPTIONS: toc:nil num:nil
 
-=rgconf= v0.4.0 bundles 15 Cap'n Proto schemas under
-=crates/rgconf-core/schema/=. Together they define 1,591 canonical parameters
-across 41 domains, 1,020 INI/TOML/JSON aliases, and 386 CLI flags.
+=rgconf= v0.6.0 bundles 15 Cap'n Proto schemas under
+=crates/rgconf-core/schema/=. Together they define 1,602 canonical parameters
+across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
 
 * All 15 bundled schema files
 
@@ -25,22 +25,22 @@ across 41 domains, 1,020 INI/TOML/JSON aliases, and 386 CLI flags.
 | =rgconf.capnp= | =@0xd782940f9a21b30a= | 14 | 3 | Root =RgConf= and presence-aware =RgConfPatch=, =JobKind= (32 jobs), =RuntimeConfig=, =extensions= (@39), =eonLegacy= (@46). |
 | =surrogate.capnp= | =@0xd782940f9a21b30b= | 24 | 10 | GP surrogate kernels, SCG/Adam/prior controls, uncertainty, acquisition, trust region, linear algebra, CUTLASS plugin (=gpridge=). |
 
-* Catalog domain distribution (1,591 parameters across 41 domains)
+* Catalog domain distribution (1,602 parameters across 41 domains)
 
 Top 15 domains by canonical parameter count (inspected directly from
-=rgconf_catalog_json()= in v0.4.0):
+=rgconf_catalog_json()= in v0.6.0):
 
 | Domain prefix | Parameter count | Primary schema |
 |---------------+-----------------+----------------|
 | =potential= | 357 | =potential.capnp= |
-| =saddleSearch= | 320 | =minmode.capnp= |
+| =saddleSearch= | 330 | =minmode.capnp= |
 | =band= | 242 | =band.capnp= |
 | =instanton= | 119 | =dynamics.capnp= |
 | =optimizer= | 115 | =optimizer.capnp= |
 | =eonLegacy= | 51 | =eon.capnp= |
 | =surrogateGp= | 46 | =surrogate.capnp= |
 | =descriptor= | 43 | =descriptor.capnp= |
-| =lineb= | 25 | =band.capnp= |
+| =lineb= | 26 | =dynamics.capnp= |
 | =dynamics= | 22 | =dynamics.capnp= |
 | =runtime= | 20 | =rgconf.capnp= |
 | =gpridge= | 19 | =gpridge.capnp= |

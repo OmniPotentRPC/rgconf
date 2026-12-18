@@ -1,6 +1,6 @@
 # rgconf
 
-> Single-source Cap'n Proto configuration schema (15 bundled schemas, 1,591 parameters across 41 domains), 8-layer deterministic resolver, CODATA 2018 units, and RFC 9162 provenance for Rust, C11 ABI 0.2.0, Python, Meson, and CLI.
+> Single-source Cap'n Proto configuration schema (15 bundled schemas, 1,602 parameters across 41 domains), 8-layer deterministic resolver, CODATA 2018 units, and RFC 9162 provenance for Rust, C11 ABI 0.2.0, Python, Meson, and CLI.
 
 Generated from docs/orgmode. Do not edit by hand.
 

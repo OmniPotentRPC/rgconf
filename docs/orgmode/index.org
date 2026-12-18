@@ -15,9 +15,9 @@
        Meson, and CLI.
      </p>
      <div class="rgconf-hero-pills">
-       <span>v0.5.0</span>
+       <span>v0.6.0</span>
        <span>15 Cap'n Proto Schemas</span>
-       <span>1,591 Parameters</span>
+       <span>1,602 Parameters</span>
        <span>RFC 9162 Provenance</span>
        <span>Rust / C11 / Python / CLI</span>
      </div>
@@ -28,16 +28,16 @@
      </div>
    </div>
 
-   <div class="rgconf-metrics" aria-label="Verified v0.5.0 schema and resolver metrics">
+   <div class="rgconf-metrics" aria-label="Verified v0.6.0 schema and resolver metrics">
      <div class="rgconf-metric-card">
        <div class="rgconf-metric-value">15 schemas</div>
        <div class="rgconf-metric-label">Bundled Cap'n Proto SSoT</div>
        <div class="rgconf-metric-sub">41 domains; protocol minor 7; zero parallel schema drift</div>
      </div>
      <div class="rgconf-metric-card">
-       <div class="rgconf-metric-value">1,591 keys</div>
+       <div class="rgconf-metric-value">1,602 keys</div>
        <div class="rgconf-metric-label">Catalog &amp; Aliases</div>
-       <div class="rgconf-metric-sub">1,020 INI/TOML aliases, 386 CLI flags, 33 CODATA units</div>
+       <div class="rgconf-metric-sub">1,062 INI/TOML aliases, 386 CLI flags, 33 CODATA units</div>
      </div>
      <div class="rgconf-metric-card">
        <div class="rgconf-metric-value">8 layers</div>
@@ -68,7 +68,7 @@ question:
    <div class="rgconf-qa-grid">
      <a class="rgconf-qa-card" href="explanation/architecture.html#why-ssot">
        <p class="rgconf-qa-q">Why one Cap'n Proto schema instead of per-repo configs?</p>
-       <p class="rgconf-qa-a">Eliminates silent default drift and conflicting unit conventions across 13 repositories. One 15-file schema defines 1,591 typed parameters, 1,020 aliases, and 6 compatibility profiles.</p>
+       <p class="rgconf-qa-a">Eliminates silent default drift and conflicting unit conventions across 13 repositories. One 15-file schema defines 1,602 typed parameters, 1,062 aliases, and 6 compatibility profiles.</p>
      </a>
      <a class="rgconf-qa-card" href="explanation/architecture.html#schema-only-meson">
        <p class="rgconf-qa-q">Does a C++ or Fortran consumer need Cargo for the schemas?</p>
@@ -95,7 +95,7 @@ question:
       :link: reference/schemas
       :link-type: doc
 
-      15 bundled ``.capnp`` schemas (41 domains, 1,591 parameters) enforcing
+      15 bundled ``.capnp`` schemas (41 domains, 1,602 parameters) enforcing
       single-authority ownership with strict ordinal stability and ``Opt*``
       presence wrappers.
 
@@ -148,7 +148,7 @@ question:
 
       .. code-block:: bash
 
-         cargo install --locked rgconf-cli --version 0.5.0
+         cargo install --locked rgconf-cli --version 0.6.0
 
          # Resolve an eOn INI file and verify the RFC 9162 inclusion proof
          rgconf resolve --profile eonLegacyIni --ini examples/lineb.ini

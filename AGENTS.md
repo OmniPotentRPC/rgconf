@@ -50,11 +50,11 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 
 * Install the CLI
 
-Install the 0.5.0 binary from crates.io (or from a local checkout with
+Install the 0.6.0 binary from crates.io (or from a local checkout with
 =cargo install --locked --path crates/rgconf-cli=):
 
 ```bash
-cargo install --locked rgconf-cli --version 0.5.0
+cargo install --locked rgconf-cli --version 0.6.0
 ```
 
 * Write an eOn INI client file
@@ -134,7 +134,7 @@ than raising a same-layer conflict error.
 
 * Ask for an RFC 9162 inclusion proof
 
-Run =rgconf explain= to emit all 1,591 resolved fields (including untouched
+Run =rgconf explain= to emit all 1,602 resolved fields (including untouched
 =defaultValue= entries), append them to an in-memory =rfc9162_log::Store=,
 and verify the Merkle inclusion proof of the first leaf:
 
@@ -341,7 +341,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 ```bash
-python -m pip install "rgconf==0.5.0"
+python -m pip install "rgconf==0.6.0"
 ```
 
 When building from a local checkout, =maturin develop --manifest-path python/Cargo.toml=
@@ -405,7 +405,7 @@ from_json = resolve_json_fields(
 assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
 cat = catalog()
-assert cat["paramCount"] == 1591
+assert cat["paramCount"] == 1602
 defaults = profile_defaults("gpridgeLegacyToml")
 assert defaults["band.convergence.maxIterations"] == 200
 ```
@@ -924,9 +924,9 @@ matching =LJConfig.switch_width=, =LJClusterConfig.switch_width=,
 ## Bundled Cap'n Proto schemas
 
 
-=rgconf= v0.4.0 bundles 15 Cap'n Proto schemas under
-=crates/rgconf-core/schema/=. Together they define 1,591 canonical parameters
-across 41 domains, 1,020 INI/TOML/JSON aliases, and 386 CLI flags.
+=rgconf= v0.6.0 bundles 15 Cap'n Proto schemas under
+=crates/rgconf-core/schema/=. Together they define 1,602 canonical parameters
+across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
 
 * All 15 bundled schema files
 
@@ -948,22 +948,22 @@ across 41 domains, 1,020 INI/TOML/JSON aliases, and 386 CLI flags.
 | =rgconf.capnp= | =@0xd782940f9a21b30a= | 14 | 3 | Root =RgConf= and presence-aware =RgConfPatch=, =JobKind= (32 jobs), =RuntimeConfig=, =extensions= (@39), =eonLegacy= (@46). |
 | =surrogate.capnp= | =@0xd782940f9a21b30b= | 24 | 10 | GP surrogate kernels, SCG/Adam/prior controls, uncertainty, acquisition, trust region, linear algebra, CUTLASS plugin (=gpridge=). |
 
-* Catalog domain distribution (1,591 parameters across 41 domains)
+* Catalog domain distribution (1,602 parameters across 41 domains)
 
 Top 15 domains by canonical parameter count (inspected directly from
-=rgconf_catalog_json()= in v0.4.0):
+=rgconf_catalog_json()= in v0.6.0):
 
 | Domain prefix | Parameter count | Primary schema |
 |---------------+-----------------+----------------|
 | =potential= | 357 | =potential.capnp= |
-| =saddleSearch= | 320 | =minmode.capnp= |
+| =saddleSearch= | 330 | =minmode.capnp= |
 | =band= | 242 | =band.capnp= |
 | =instanton= | 119 | =dynamics.capnp= |
 | =optimizer= | 115 | =optimizer.capnp= |
 | =eonLegacy= | 51 | =eon.capnp= |
 | =surrogateGp= | 46 | =surrogate.capnp= |
 | =descriptor= | 43 | =descriptor.capnp= |
-| =lineb= | 25 | =band.capnp= |
+| =lineb= | 26 | =dynamics.capnp= |
 | =dynamics= | 22 | =dynamics.capnp= |
 | =runtime= | 20 | =rgconf.capnp= |
 | =gpridge= | 19 | =gpridge.capnp= |
@@ -1082,7 +1082,7 @@ by exact CODATA 2018 conversion constants (=BOHR_IN_ANGSTROM = 0.529177210903=,
 | Command | Behavior |
 |---------+----------|
 | =rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Resolves layered inputs and prints every field whose status is not =defaultValue=. |
-| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,591 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
+| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
 
@@ -1119,7 +1119,7 @@ Compile-time contract: =RGCONF_ABI_VERSION_MAJOR=0=,
 | =rgconf_resolve_toml_detailed_json(profile, text, path, out_text)= | Resolves TOML into a detailed JSON envelope with provenance. |
 | =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= | Layers CLI flag overrides on top of TOML into a detailed JSON envelope. |
 | =rgconf_resolve_json_fields_json(profile, text, path, out_text)= | Resolves JSON into a flat canonical JSON object. |
-| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,591-parameter catalog as JSON. |
+| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,602-parameter catalog as JSON. |
 | =rgconf_profile_defaults_json(profile, out_text)= | Exports resolved defaults for a named compatibility profile as JSON. |
 | =rgconf_resolve_lineb_sections_json(profile, text, path, out_text)= | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields. |
 | =rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)= | Resolves scoped LI-NEB fields from a host INI file. |
@@ -1467,6 +1467,14 @@ Last updated: *2026-12-18T06:12:54Z*.
 All notable releases of =rgconf= (=rgconf=, =rgconf-cli=, =rgconf-c-abi=, and
 the Python package =rgconf=).
 
+* 0.6.0 (2026-12-18)
+
+** Added
+
+- Appended =[GPR Dimer]= INI aliases and fields (=@28=..=@37=: =rotationOptMethod=, =translationOptMethod=, =ratioAtLimit=, =nogpInitialRotations=, =hasManyIterations=, =relaxationConvergedAngleRad=, =esDistMetric=, =esThreshold=, =usePrune=, =scgLambdaInit=) on =GprDimerConfig=/=GprDimerPatch= in =minmode.capnp= and =[GPR Dimer]= INI aliases on =GpConfig= in =surrogate.capnp=, scoped strictly to =saddleSearch.gprDimer.gp.*=.
+- Appended =LinebConfig.images= / =LinebPatch.images= (=@25=, INI =[Lineb] images=) in =dynamics.capnp= and added =[SocketNWChemPot] unix_socket_path= alias in =eon.capnp=.
+- Added native =bool_to_mmf_mode= (=[band.mmf] use_mmf=), =auto_as_unset= (=[band] convergence_force_norm = "auto"=), and gpridge legacy TOML enum tokens in =value.rs= so =gpr_optim= drops its legacy token-rewrite layer.
+
 * 0.5.0 (2026-12-18)
 
 ** Added
@@ -1588,7 +1596,7 @@ the repository.
 @software{goswami_rgconf_2026,
   author       = {Goswami, Rohit},
   title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-  version      = {0.5.0},
+  version      = {0.6.0},
   year         = {2026},
   month        = dec,
   license      = {MIT},

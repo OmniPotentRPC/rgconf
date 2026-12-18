@@ -11,7 +11,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 #+BEGIN_SRC bash
-python -m pip install "rgconf==0.5.0"
+python -m pip install "rgconf==0.6.0"
 #+END_SRC
 
 When building from a local checkout, =maturin develop --manifest-path python/Cargo.toml=
@@ -75,7 +75,7 @@ from_json = resolve_json_fields(
 assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
 cat = catalog()
-assert cat["paramCount"] == 1591
+assert cat["paramCount"] == 1602
 defaults = profile_defaults("gpridgeLegacyToml")
 assert defaults["band.convergence.maxIterations"] == 200
 #+END_SRC

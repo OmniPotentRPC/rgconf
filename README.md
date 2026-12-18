@@ -11,7 +11,7 @@
 `rgconf` is the single-source Cap'n Proto configuration schema, 8-layer
 deterministic parameter resolver, and RFC 9162 provenance library for the
 OmniPotentRPC and TheochemUI ecosystem. It bundles 15 `.capnp` schemas covering
-1,591 canonical parameters across 41 domains, folds defaults, compatibility
+1,602 canonical parameters across 41 domains, folds defaults, compatibility
 profiles, INI/TOML/JSON files, environment variables, CLI flags, and runtime
 edits into one validated configuration, and audits snapshots and edits in an
 RFC 9162 transparency log.
@@ -25,11 +25,11 @@ The workspace ships four polyglot surfaces from one source:
 
 ## Install
 
-Install the 0.5.0 CLI from crates.io and the matching Python package from PyPI:
+Install the 0.6.0 CLI from crates.io and the matching Python package from PyPI:
 
 ```console
-cargo install --locked rgconf-cli --version 0.5.0
-python -m pip install "rgconf==0.5.0"
+cargo install --locked rgconf-cli --version 0.6.0
+python -m pip install "rgconf==0.6.0"
 ```
 
 In Rust, add `rgconf` (optionally with `capnp-wire` to export typed Cap'n Proto
@@ -38,7 +38,7 @@ wire modules such as `rgconf::descriptor_capnp`, `rgconf::gpridge_capnp`,
 
 ```toml
 [dependencies]
-rgconf = { version = "0.5", features = ["capnp-wire"] }
+rgconf = { version = "0.6", features = ["capnp-wire"] }
 ```
 
 For C, C++, or Fortran builds via Meson (or pass `-Dschema_only=true` to wrap

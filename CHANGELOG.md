@@ -2,6 +2,14 @@
 
 <!-- towncrier release notes start -->
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- Appended `[GPR Dimer]` INI aliases and fields (`@28`..`@37`: `rotationOptMethod`, `translationOptMethod`, `ratioAtLimit`, `nogpInitialRotations`, `hasManyIterations`, `relaxationConvergedAngleRad`, `esDistMetric`, `esThreshold`, `usePrune`, `scgLambdaInit`) on `GprDimerConfig`/`GprDimerPatch` in `minmode.capnp` and shared `GpConfig` `[GPR Dimer]` INI aliases (`gpr_variance`, `prior_mean`, `prior_variance`, `prior_degrees_of_freedom`, `scg_lambda_limit`, `hyperparameter_opt_method`) in `surrogate.capnp`, scoped strictly to `saddleSearch.gprDimer.gp.*`.
+- Appended `LinebConfig.images` / `LinebPatch.images` (`@25`, INI `[Lineb] images`) in `dynamics.capnp` and added `[SocketNWChemPot] unix_socket_path` alias on `EonSocketNwchemConfig.unixSocket` in `eon.capnp`.
+- Added native `bool_to_mmf_mode` (`[band.mmf] use_mmf`) and `auto_as_unset` (`[band] convergence_force_norm = "auto"`) transforms in `refine.capnp`, `convergence.capnp`, and `input.rs`, plus gpridge legacy TOML enum tokens in `value.rs` (`l2`/`l2_norm`/`l2norm`, `linf`/`linf_norm`/`linfnorm`, `max_force_on_atom`/`maxforceonatom`, `lbfgs`/`bb`/`map_lbfgs`, `loocv`/`loo_cv`, `local_loo`/`block_loo`, `ei`, `thompson`, `psis`, `delta`, `scg_opt`) so `gpr_optim` drops its in-house token-rewrite layer.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added

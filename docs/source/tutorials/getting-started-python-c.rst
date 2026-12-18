@@ -16,7 +16,7 @@ Install from PyPI
 
 .. code:: bash
 
-    python -m pip install "rgconf==0.5.0"
+    python -m pip install "rgconf==0.6.0"
 
 When building from a local checkout, ``maturin develop --manifest-path python/Cargo.toml``
 installs the native PyO3 ``_core`` extension beside ``python/rgconf/__init__.py``.
@@ -81,7 +81,7 @@ Resolve INI, TOML, JSON, and CLI overlays
     assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
     cat = catalog()
-    assert cat["paramCount"] == 1591
+    assert cat["paramCount"] == 1602
     defaults = profile_defaults("gpridgeLegacyToml")
     assert defaults["band.convergence.maxIterations"] == 200
 

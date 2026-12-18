@@ -18,7 +18,7 @@ name = "rgconf_c_abi"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-rgconf = { path = "../rgconf-core", version = "0.5.0" }
+rgconf = { path = "../rgconf-core", version = "0.6.0" }
 
 [dev-dependencies]
 serde_json = "1"
