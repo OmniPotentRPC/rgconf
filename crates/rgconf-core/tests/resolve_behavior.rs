@@ -2488,3 +2488,577 @@ fn eon_plugin_arm_defaults_plugin_name_to_nwchemc_and_keeps_literal_paths() {
     assert_eq!(plugin_name.value, ParamValue::Text("nwchemc".into()));
     assert_eq!(plugin_name.status, ValueStatus::ProfileDefault);
 }
+
+fn resolve_toml_fields(profile: Profile, text: &str) -> rgconf::Resolution {
+    let mut resolver = Resolver::new(profile);
+    resolver
+        .merge_toml(ConfigLayer::JobConfigFile, text, "job.toml")
+        .unwrap_or_else(|err| panic!("toml: {err}"));
+    resolver
+        .resolve()
+        .unwrap_or_else(|err| panic!("resolve: {err}"))
+}
+
+fn resolve_lineb_ini_fields(profile: Profile, text: &str) -> rgconf::Resolution {
+    let mut resolver = Resolver::new(profile);
+    let hits = rgconf::input::parse_lineb_ini(text, "lineb.ini")
+        .unwrap_or_else(|err| panic!("lineb ini: {err}"));
+    resolver
+        .merge_assignments(ConfigLayer::JobConfigFile, hits)
+        .unwrap_or_else(|err| panic!("merge lineb: {err}"));
+    resolver
+        .resolve()
+        .unwrap_or_else(|err| panic!("resolve: {err}"))
+}
+
+fn enum_names<'a>(cat: &'a rgconf::catalog::Catalog, key: &str) -> &'a [String] {
+    match &cat.get(key).expect(key).kind {
+        ScalarKind::Enum(names) => names,
+        _ => panic!("{key} is not an enum"),
+    }
+}
+
+#[test]
+fn gpr_dimer_ini_aliases_are_unique_and_scoped_to_saddle_search() {
+    let cat = catalog().expect("catalog");
+    let expected = [
+        (
+            "gpr_jitter_variance",
+            "saddleSearch.gprDimer.gp.jitterVariance",
+        ),
+        (
+            "gpr_noise_variance",
+            "saddleSearch.gprDimer.gp.likelihoodNoiseVariance",
+        ),
+        (
+            "opt_max_iterations",
+            "saddleSearch.gprDimer.gp.maxIterations",
+        ),
+        ("opt_tol_func", "saddleSearch.gprDimer.gp.functionTolerance"),
+        ("opt_tol_sol", "saddleSearch.gprDimer.gp.solutionTolerance"),
+        ("opt_lambda_limit", "saddleSearch.gprDimer.gp.lambdaLimit"),
+        ("scg_lambda_limit", "saddleSearch.gprDimer.gp.lambdaLimit"),
+        (
+            "gpr_variance",
+            "saddleSearch.gprDimer.gp.covarianceNoiseVariance",
+        ),
+        ("prior_mean", "saddleSearch.gprDimer.gp.priorMean"),
+        ("prior_variance", "saddleSearch.gprDimer.gp.priorVariance"),
+        (
+            "prior_degrees_of_freedom",
+            "saddleSearch.gprDimer.gp.priorNu",
+        ),
+        (
+            "hyperparameter_opt_method",
+            "saddleSearch.gprDimer.gp.hyperparameterOptimizerAlgorithm",
+        ),
+        ("divisor_t_dimer", "saddleSearch.gprDimer.divisorT"),
+        (
+            "max_outer_iterations",
+            "saddleSearch.gprDimer.maxOuterIterations",
+        ),
+        (
+            "max_inner_iterations",
+            "saddleSearch.gprDimer.maxInnerIterations",
+        ),
+        ("active_radius", "saddleSearch.gprDimer.activeRadiusAngstrom"),
+        ("dimer_separation", "saddleSearch.gprDimer.dimerSepAngstrom"),
+        (
+            "convex_region_step_size",
+            "saddleSearch.gprDimer.convStepAngstrom",
+        ),
+        ("max_step_size", "saddleSearch.gprDimer.maxStepAngstrom"),
+        (
+            "init_rotations_with_gp",
+            "saddleSearch.gprDimer.initRotationsWithGp",
+        ),
+        ("report_level", "saddleSearch.gprDimer.reportLevel"),
+        ("debug_level", "saddleSearch.gprDimer.debugLevel"),
+        ("start_prune_at", "saddleSearch.gprDimer.pruneBegin"),
+        ("nprune_vals", "saddleSearch.gprDimer.pruneMaxVals"),
+        ("prune_threshold", "saddleSearch.gprDimer.pruneThreshold"),
+        (
+            "max_initial_rotation_iterations",
+            "saddleSearch.gprDimer.initialRotationMaxIterations",
+        ),
+        (
+            "converged_angle",
+            "saddleSearch.gprDimer.initialRotationConvergenceAngleRad",
+        ),
+        (
+            "max_relaxation_rotation_iterations",
+            "saddleSearch.gprDimer.relaxationMaxRotationIterations",
+        ),
+        (
+            "rotation_removal_projection_threshold",
+            "saddleSearch.gprDimer.rotremThreshold",
+        ),
+        (
+            "max_midpoint_displacement",
+            "saddleSearch.gprDimer.midpointMaxDispAngstrom",
+        ),
+        (
+            "rotation_opt_method",
+            "saddleSearch.gprDimer.rotationOptMethod",
+        ),
+        (
+            "translation_opt_method",
+            "saddleSearch.gprDimer.translationOptMethod",
+        ),
+        ("ratio_at_limit", "saddleSearch.gprDimer.ratioAtLimit"),
+        (
+            "nogp_initial_rotations",
+            "saddleSearch.gprDimer.nogpInitialRotations",
+        ),
+        (
+            "has_many_iterations",
+            "saddleSearch.gprDimer.hasManyIterations",
+        ),
+        (
+            "relaxation_converged_angle",
+            "saddleSearch.gprDimer.relaxationConvergedAngleRad",
+        ),
+        ("es_dist_metric", "saddleSearch.gprDimer.esDistMetric"),
+        ("es_threshold", "saddleSearch.gprDimer.esThreshold"),
+        ("use_prune", "saddleSearch.gprDimer.usePrune"),
+        ("scg_lambda_init", "saddleSearch.gprDimer.scgLambdaInit"),
+    ];
+    let mut indexed = 0usize;
+    for ((format, section, _), targets) in &cat.alias_index {
+        if format == "ini" && section == "GPR Dimer" {
+            indexed += 1;
+            assert_eq!(targets.len(), 1, "{section} alias fans out to {targets:?}");
+            assert!(
+                targets[0].starts_with("saddleSearch."),
+                "{} is not scoped to saddle search",
+                targets[0]
+            );
+        }
+    }
+    assert_eq!(indexed, expected.len());
+    for (ini_key, canonical) in expected {
+        let targets = cat
+            .alias_index
+            .get(&("ini".into(), "GPR Dimer".into(), ini_key.into()))
+            .unwrap_or_else(|| panic!("missing [GPR Dimer] {ini_key}"));
+        assert_eq!(targets, &vec![canonical.to_string()]);
+    }
+    let shared = cat
+        .get("surrogateGp.covarianceNoiseVariance")
+        .expect("shared gp noise");
+    assert!(
+        shared
+            .aliases
+            .iter()
+            .any(|alias| alias.section == "GPR Dimer" && alias.key == "gpr_variance"),
+        "GpConfig keeps the GPR Dimer alias on every embedding"
+    );
+    let ratio = match &cat
+        .get("saddleSearch.gprDimer.ratioAtLimit")
+        .expect("ratio")
+        .default_value
+    {
+        ParamValue::Float(value) => *value,
+        other => panic!("ratio default is {other}"),
+    };
+    assert!((ratio - (2.0 / 3.0)).abs() < 1e-15, "{ratio}");
+    assert_eq!(
+        field(&resolved(Profile::RgconfCanonical), "saddleSearch.gprDimer.rotationOptMethod").value,
+        ParamValue::Text("cg".into())
+    );
+    assert_eq!(
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.translationOptMethod"
+        )
+        .value,
+        ParamValue::Text("lbfgs".into())
+    );
+    assert_eq!(
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.esDistMetric"
+        )
+        .value,
+        ParamValue::Text("max_atom".into())
+    );
+    assert_eq!(
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.scgLambdaInit"
+        )
+        .value,
+        ParamValue::Float(10.0)
+    );
+    assert_eq!(
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.nogpInitialRotations"
+        )
+        .value,
+        ParamValue::Bool(true)
+    );
+    assert_eq!(
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.usePrune"
+        )
+        .value,
+        ParamValue::Bool(true)
+    );
+    assert_eq!(
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.hasManyIterations"
+        )
+        .value,
+        ParamValue::Bool(false)
+    );
+
+    let ini = "\
+[GPR Dimer]\n\
+rotation_opt_method = cg\n\
+translation_opt_method = lbfgs\n\
+divisor_t_dimer = 4\n\
+gpr_variance = 0.02\n\
+scg_lambda_limit = 1e12\n\
+opt_lambda_limit = 1e12\n\
+prior_mean = 0.5\n\
+hyperparameter_opt_method = scg\n\
+";
+    let mut resolver = Resolver::new(Profile::RgconfCanonical);
+    resolver
+        .merge_ini(ConfigLayer::JobConfigFile, ini, "gpr-dimer.ini")
+        .expect("gpr dimer ini");
+    let resolution = resolver.resolve().expect("gpr dimer resolve");
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.rotationOptMethod").value,
+        ParamValue::Text("cg".into())
+    );
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.rotationOptMethod").status,
+        ValueStatus::ExplicitlySet
+    );
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.translationOptMethod").value,
+        ParamValue::Text("lbfgs".into())
+    );
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.divisorT").value,
+        ParamValue::Float(4.0)
+    );
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.gp.covarianceNoiseVariance").value,
+        ParamValue::Float(0.02)
+    );
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.gp.lambdaLimit").value,
+        ParamValue::Float(1e12)
+    );
+    assert_eq!(
+        field(&resolution, "saddleSearch.gprDimer.gp.priorMean").value,
+        ParamValue::Float(0.5)
+    );
+    assert_eq!(
+        field(
+            &resolution,
+            "saddleSearch.gprDimer.gp.hyperparameterOptimizerAlgorithm"
+        )
+        .value,
+        ParamValue::Text("scg".into())
+    );
+    assert_eq!(
+        field(&resolution, "surrogateGp.covarianceNoiseVariance").value,
+        ParamValue::Float(1e-4)
+    );
+    assert_eq!(
+        field(&resolution, "surrogateGp.covarianceNoiseVariance").status,
+        ValueStatus::DefaultValue
+    );
+    assert_eq!(
+        field(&resolution, "surrogateGp.lambdaLimit").value,
+        ParamValue::Float(1e17)
+    );
+}
+
+#[test]
+fn socket_nwchem_unix_socket_path_sets_unix_socket() {
+    let cat = catalog().expect("catalog");
+    for ini_key in ["unix_socket", "unix_socket_path"] {
+        let targets = cat
+            .alias_index
+            .get(&("ini".into(), "SocketNWChemPot".into(), ini_key.into()))
+            .unwrap_or_else(|| panic!("missing {ini_key}"));
+        assert_eq!(
+            targets,
+            &vec!["eonLegacy.socketNwchem.unixSocket".to_string()]
+        );
+    }
+    let ini = "\
+[SocketNWChemPot]\n\
+unix_socket_path = /tmp/nwchem.sock\n\
+";
+    let mut resolver = Resolver::new(Profile::EonLegacyIni);
+    resolver
+        .merge_ini(ConfigLayer::JobConfigFile, ini, "socket.ini")
+        .expect("socket ini");
+    let resolution = resolver.resolve().expect("socket resolve");
+    assert_eq!(
+        field(&resolution, "eonLegacy.socketNwchem.unixSocket").value,
+        ParamValue::Text("/tmp/nwchem.sock".into())
+    );
+    assert_eq!(
+        field(&resolution, "eonLegacy.socketNwchem.unixSocket").status,
+        ValueStatus::ExplicitlySet
+    );
+}
+
+#[test]
+fn lineb_images_resolve_from_lineb_ini() {
+    let resolution = resolve_lineb_ini_fields(
+        Profile::EonLegacyIni,
+        "[Lineb]\nimages = 3\n",
+    );
+    assert_eq!(
+        field(&resolution, "lineb.images").value,
+        ParamValue::Uint(3)
+    );
+    assert_eq!(
+        field(&resolution, "lineb.images").status,
+        ValueStatus::ExplicitlySet
+    );
+    assert_eq!(
+        resolution.lineb_values_json()["lineb.images"].as_u64(),
+        Some(3)
+    );
+    let cat = catalog().expect("catalog");
+    assert_eq!(
+        cat.alias_index
+            .get(&("ini".into(), "Lineb".into(), "images".into())),
+        Some(&vec!["lineb.images".to_string()])
+    );
+    assert_eq!(
+        cat.alias_index.get(&(
+            "ini".into(),
+            "Nudged Elastic Band".into(),
+            "images".into()
+        )),
+        Some(&vec!["band.imageCount".to_string()])
+    );
+}
+
+#[test]
+fn band_mmf_use_mmf_and_force_norm_legacy_tokens() {
+    let enabled = resolve_toml_fields(
+        Profile::RgconfCanonical,
+        "[band.mmf]\nuse_mmf = true\n",
+    );
+    assert_eq!(
+        field(&enabled, "band.refine.ociNeb.mode").value,
+        ParamValue::Text("inlinePeakImage".into())
+    );
+    assert_eq!(
+        field(&enabled, "band.refine.ociNeb.mode").status,
+        ValueStatus::ExplicitlySet
+    );
+    let disabled = resolve_toml_fields(
+        Profile::RgconfCanonical,
+        "[band.mmf]\nuse_mmf = false\n",
+    );
+    assert_eq!(
+        field(&disabled, "band.refine.ociNeb.mode").value,
+        ParamValue::Text("disabled".into())
+    );
+    assert_eq!(
+        field(&disabled, "band.refine.ociNeb.mode").status,
+        ValueStatus::ExplicitlySet
+    );
+
+    let norm_of = |token: &str| {
+        resolve_toml_fields(
+            Profile::RgconfCanonical,
+            &format!("[band]\nconvergence_force_norm = \"{token}\"\n"),
+        )
+    };
+    for token in ["auto", "AUTO"] {
+        let resolution = norm_of(token);
+        assert_eq!(
+            field(&resolution, "band.convergence.norm").value,
+            ParamValue::Text("maxAtomL2".into()),
+            "{token}"
+        );
+        assert_eq!(
+            field(&resolution, "band.convergence.norm").status,
+            ValueStatus::ProfileDefault,
+            "{token}"
+        );
+        assert_eq!(
+            field(&resolution, "optimizer.convergence.norm").status,
+            ValueStatus::ProfileDefault,
+            "{token}"
+        );
+    }
+    let l2 = norm_of("l2");
+    assert_eq!(
+        field(&l2, "band.convergence.norm").value,
+        ParamValue::Text("l2Euclidean".into())
+    );
+    assert_eq!(
+        field(&l2, "band.convergence.norm").status,
+        ValueStatus::ExplicitlySet
+    );
+    assert_eq!(
+        field(&norm_of("linf"), "band.convergence.norm").value,
+        ParamValue::Text("maxComponentLinf".into())
+    );
+    let atom = norm_of("max_force_on_atom");
+    assert_eq!(
+        field(&atom, "band.convergence.norm").value,
+        ParamValue::Text("maxAtomL2".into())
+    );
+    assert_eq!(
+        field(&atom, "band.convergence.norm").status,
+        ValueStatus::ExplicitlySet
+    );
+}
+
+#[test]
+fn gpridge_legacy_enum_tokens_leave_optimizer_lbfgs() {
+    use rgconf::value::lookup_enum;
+
+    let cat = catalog().expect("catalog");
+    let optimizer = enum_names(cat, "optimizer.method");
+    assert_eq!(lookup_enum(optimizer, "lbfgs").as_deref(), Some("lbfgs"));
+    assert_eq!(lookup_enum(optimizer, "cg").as_deref(), Some("cg"));
+    assert_eq!(lookup_enum(optimizer, "fire").as_deref(), Some("fire"));
+    assert_eq!(lookup_enum(optimizer, "bb"), None);
+
+    let workflow = enum_names(cat, "surrogateGp.hyperparameterWorkflow");
+    assert_eq!(lookup_enum(workflow, "lbfgs").as_deref(), Some("mapLbfgs"));
+    assert_eq!(lookup_enum(workflow, "bb").as_deref(), Some("mapLbfgs"));
+    assert_eq!(
+        lookup_enum(workflow, "map_lbfgs").as_deref(),
+        Some("mapLbfgs")
+    );
+
+    let objective = enum_names(cat, "surrogateGp.hyperparameterObjective");
+    assert_eq!(lookup_enum(objective, "loocv").as_deref(), Some("loo"));
+    assert_eq!(lookup_enum(objective, "loo_cv").as_deref(), Some("loo"));
+    assert_eq!(
+        lookup_enum(objective, "local-loo").as_deref(),
+        Some("blockLoo")
+    );
+    assert_eq!(
+        lookup_enum(objective, "local_loo").as_deref(),
+        Some("blockLoo")
+    );
+    assert_eq!(
+        lookup_enum(objective, "block_loo").as_deref(),
+        Some("blockLoo")
+    );
+
+    let acquisition = enum_names(cat, "acquisition.kind");
+    assert_eq!(
+        lookup_enum(acquisition, "ei").as_deref(),
+        Some("expectedImprovement")
+    );
+    assert_eq!(
+        lookup_enum(acquisition, "thompson").as_deref(),
+        Some("thompsonSampling")
+    );
+
+    let variance = enum_names(cat, "uncertainty.varianceArm");
+    assert_eq!(lookup_enum(variance, "psis").as_deref(), Some("psisRandom"));
+    assert_eq!(
+        lookup_enum(variance, "delta").as_deref(),
+        Some("deltaMethod")
+    );
+
+    let algorithm = enum_names(cat, "surrogateGp.hyperparameterOptimizerAlgorithm");
+    assert_eq!(lookup_enum(algorithm, "scg_opt").as_deref(), Some("scg"));
+    assert_eq!(lookup_enum(algorithm, "scg").as_deref(), Some("scg"));
+
+    let norm = enum_names(cat, "band.convergence.norm");
+    assert_eq!(lookup_enum(norm, "l2").as_deref(), Some("l2Euclidean"));
+    assert_eq!(lookup_enum(norm, "l2_norm").as_deref(), Some("l2Euclidean"));
+    assert_eq!(lookup_enum(norm, "linf").as_deref(), Some("maxComponentLinf"));
+    assert_eq!(
+        lookup_enum(norm, "linf_norm").as_deref(),
+        Some("maxComponentLinf")
+    );
+    assert_eq!(
+        lookup_enum(norm, "max_force_on_atom").as_deref(),
+        Some("maxAtomL2")
+    );
+    assert_eq!(lookup_enum(norm, "max_atom").as_deref(), Some("maxAtomL2"));
+
+    let text_of = |toml: &str, key: &str| {
+        field(&resolve_toml_fields(Profile::RgconfCanonical, toml), key)
+            .value
+            .to_string()
+    };
+    assert_eq!(
+        text_of("[gp]\nhyperparameter_mode = \"lbfgs\"\n", "surrogateGp.hyperparameterWorkflow"),
+        "mapLbfgs"
+    );
+    assert_eq!(
+        text_of("[gp]\nhyperparameter_mode = \"bb\"\n", "surrogateGp.hyperparameterWorkflow"),
+        "mapLbfgs"
+    );
+    assert_eq!(
+        text_of(
+            "[gp]\nhyperparameter_mode = \"lbfgs\"\n",
+            "saddleSearch.gprDimer.gp.hyperparameterWorkflow"
+        ),
+        "inla"
+    );
+    assert_eq!(
+        text_of("[gp]\nhyperparameter_objective = \"loocv\"\n", "surrogateGp.hyperparameterObjective"),
+        "loo"
+    );
+    assert_eq!(
+        text_of(
+            "[gp]\nhyperparameter_objective = \"local-loo\"\n",
+            "surrogateGp.hyperparameterObjective"
+        ),
+        "blockLoo"
+    );
+    assert_eq!(
+        text_of("[acquisition]\nkind = \"ei\"\n", "acquisition.kind"),
+        "expectedImprovement"
+    );
+    assert_eq!(
+        text_of("[acquisition]\nkind = \"thompson\"\n", "acquisition.kind"),
+        "thompsonSampling"
+    );
+    assert_eq!(
+        text_of("[uncertainty]\nvariance_arm = \"psis\"\n", "uncertainty.varianceArm"),
+        "psisRandom"
+    );
+    assert_eq!(
+        text_of("[uncertainty]\nvariance_arm = \"delta\"\n", "uncertainty.varianceArm"),
+        "deltaMethod"
+    );
+    assert_eq!(
+        text_of("[gp]\nopt_algorithm = \"scg_opt\"\n", "surrogateGp.hyperparameterOptimizerAlgorithm"),
+        "scg"
+    );
+
+    let ini = "\
+[Optimizer]\n\
+opt_method = lbfgs\n\
+";
+    let mut resolver = Resolver::new(Profile::RgconfCanonical);
+    resolver
+        .merge_ini(ConfigLayer::JobConfigFile, ini, "optimizer.ini")
+        .expect("optimizer ini");
+    let resolution = resolver.resolve().expect("optimizer resolve");
+    assert_eq!(
+        field(&resolution, "optimizer.method").value,
+        ParamValue::Text("lbfgs".into())
+    );
+    assert_eq!(
+        field(&resolution, "optimizer.method").status,
+        ValueStatus::ExplicitlySet
+    );
+}

@@ -380,6 +380,12 @@ struct LinebConfig {
     cliFlags = ["--lineb-search-model"],
     doc = "Select direct potential evaluation or gpridge-assisted image search. The physical potential verifies the final band."
   );
+  images @25 :Common.OptUInt32 $Common.mutability(restartOnly) $Common.meta(
+    dimension = dimensionless,
+    unit = none,
+    aliases = [(format = "ini", section = "Lineb", key = "images")],
+    doc = "Number of images in the LI-NEB band."
+  );
 }
 
 struct LinebPatch {
@@ -408,6 +414,7 @@ struct LinebPatch {
   imageHessianStep @22 :Common.OptFloat64;
   adjacentAlignment @23 :Common.OptBool;
   searchModel @24 :OptLinebSearchModel;
+  images @25 :Common.OptUInt32;
 }
 
 struct FfsConfig {

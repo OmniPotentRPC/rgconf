@@ -166,7 +166,10 @@ struct EonSocketNwchemConfig {
     aliases = [(format = "ini", section = "SocketNWChemPot", key = "port")]
   );
   unixSocket @2 :Text = "" $Common.mutability(restartOnly) $Common.meta(
-    aliases = [(format = "ini", section = "SocketNWChemPot", key = "unix_socket")]
+    aliases = [
+      (format = "ini", section = "SocketNWChemPot", key = "unix_socket"),
+      (format = "ini", section = "SocketNWChemPot", key = "unix_socket_path")
+    ]
   );
   nwchemSettings @3 :Text = "" $Common.mutability(restartOnly) $Common.meta(
     aliases = [(format = "ini", section = "SocketNWChemPot", key = "nwchem_settings")]

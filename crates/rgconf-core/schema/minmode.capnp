@@ -203,33 +203,110 @@ struct SellaPatch {
 struct GprDimerConfig {
   gp @0 :Surrogate.GpConfig;
   linearAlgebra @1 :Surrogate.LinearAlgebraConfig;
-  divisorT @2 :Float64 = 10.0 $Common.mutability(mutableLive);
-  maxOuterIterations @3 :UInt32 = 1000 $Common.mutability(mutableLive);
-  maxInnerIterations @4 :UInt32 = 1000 $Common.mutability(mutableLive);
+  divisorT @2 :Float64 = 10.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "divisor_t_dimer")]
+  );
+  maxOuterIterations @3 :UInt32 = 1000 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "max_outer_iterations")]
+  );
+  maxInnerIterations @4 :UInt32 = 1000 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "max_inner_iterations")]
+  );
   midpointFactor @5 :Float64 = 0.1 $Common.mutability(mutableLive);
   relaxationOffset @6 :Float64 = 0.1 $Common.mutability(mutableLive);
-  activeRadiusAngstrom @7 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
+  activeRadiusAngstrom @7 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "GPR Dimer", key = "active_radius")]
+  );
   activeBulkDisplaceThreshold @8 :Float64 = 0.05 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  dimerSepAngstrom @9 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  convStepAngstrom @10 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  maxStepAngstrom @11 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  initRotationsWithGp @12 :Bool = false $Common.mutability(mutableLive);
+  dimerSepAngstrom @9 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "GPR Dimer", key = "dimer_separation")]
+  );
+  convStepAngstrom @10 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "GPR Dimer", key = "convex_region_step_size")]
+  );
+  maxStepAngstrom @11 :Float64 = 0.1 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "GPR Dimer", key = "max_step_size")]
+  );
+  initRotationsWithGp @12 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "init_rotations_with_gp")]
+  );
   initTranslationsWithGp @13 :Bool = false $Common.mutability(mutableLive);
   manyIterationsTol @14 :UInt32 = 100 $Common.mutability(mutableLive);
   checkDerivative @15 :Bool = false $Common.mutability(mutableLive);
-  reportLevel @16 :UInt8 = 0 $Common.mutability(mutableLive);
-  debugLevel @17 :UInt8 = 0 $Common.mutability(mutableLive);
-  pruneBegin @18 :UInt32 = 30 $Common.mutability(mutableLive);
-  pruneMaxVals @19 :UInt32 = 10 $Common.mutability(mutableLive);
-  pruneThreshold @20 :Float64 = 1e-4 $Common.mutability(mutableLive);
+  reportLevel @16 :UInt8 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "report_level")]
+  );
+  debugLevel @17 :UInt8 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "debug_level")]
+  );
+  pruneBegin @18 :UInt32 = 30 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "start_prune_at")]
+  );
+  pruneMaxVals @19 :UInt32 = 10 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "nprune_vals")]
+  );
+  pruneThreshold @20 :Float64 = 1e-4 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "prune_threshold")]
+  );
   # Appended for gpridge binary dimer wire parity (ordinals @0..@20 stay put).
-  initialRotationMaxIterations @21 :UInt32 = 6 $Common.mutability(mutableLive);
-  initialRotationConvergenceAngleRad @22 :Float64 = 0.0873 $Common.mutability(mutableLive);
-  relaxationMaxRotationIterations @23 :UInt32 = 10 $Common.mutability(mutableLive);
+  initialRotationMaxIterations @21 :UInt32 = 6 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "max_initial_rotation_iterations")]
+  );
+  initialRotationConvergenceAngleRad @22 :Float64 = 0.0873 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "converged_angle")]
+  );
+  relaxationMaxRotationIterations @23 :UInt32 = 10 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "max_relaxation_rotation_iterations")]
+  );
   warmupFromInitialLocation @24 :Bool = false $Common.mutability(restartOnly);
   warmupFromInitHyperparameters @25 :Bool = false $Common.mutability(restartOnly);
-  rotremThreshold @26 :Float64 = 50000.0 $Common.mutability(mutableLive);
-  midpointMaxDispAngstrom @27 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
+  rotremThreshold @26 :Float64 = 50000.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "rotation_removal_projection_threshold")]
+  );
+  midpointMaxDispAngstrom @27 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "GPR Dimer", key = "max_midpoint_displacement")]
+  );
+  # Appended for eOn [GPR Dimer] controls (ordinals @0..@27 stay put).
+  rotationOptMethod @28 :Opt.OptimizerMethod = cg $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "rotation_opt_method")]
+  );
+  translationOptMethod @29 :Opt.OptimizerMethod = lbfgs $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "translation_opt_method")]
+  );
+  ratioAtLimit @30 :Float64 = 0.6666666666666666 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "ratio_at_limit")]
+  );
+  nogpInitialRotations @31 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "nogp_initial_rotations")]
+  );
+  hasManyIterations @32 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "has_many_iterations")]
+  );
+  relaxationConvergedAngleRad @33 :Float64 = 0.0873 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "relaxation_converged_angle")]
+  );
+  esDistMetric @34 :Text = "max_atom" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "es_dist_metric")]
+  );
+  esThreshold @35 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "es_threshold")]
+  );
+  usePrune @36 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "use_prune")]
+  );
+  scgLambdaInit @37 :Float64 = 10.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "scg_lambda_init")]
+  );
 }
 
 struct GprDimerPatch {
@@ -261,6 +338,16 @@ struct GprDimerPatch {
   warmupFromInitHyperparameters @25 :Common.OptBool;
   rotremThreshold @26 :Common.OptFloat64;
   midpointMaxDispAngstrom @27 :Common.OptFloat64;
+  rotationOptMethod @28 :Opt.OptOptimizerMethod;
+  translationOptMethod @29 :Opt.OptOptimizerMethod;
+  ratioAtLimit @30 :Common.OptFloat64;
+  nogpInitialRotations @31 :Common.OptBool;
+  hasManyIterations @32 :Common.OptBool;
+  relaxationConvergedAngleRad @33 :Common.OptFloat64;
+  esDistMetric @34 :Common.OptText;
+  esThreshold @35 :Common.OptFloat64;
+  usePrune @36 :Common.OptBool;
+  scgLambdaInit @37 :Common.OptFloat64;
 }
 
 struct IndexKConfig {

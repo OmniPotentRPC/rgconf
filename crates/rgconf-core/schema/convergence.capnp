@@ -44,7 +44,7 @@ struct ConvergenceConfig {
     unit = none,
     aliases = [
       (format = "ini", section = "Optimizer", key = "convergence_metric"),
-      (format = "toml", section = "band", key = "convergence_force_norm")
+      (format = "toml", section = "band", key = "convergence_force_norm", transform = "auto_as_unset")
     ],
     cliFlags = ["--convergence-force-norm", "--stop-norm"],
     defaultKind = profileDependent,

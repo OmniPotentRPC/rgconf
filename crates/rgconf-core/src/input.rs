@@ -678,6 +678,19 @@ pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Erro
         }
         return Ok(value);
     }
+    if name == "bool_to_mmf_mode" {
+        return match value {
+            ParamValue::Bool(true) => Ok(ParamValue::Text("inlinePeakImage".into())),
+            ParamValue::Bool(false) => Ok(ParamValue::Text("disabled".into())),
+            other => Ok(other),
+        };
+    }
+    if name == "auto_as_unset" {
+        return match value {
+            ParamValue::Text(text) if text.eq_ignore_ascii_case("auto") => Ok(ParamValue::Unset),
+            other => Ok(other),
+        };
+    }
     Err(Error::message(format!("unknown value transform `{name}`")))
 }
 

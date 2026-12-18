@@ -98,7 +98,7 @@ struct OciNebRefineConfig {
   mode @0 :OciNebMode = disabled $Common.mutability(betweenStepsWithHook) $Common.meta(
     aliases = [
       (format = "ini", section = "Nudged Elastic Band", key = "ci_mmf"),
-      (format = "toml", section = "band.mmf", key = "use_mmf")
+      (format = "toml", section = "band.mmf", key = "use_mmf", transform = "bool_to_mmf_mode")
     ],
     cliFlags = ["--use-mmf"]
   );

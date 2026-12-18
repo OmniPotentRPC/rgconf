@@ -144,7 +144,10 @@ struct GpConfig {
   );
   covarianceNoiseVariance @1 :Float64 = 1e-4 $Common.mutability(betweenStepsWithHook) $Common.meta(
     bounds = (hasMinInclusive = true, minInclusive = 0.0),
-    aliases = [(format = "toml", section = "gp", key = "gp_sigma2")]
+    aliases = [
+      (format = "toml", section = "gp", key = "gp_sigma2"),
+      (format = "ini", section = "GPR Dimer", key = "gpr_variance")
+    ]
   );
   jitterVariance @2 :Float64 = 1e-4 $Common.mutability(betweenStepsWithHook) $Common.meta(
     bounds = (hasMinInclusive = true, minInclusive = 0.0),
@@ -160,8 +163,12 @@ struct GpConfig {
       (format = "ini", section = "GPR Dimer", key = "gpr_noise_variance")
     ]
   );
-  priorMean @4 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook);
-  priorVariance @5 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook);
+  priorMean @4 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "prior_mean")]
+  );
+  priorVariance @5 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "GPR Dimer", key = "prior_variance")]
+  );
   lengthScaleAngstrom @6 :Float64 = 0.3 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
   disableOutputNormalization @7 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
     aliases = [(format = "toml", section = "gp", key = "no_output_norm")],
@@ -217,7 +224,10 @@ struct GpConfig {
     cliFlags = ["--gp-opt-tol"]
   );
   lambdaLimit @17 :Float64 = 1e17 $Common.mutability(mutableLive) $Common.meta(
-    aliases = [(format = "ini", section = "GPR Dimer", key = "opt_lambda_limit")]
+    aliases = [
+      (format = "ini", section = "GPR Dimer", key = "opt_lambda_limit"),
+      (format = "ini", section = "GPR Dimer", key = "scg_lambda_limit")
+    ]
   );
   lengthScalePrior @18 :Bool = true $Common.mutability(betweenStepsWithHook) $Common.meta(
     aliases = [(format = "toml", section = "gp", key = "ls_prior")],
@@ -237,7 +247,10 @@ struct GpConfig {
     cliFlags = ["--gp-rigid-null-deflation"]
   );
   priorNu @23 :Float64 = 20.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
-    aliases = [(format = "toml", section = "gp", key = "prior_nu")],
+    aliases = [
+      (format = "toml", section = "gp", key = "prior_nu"),
+      (format = "ini", section = "GPR Dimer", key = "prior_degrees_of_freedom")
+    ],
     cliFlags = ["--gp-prior-nu"]
   );
   pcPrior @24 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
@@ -245,7 +258,10 @@ struct GpConfig {
     cliFlags = ["--gp-pc-prior"]
   );
   hyperparameterOptimizerAlgorithm @25 :HyperparameterOptimizerAlgorithm = scg $Common.mutability(betweenStepsWithHook) $Common.meta(
-    aliases = [(format = "toml", section = "gp", key = "opt_algorithm")],
+    aliases = [
+      (format = "toml", section = "gp", key = "opt_algorithm"),
+      (format = "ini", section = "GPR Dimer", key = "hyperparameter_opt_method")
+    ],
     cliFlags = ["--gp-opt-algorithm"]
   );
   scgLambda @26 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(
