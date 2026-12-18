@@ -77,6 +77,7 @@ if html_theme == "shibuya":
             {"title": "How-to", "url": "howto/ecosystem-integration"},
             {"title": "Reference", "url": "reference/schemas"},
             {"title": "Explanation", "url": "explanation/architecture"},
+            {"title": "Stats", "url": "stats"},
             {
                 "title": "API",
                 "children": [
@@ -120,6 +121,16 @@ if html_theme == "shibuya":
                         "summary": "Cross-section of repositories, features, and dependencies",
                     },
                     {
+                        "title": "eOn",
+                        "url": "https://eondocs.org/",
+                        "summary": "Adaptive kinetic Monte Carlo for long-timescale dynamics",
+                    },
+                    {
+                        "title": "GPRidge",
+                        "url": "https://gpridge.rgoswami.me/",
+                        "summary": "Gaussian-process surrogate saddle and NEB engine",
+                    },
+                    {
                         "title": "rgpot",
                         "url": "https://rgpot.rgoswami.me/",
                         "summary": "Potential-energy library and Cap'n Proto RPC server",
@@ -140,19 +151,39 @@ if html_theme == "shibuya":
                         "summary": "Band, minimum-mode, and IRC saddle sessions over rgmin",
                     },
                     {
+                        "title": "cpmdc",
+                        "url": "https://cpmdc.rgoswami.me/",
+                        "summary": "Stable C ABI and Cap'n Proto interface for embedding OpenCPMD",
+                    },
+                    {
                         "title": "rgsafemath",
                         "url": "https://rgsafemath.rgoswami.me/",
                         "summary": "Certified IEEE-754 kernels, ReproAcc, and Q16.112 Ozaki-II GEMM",
                     },
                     {
-                        "title": "GPRidge",
-                        "url": "https://gpridge.rgoswami.me/",
-                        "summary": "Gaussian-process surrogate saddle and NEB engine",
+                        "title": "d-SEAMS",
+                        "url": "https://docs.dseams.info/",
+                        "summary": "Ice, clathrate, and ring topology for molecular-dynamics trajectories",
                     },
                     {
-                        "title": "eOn",
-                        "url": "https://eondocs.org/",
-                        "summary": "Adaptive kinetic Monte Carlo for long-timescale dynamics",
+                        "title": "rgpycrumbs",
+                        "url": "https://rgpycrumbs.rgoswami.me/",
+                        "summary": "Fit surfaces, match structures, and plot atomistic simulations",
+                    },
+                    {
+                        "title": "chemparseplot",
+                        "url": "https://chemparseplot.rgoswami.me/",
+                        "summary": "Read electronic-structure and reaction-path output into Python",
+                    },
+                    {
+                        "title": "anneal",
+                        "url": "https://anneal.rgoswami.me/",
+                        "summary": "Bound-constrained global optimization and simulated annealing",
+                    },
+                    {
+                        "title": "rsx-rs",
+                        "url": "https://rsx.rgoswami.me/",
+                        "summary": "RAD-seq marker depth tables and two-group association tests",
                     },
                 ],
             },

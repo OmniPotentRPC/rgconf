@@ -2,6 +2,13 @@
 
 <!-- towncrier release notes start -->
 
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- Meerkat runtime citation registries generated from `citations.toml` in Rust (`rgconf::citations`), Python (`rgconf.cite`, `rgconf.get_citations`, `rgconf.write_bibtex`), and the CLI (`rgconf cite --bibtex`, `rgconf cite --list`, `--no-cite`, and `RGCONF_NO_CITE` / `RG_NO_CITE` / `NO_CITE` opt-outs), citing `rgconf_software` on every command and `rfc9162_ct` on `explain` and `--provenance-out`.
+- Meerkat public adoption statistics (`meerkat.toml`, `docs/orgmode/stats.org`, `docs/source/_static/stats.json`, `.github/workflows/update_stats.yml`), Snapper semantic line-break reader toggle (`sembr.js` and `.snapperrc.toml`), Antics client error reporting (`data-errors="true"`), local footer badges, and the 15-site ecosystem navigation menu.
+
 ## [0.4.1] - 2026-12-17
 
 ### Fixed

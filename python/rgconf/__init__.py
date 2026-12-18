@@ -11,7 +11,13 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import sys
 from pathlib import Path
+
+from rgconf._citations import cite, enable_atexit_citations, get_citations, write_bibtex
+
+if "pytest" not in sys.modules:
+    enable_atexit_citations()
 
 __all__ = [
     "resolve_ini",
@@ -26,6 +32,9 @@ __all__ = [
     "catalog",
     "profile_defaults",
     "abi_version",
+    "cite",
+    "get_citations",
+    "write_bibtex",
 ]
 
 
@@ -96,6 +105,7 @@ def resolve_toml_with_cli(
     path: str = "stdin.toml",
 ) -> dict:
     """Return detailed TOML resolution layered with CLI flag overrides."""
+    cite("rgconf_software")
     args_list = list(argv)
     try:
         from rgconf import _core
@@ -206,6 +216,7 @@ def resolve_lineb_ini_fields(profile: str, text: str, path: str = "stdin.ini") -
 
 
 def _resolve(function, profile, text, path):
+    cite("rgconf_software")
     try:
         from rgconf import _core
     except ImportError:

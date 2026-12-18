@@ -4,6 +4,20 @@
 All notable releases of =rgconf= (=rgconf=, =rgconf-cli=, =rgconf-c-abi=, and
 the Python package =rgconf=).
 
+* 0.5.0 (2026-12-18)
+
+** Added
+
+- Wired Meerkat runtime citation registries from =citations.toml= into Rust (=rgconf::citations=), Python (=rgconf.cite=, =rgconf.get_citations=, =rgconf.write_bibtex=), and the CLI (=rgconf cite --bibtex=, =rgconf cite --list=, =--no-cite=, and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= opt-outs), recording =rgconf_software= and =rfc9162_ct= on =explain= and =--provenance-out=.
+- Added Meerkat public adoption statistics (=meerkat.toml=, =docs/orgmode/stats.org=, =docs/source/_static/stats.json=, weekly =update_stats.yml= workflow), Snapper semantic line-break toggle (=sembr.js= + =.snapperrc.toml=), Antics error reporting (=data-errors="true"=), local footer badges, and the 15-site ecosystem navigation menu.
+
+* 0.4.1 (2026-12-17)
+
+** Fixed
+
+- Preserved literal INI text tokens for string fields so numeric-looking paths or identifiers such as =0005= and text values such as =yes= are not coerced before storage.
+- Defaulted =potential.plugin.pluginName= to =nwchemc= when an eOn legacy INI selects the plugin potential arm without naming an engine; explicit plugin names still take precedence.
+
 * 0.4.0 (2026-12-17)
 
 ** Added

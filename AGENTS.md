@@ -50,11 +50,11 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 
 * Install the CLI
 
-Install the 0.4.1 binary from crates.io (or from a local checkout with
+Install the 0.5.0 binary from crates.io (or from a local checkout with
 =cargo install --locked --path crates/rgconf-cli=):
 
 ```bash
-cargo install --locked rgconf-cli --version 0.4.1
+cargo install --locked rgconf-cli --version 0.5.0
 ```
 
 * Write an eOn INI client file
@@ -341,7 +341,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 ```bash
-python -m pip install "rgconf==0.4.1"
+python -m pip install "rgconf==0.5.0"
 ```
 
 When building from a local checkout, =maturin develop --manifest-path python/Cargo.toml=
@@ -1420,6 +1420,45 @@ upstream requirement:
   =RgConfPatch.extensions= (@24) store =ext.<namespace>.<name>= entries that
   no compiled companion schema declares.
 
+# stats.org
+
+## Usage & Adoption Statistics
+
+
+Public, aggregate adoption and distribution metrics for ~rgconf~ are refreshed automatically each week from public registry and scholarly APIs.
+Machine-readable snapshot (including longitudinal history): [[https://rgconf.rgoswami.me/_static/stats.json][stats.json]].
+
+
+* Package Registries & Releases
+
+| Channel | Package / Artifact | Latest | Total Downloads | Recent / Notes |
+|---------+--------------------+--------+-----------------+----------------|
+| [[https://crates.io/crates/rgconf][crates.io]] | =rgconf= | =0.4.0= | 456 | 456 (90d), 4 versions |
+| [[https://crates.io/crates/rgconf-cli][crates.io]] | =rgconf-cli= | =0.4.0= | 9 | 9 (90d), 4 versions |
+| [[https://crates.io/crates/rgconf-c-abi][crates.io]] | =rgconf-c-abi= | =0.4.0= | 10 | 10 (90d), 4 versions |
+| [[https://pypi.org/project/rgconf/][PyPI]] | =rgconf= | =0.4.1= | 2,606 | 2,606 (30d), 4 releases |
+| [[https://github.com/OmniPotentRPC/rgconf/releases][GitHub Releases]] | =Release assets & installers= | =v0.3.0= | 0 | 2 tagged releases |
+
+* Documentation Traffic
+
+Documentation pages on =rgconf.rgoswami.me= use cookieless, privacy-respecting [[https://antics.turtletech.us/][Antics]] analytics. View the live read-only public dashboard: [[https://antics.turtletech.us/share/5ac462bf-08f2-4287-a936-c76936fe96a6][Antics public dashboard]].
+
+| Metric (30d snapshot) | Count |
+|---+---|
+| Visitor-days | 29 |
+| Pageviews | 48 |
+
+| Top Documentation Pages | Visitor-days | Pageviews |
+|---+---+---|
+| =/= | 16 | 30 |
+| =Crawler= | 8 | 16 |
+| =/home.html= | 1 | 2 |
+
+* Updating These Statistics
+
+This page and =docs/source/_static/stats.json= are regenerated automatically each week by =.github/workflows/update_stats.yml= using =TurtleTech-ehf/meerkat=.
+Last updated: *2026-12-18T06:12:54Z*.
+
 # changelog.org
 
 ## Changelog
@@ -1427,6 +1466,20 @@ upstream requirement:
 
 All notable releases of =rgconf= (=rgconf=, =rgconf-cli=, =rgconf-c-abi=, and
 the Python package =rgconf=).
+
+* 0.5.0 (2026-12-18)
+
+** Added
+
+- Wired Meerkat runtime citation registries from =citations.toml= into Rust (=rgconf::citations=), Python (=rgconf.cite=, =rgconf.get_citations=, =rgconf.write_bibtex=), and the CLI (=rgconf cite --bibtex=, =rgconf cite --list=, =--no-cite=, and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= opt-outs), recording =rgconf_software= and =rfc9162_ct= on =explain= and =--provenance-out=.
+- Added Meerkat public adoption statistics (=meerkat.toml=, =docs/orgmode/stats.org=, =docs/source/_static/stats.json=, weekly =update_stats.yml= workflow), Snapper semantic line-break toggle (=sembr.js= + =.snapperrc.toml=), Antics error reporting (=data-errors="true"=), local footer badges, and the 15-site ecosystem navigation menu.
+
+* 0.4.1 (2026-12-17)
+
+** Fixed
+
+- Preserved literal INI text tokens for string fields so numeric-looking paths or identifiers such as =0005= and text values such as =yes= are not coerced before storage.
+- Defaulted =potential.plugin.pluginName= to =nwchemc= when an eOn legacy INI selects the plugin potential arm without naming an engine; explicit plugin names still take precedence.
 
 * 0.4.0 (2026-12-17)
 
@@ -1535,7 +1588,7 @@ the repository.
 @software{goswami_rgconf_2026,
   author       = {Goswami, Rohit},
   title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-  version      = {0.4.0},
+  version      = {0.5.0},
   year         = {2026},
   month        = dec,
   license      = {MIT},
@@ -1553,6 +1606,34 @@ the repository.
 | Rust crates | =rgconf=, =rgconf-cli=, =rgconf-c-abi= on crates.io |
 | Python package | =rgconf= on PyPI |
 | Research software catalog | =https://research.rgoswami.me/software/= |
+
+* Runtime registry
+
+Method-aware citations are declared in =citations.toml= at the repository
+root. The Rust CLI and the Python package both load that registry. Every
+resolution records =rgconf_software=. =explain= and =--provenance-out=
+also record =rfc9162_ct= (RFC 9162). Repeated use of the same key is
+stored once.
+
+Print BibTeX for the recorded works:
+
+```sh
+rgconf cite --bibtex
+```
+
+List the same works:
+
+```sh
+rgconf cite --list
+```
+
+The CLI writes a short citation notice to stderr after a successful run
+and leaves stdout unchanged. Hide that notice with =--no-cite=, or with
+=RGCONF_NO_CITE=1=, =RG_NO_CITE=1=, or =NO_CITE=1=.
+
+From Python, =rgconf.cite=, =rgconf.get_citations=, and
+=rgconf.write_bibtex= expose the same registry. =RGCONF_NO_CITE=1=
+suppresses the process-exit notice.
 
 # reference/source-parameter-map.rst
 

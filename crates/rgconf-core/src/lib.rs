@@ -97,6 +97,7 @@ pub mod descriptor_capnp {
 pub const ABI_VERSION: u32 = 0x00_02_00;
 
 pub mod catalog;
+pub mod citations;
 pub mod config;
 pub mod edit;
 pub mod error;

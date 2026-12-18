@@ -21,6 +21,7 @@ PAGES = [
     "explanation/architecture.org",
     "explanation/precedence.org",
     "explanation/upstream.org",
+    "stats.org",
     "changelog.org",
     "citation.org",
 ]

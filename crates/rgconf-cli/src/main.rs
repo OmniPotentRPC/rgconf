@@ -1,6 +1,7 @@
 // Copyright 2023--present rgconf developers
 
 use rgconf::catalog::catalog;
+use rgconf::citations::{self, CiteKey};
 use rgconf::provenance::ProvenanceLog;
 use rgconf::{ConfigLayer, Profile, Resolver};
 use std::env;
@@ -18,25 +19,85 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = env::args().skip(1);
+    let (no_cite, args) = split_no_cite(env::args().skip(1).collect());
     let command = args
-        .next()
-        .ok_or("usage: rgconf <resolve|explain|validate|describe> [options]")?;
-    match command.as_str() {
+        .first()
+        .ok_or("usage: rgconf [--no-cite] <resolve|explain|validate|describe|cite> [options]")?;
+    let emit_notice = match command.as_str() {
         "describe" => {
+            citations::cite(CiteKey::RgconfSoftware);
             let key = args
-                .next()
+                .get(1)
                 .ok_or("usage: rgconf describe <canonical-key>")?;
-            if args.next().is_some() {
+            if args.len() != 2 {
                 return Err("usage: rgconf describe <canonical-key>".into());
             }
-            describe(&key)
+            describe(key)?;
+            true
         }
-        "resolve" => resolve(&args.collect::<Vec<_>>(), false),
-        "explain" => resolve(&args.collect::<Vec<_>>(), true),
-        "validate" => resolve(&args.collect::<Vec<_>>(), false),
-        other => Err(format!("unknown command `{other}`")),
+        "resolve" | "validate" => {
+            citations::cite(CiteKey::RgconfSoftware);
+            resolve(&args[1..], false)?;
+            true
+        }
+        "explain" => {
+            citations::cite(CiteKey::RgconfSoftware);
+            citations::cite(CiteKey::Rfc9162Ct);
+            resolve(&args[1..], true)?;
+            true
+        }
+        "cite" => {
+            cite_export(&args[1..])?;
+            false
+        }
+        other => return Err(format!("unknown command `{other}`")),
+    };
+    if emit_notice {
+        citations::emit_citations(None, no_cite);
     }
+    Ok(())
+}
+
+fn split_no_cite(args: Vec<String>) -> (bool, Vec<String>) {
+    let mut no_cite = false;
+    let mut rest = Vec::with_capacity(args.len());
+    for arg in args {
+        if arg == "--no-cite" {
+            no_cite = true;
+        } else {
+            rest.push(arg);
+        }
+    }
+    (no_cite, rest)
+}
+
+fn cite_export(args: &[String]) -> Result<(), String> {
+    citations::cite(CiteKey::RgconfSoftware);
+    citations::cite(CiteKey::Rfc9162Ct);
+    let mut bibtex = false;
+    let mut list = false;
+    for arg in args {
+        match arg.as_str() {
+            "--bibtex" => bibtex = true,
+            "--list" => list = true,
+            other => return Err(format!("unknown argument `{other}`")),
+        }
+    }
+    if bibtex && list {
+        return Err("usage: rgconf cite [--bibtex | --list]".into());
+    }
+    if bibtex {
+        print!("{}", citations::format_bibtex());
+        return Ok(());
+    }
+    for entry in citations::active_entries() {
+        if entry.doi.is_empty() {
+            println!("{}: {}", entry.key, entry.citation);
+        } else {
+            println!("{}: {} doi:{}", entry.key, entry.citation, entry.doi);
+        }
+    }
+    Ok(())
 }
 
 fn describe(key: &str) -> Result<(), String> {
@@ -71,6 +132,7 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
     let mut profile = Profile::RgconfCanonical;
     let mut files: Vec<(String, String)> = Vec::new();
     let mut overrides = Vec::new();
+    let mut provenance_out: Option<String> = None;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -86,6 +148,14 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
                     .ok_or("--ini or --toml needs a path")?
                     .clone();
                 files.push((flag, path));
+                index += 2;
+            }
+            "--provenance-out" => {
+                let path = args
+                    .get(index + 1)
+                    .ok_or("--provenance-out needs a path")?
+                    .clone();
+                provenance_out = Some(path);
                 index += 2;
             }
             flag if flag.starts_with("--lineb-") => {
@@ -128,14 +198,25 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
             field.origin
         );
     }
-    if explain {
+    if explain || provenance_out.is_some() {
+        citations::cite(CiteKey::Rfc9162Ct);
         let mut log = ProvenanceLog::open().map_err(|err| err.to_string())?;
         log.append_config(&resolution)
             .map_err(|err| err.to_string())?;
         if !log.root_matches_rfc9162() || !log.inclusion_ok(0) {
             return Err("rfc9162 inclusion check failed".to_string());
         }
-        println!("provenance leaves {} inclusion ok", log.len());
+        if let Some(path) = &provenance_out {
+            let report = format!(
+                "profile {}\nleaves {}\ninclusion ok\n",
+                resolution.profile.name(),
+                log.len()
+            );
+            fs::write(path, report).map_err(|err| format!("{path}: {err}"))?;
+        }
+        if explain {
+            println!("provenance leaves {} inclusion ok", log.len());
+        }
     }
     Ok(())
 }

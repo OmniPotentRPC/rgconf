@@ -1,0 +1,39 @@
+schema_version = 1
+
+[meta]
+software = "rgconf"
+slug = "rgconf"
+env_disable = "RGCONF_NO_CITE"
+bibtex_filename = "rgconf_citations.bib"
+banner_header = "Please cite the following works for the configuration schema and provenance components used in this rgconf run:"
+
+[[entries]]
+key = "rgconf_software"
+label = "rgconf"
+own = true
+always = true
+doi = ""
+citation = "Goswami, rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance (https://rgconf.rgoswami.me)"
+trigger = "Base rgconf schema and resolver (always included)"
+bibtex = '''@software{goswami_rgconf,
+  author = {Goswami, Rohit},
+  title  = {rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
+  year   = {2026},
+  url    = {https://github.com/OmniPotentRPC/rgconf}
+}'''
+
+[[entries]]
+key = "rfc9162_ct"
+label = "Laurie, Messeri & Stradling (2021)"
+own = false
+always = false
+doi = "10.17487/RFC9162"
+citation = "Laurie, Messeri, & Stradling, Certificate Transparency Version 2.0, RFC 9162 (2021)"
+trigger = "RFC 9162 Merkle provenance log and inclusion proofs (rgconf explain)"
+bibtex = '''@misc{rfc9162_ct,
+  author       = {Laurie, Ben and Messeri, Eran and Stradling, Rob},
+  title        = {Certificate Transparency Version 2.0},
+  howpublished = {RFC 9162},
+  year         = {2021},
+  doi          = {10.17487/RFC9162}
+}'''

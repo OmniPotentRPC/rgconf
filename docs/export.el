@@ -32,6 +32,16 @@
       org-export-with-section-numbers nil
       org-export-with-sub-superscripts '{})
 
+;; Use anonymous reStructuredText hyperlinks (`label <url>`__) for external
+;; links so repeated labels (e.g. multiple crates.io rows in stats.org) never
+;; trigger docutils "Duplicate explicit target name" warnings under -W.
+(defun rgconf-rst-anonymous-external-links (text backend _info)
+  (if (and (org-export-derived-backend-p backend 'rst)
+           (string-match-p "<https?://" text))
+      (replace-regexp-in-string ">`_" ">`__" text t t)
+    text))
+(add-to-list 'org-export-filter-link-functions #'rgconf-rst-anonymous-external-links)
+
 (unless (fboundp 'org-element-type-p)
   (error "org-element-type-p is missing from Org %s (%s)"
          (org-version)

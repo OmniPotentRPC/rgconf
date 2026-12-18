@@ -19,6 +19,7 @@ Generated from docs/orgmode. Do not edit by hand.
 - [docs/orgmode/explanation/architecture.org](https://rgconf.rgoswami.me/explanation/architecture.html)
 - [docs/orgmode/explanation/precedence.org](https://rgconf.rgoswami.me/explanation/precedence.html)
 - [docs/orgmode/explanation/upstream.org](https://rgconf.rgoswami.me/explanation/upstream.html)
+- [docs/orgmode/stats.org](https://rgconf.rgoswami.me/stats.html)
 - [docs/orgmode/changelog.org](https://rgconf.rgoswami.me/changelog.html)
 - [docs/orgmode/citation.org](https://rgconf.rgoswami.me/citation.html)
 - [docs/source/reference/source-parameter-map.rst](https://rgconf.rgoswami.me/reference/source-parameter-map.html)

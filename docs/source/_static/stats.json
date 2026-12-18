@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "updated_utc": "2026-12-18T06:12:54Z",
+  "project": {
+    "name": "rgconf",
+    "slug": "rgconf",
+    "docs_url": "https://rgconf.rgoswami.me",
+    "repo": "OmniPotentRPC/rgconf"
+  },
+  "crates": {
+    "rgconf": {
+      "name": "rgconf",
+      "latest_version": "0.4.0",
+      "downloads": 456,
+      "recent_downloads": 456,
+      "versions": 4,
+      "url": "https://crates.io/crates/rgconf",
+      "status": "ok",
+      "fetched_at": "2026-12-18T06:12:54Z"
+    },
+    "rgconf-cli": {
+      "name": "rgconf-cli",
+      "latest_version": "0.4.0",
+      "downloads": 9,
+      "recent_downloads": 9,
+      "versions": 4,
+      "url": "https://crates.io/crates/rgconf-cli",
+      "status": "ok",
+      "fetched_at": "2026-12-18T06:12:54Z"
+    },
+    "rgconf-c-abi": {
+      "name": "rgconf-c-abi",
+      "latest_version": "0.4.0",
+      "downloads": 10,
+      "recent_downloads": 10,
+      "versions": 4,
+      "url": "https://crates.io/crates/rgconf-c-abi",
+      "status": "ok",
+      "fetched_at": "2026-12-18T06:12:54Z"
+    }
+  },
+  "pypi": {
+    "rgconf": {
+      "name": "rgconf",
+      "url": "https://pypi.org/project/rgconf/",
+      "latest_version": "0.4.1",
+      "releases": 4,
+      "last_day": 666,
+      "last_week": 887,
+      "last_month": 2606,
+      "downloads": 2606,
+      "status": "ok",
+      "fetched_at": "2026-12-18T06:12:54Z"
+    }
+  },
+  "conda_forge": {},
+  "npm": {},
+  "cran": {},
+  "github": {
+    "repo": "OmniPotentRPC/rgconf",
+    "url": "https://github.com/OmniPotentRPC/rgconf",
+    "stars": 0,
+    "forks": 1,
+    "watchers": 0,
+    "open_issues": 0,
+    "release_count": 2,
+    "latest_tag": "v0.3.0",
+    "release_downloads": 0,
+    "contributors": 1,
+    "status": "ok",
+    "fetched_at": "2026-12-18T06:12:54Z"
+  },
+  "scholarly": {
+    "works": [],
+    "zenodo": [],
+    "total_citations": 0,
+    "zenodo_downloads": 0,
+    "zenodo_views": 0,
+    "status": "ok",
+    "fetched_at": "2026-12-18T06:12:54Z"
+  },
+  "antics": {
+    "mode": "share",
+    "period": "30d",
+    "embed": false,
+    "domain": "rgconf.rgoswami.me",
+    "dashboard_url": "https://antics.turtletech.us/share/5ac462bf-08f2-4287-a936-c76936fe96a6",
+    "title": "rgconf documentation",
+    "visitor_days": 29,
+    "pageviews": 48,
+    "top_pages": [
+      {
+        "label": "/",
+        "visitors": 16,
+        "pageviews": 30
+      },
+      {
+        "label": "Crawler",
+        "visitors": 8,
+        "pageviews": 16
+      },
+      {
+        "label": "/home.html",
+        "visitors": 1,
+        "pageviews": 2
+      }
+    ],
+    "top_sources": [
+      {
+        "label": "Direct",
+        "visitors": 29,
+        "pageviews": 53
+      }
+    ],
+    "top_countries": [
+      {
+        "label": "US",
+        "visitors": 17,
+        "pageviews": 31
+      },
+      {
+        "label": "SG",
+        "visitors": 6,
+        "pageviews": 12
+      },
+      {
+        "label": "NL",
+        "visitors": 2,
+        "pageviews": 4
+      },
+      {
+        "label": "CN",
+        "visitors": 2,
+        "pageviews": 3
+      },
+      {
+        "label": "FR",
+        "visitors": 1,
+        "pageviews": 2
+      }
+    ],
+    "status": "ok",
+    "fetched_at": "2026-12-18T06:12:54Z"
+  },
+  "ecosystems": [],
+  "totals": {
+    "all_downloads": 3081,
+    "crates_downloads": 475,
+    "pypi_downloads": 2606,
+    "conda_forge_downloads": 0,
+    "github_release_downloads": 0,
+    "zenodo_downloads": 0,
+    "citations": 0
+  },
+  "history": [
+    {
+      "date": "2026-12-18",
+      "all_downloads": 3081,
+      "crates_downloads": 475,
+      "pypi_downloads": 2606,
+      "conda_forge_downloads": 0,
+      "github_releases": 0,
+      "github_stars": 0,
+      "citations": 0,
+      "antics_visitor_days": 29,
+      "antics_pageviews": 48
+    }
+  ]
+}

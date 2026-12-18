@@ -16,7 +16,7 @@ Install from PyPI
 
 .. code:: bash
 
-    python -m pip install "rgconf==0.4.0"
+    python -m pip install "rgconf==0.5.0"
 
 When building from a local checkout, ``maturin develop --manifest-path python/Cargo.toml``
 installs the native PyO3 ``_core`` extension beside ``python/rgconf/__init__.py``.

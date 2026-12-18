@@ -19,17 +19,17 @@ RFC 9162 transparency log.
 The workspace ships four polyglot surfaces from one source:
 
 - **Rust** (`rgconf`, with optional `capnp-wire` feature compiling all 15 `.capnp` schemas)
-- **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`)
+- **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`, `cite`)
 - **C11 ABI 0.2.0 & Meson** (`rgconf-c-abi`, `include/rgconf.h`, plus Cargo-free `schema_only=true` Meson wrap `rgconf-schema`)
 - **Python** (`rgconf` PyO3 `_core` extension with automatic `ctypes` fallback and nanobind wrapper)
 
 ## Install
 
-Install the 0.4.1 CLI from crates.io and the matching Python package from PyPI:
+Install the 0.5.0 CLI from crates.io and the matching Python package from PyPI:
 
 ```console
-cargo install --locked rgconf-cli --version 0.4.1
-python -m pip install "rgconf==0.4.1"
+cargo install --locked rgconf-cli --version 0.5.0
+python -m pip install "rgconf==0.5.0"
 ```
 
 In Rust, add `rgconf` (optionally with `capnp-wire` to export typed Cap'n Proto
@@ -38,7 +38,7 @@ wire modules such as `rgconf::descriptor_capnp`, `rgconf::gpridge_capnp`,
 
 ```toml
 [dependencies]
-rgconf = { version = "0.4", features = ["capnp-wire"] }
+rgconf = { version = "0.5", features = ["capnp-wire"] }
 ```
 
 For C, C++, or Fortran builds via Meson (or pass `-Dschema_only=true` to wrap

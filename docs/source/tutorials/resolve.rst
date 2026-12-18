@@ -10,12 +10,12 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 Install the CLI
 ---------------
 
-Install the 0.4.0 binary from crates.io (or from a local checkout with
+Install the 0.5.0 binary from crates.io (or from a local checkout with
 ``cargo install --locked --path crates/rgconf-cli``):
 
 .. code:: bash
 
-    cargo install --locked rgconf-cli --version 0.4.0
+    cargo install --locked rgconf-cli --version 0.5.0
 
 Write an eOn INI client file
 ----------------------------

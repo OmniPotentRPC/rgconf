@@ -16,7 +16,7 @@ rgconf
        Meson, and CLI.
      </p>
      <div class="rgconf-hero-pills">
-       <span>v0.4.0</span>
+       <span>v0.5.0</span>
        <span>15 Cap'n Proto Schemas</span>
        <span>1,591 Parameters</span>
        <span>RFC 9162 Provenance</span>
@@ -29,7 +29,7 @@ rgconf
      </div>
    </div>
 
-   <div class="rgconf-metrics" aria-label="Verified v0.4.0 schema and resolver metrics">
+   <div class="rgconf-metrics" aria-label="Verified v0.5.0 schema and resolver metrics">
      <div class="rgconf-metric-card">
        <div class="rgconf-metric-value">15 schemas</div>
        <div class="rgconf-metric-label">Bundled Cap'n Proto SSoT</div>
@@ -146,7 +146,7 @@ Quickstart
 
       .. code-block:: bash
 
-         cargo install --locked rgconf-cli --version 0.4.0
+         cargo install --locked rgconf-cli --version 0.5.0
 
          # Resolve an eOn INI file and verify the RFC 9162 inclusion proof
          rgconf resolve --profile eonLegacyIni --ini examples/lineb.ini
@@ -238,5 +238,6 @@ Documentation map
    :maxdepth: 1
    :caption: Project
 
+   stats
    changelog
    citation

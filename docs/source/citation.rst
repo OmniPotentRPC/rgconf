@@ -15,7 +15,7 @@ BibTeX
     @software{goswami_rgconf_2026,
       author       = {Goswami, Rohit},
       title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-      version      = {0.4.0},
+      version      = {0.5.0},
       year         = {2026},
       month        = dec,
       license      = {MIT},
@@ -41,3 +41,32 @@ Packages and repositories
     +---------------------------+-----------------------------------------------------------+
     | Research software catalog | ``https://research.rgoswami.me/software/``                |
     +---------------------------+-----------------------------------------------------------+
+
+Runtime registry
+----------------
+
+Method-aware citations are declared in ``citations.toml`` at the repository
+root. The Rust CLI and the Python package both load that registry. Every
+resolution records ``rgconf_software``. ``explain`` and ``--provenance-out``
+also record ``rfc9162_ct`` (RFC 9162). Repeated use of the same key is
+stored once.
+
+Print BibTeX for the recorded works:
+
+.. code:: sh
+
+    rgconf cite --bibtex
+
+List the same works:
+
+.. code:: sh
+
+    rgconf cite --list
+
+The CLI writes a short citation notice to stderr after a successful run
+and leaves stdout unchanged. Hide that notice with ``--no-cite``, or with
+``RGCONF_NO_CITE=1``, ``RG_NO_CITE=1``, or ``NO_CITE=1``.
+
+From Python, ``rgconf.cite``, ``rgconf.get_citations``, and
+``rgconf.write_bibtex`` expose the same registry. ``RGCONF_NO_CITE=1``
+suppresses the process-exit notice.
