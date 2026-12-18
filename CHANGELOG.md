@@ -2,6 +2,13 @@
 
 <!-- towncrier release notes start -->
 
+## [0.4.1] - 2026-12-17
+
+### Fixed
+
+- INI values for text fields keep their literal token. A path or identifier such as `0005` is no longer parsed as a number, and `yes` is no longer parsed as a bool, before it is stored.
+- An eOn legacy INI that selects the plugin potential arm and does not name an engine resolves `potential.plugin.pluginName` to `nwchemc`. An explicit plugin name still wins.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

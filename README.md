@@ -25,11 +25,11 @@ The workspace ships four polyglot surfaces from one source:
 
 ## Install
 
-Install the 0.4.0 CLI from crates.io and the matching Python package from PyPI:
+Install the 0.4.1 CLI from crates.io and the matching Python package from PyPI:
 
 ```console
-cargo install --locked rgconf-cli --version 0.4.0
-python -m pip install "rgconf==0.4.0"
+cargo install --locked rgconf-cli --version 0.4.1
+python -m pip install "rgconf==0.4.1"
 ```
 
 In Rust, add `rgconf` (optionally with `capnp-wire` to export typed Cap'n Proto

@@ -50,11 +50,11 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 
 * Install the CLI
 
-Install the 0.4.0 binary from crates.io (or from a local checkout with
+Install the 0.4.1 binary from crates.io (or from a local checkout with
 =cargo install --locked --path crates/rgconf-cli=):
 
 ```bash
-cargo install --locked rgconf-cli --version 0.4.0
+cargo install --locked rgconf-cli --version 0.4.1
 ```
 
 * Write an eOn INI client file
@@ -341,7 +341,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 ```bash
-python -m pip install "rgconf==0.4.0"
+python -m pip install "rgconf==0.4.1"
 ```
 
 When building from a local checkout, =maturin develop --manifest-path python/Cargo.toml=

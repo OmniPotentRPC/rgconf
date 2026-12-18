@@ -80,7 +80,11 @@ fn parse_ini_with_scope(text: &str, path: &str, scoped: bool) -> Result<Vec<Assi
             ));
         };
         let key = raw_key.trim();
-        let value = parse_scalar(raw_value.trim());
+        let value = if ini_text_literal(cat, &section, key) {
+            ParamValue::Text(scalar_text(raw_value).to_string())
+        } else {
+            parse_scalar(raw_value)
+        };
         if let Some(names) = &names {
             lineb_assignment(names, &section, key, value, path, line_no, &mut out)?;
         } else {
@@ -749,8 +753,25 @@ fn origin_path(origin: &str) -> &str {
     }
 }
 
+fn scalar_text(raw: &str) -> &str {
+    raw.trim().trim_matches('"').trim_matches('\'')
+}
+
+/// Text fields keep the literal token. `parse_scalar` would turn `0005` into
+/// a number and `yes` into a bool, which corrupts paths and identifiers.
+fn ini_text_literal(cat: &Catalog, section: &str, key: &str) -> bool {
+    let alias = ("ini".to_string(), section.to_string(), key.to_string());
+    let spec = cat
+        .alias_index
+        .get(&alias)
+        .and_then(|targets| targets.first())
+        .and_then(|target| cat.get(target))
+        .or_else(|| cat.get(&format!("{section}.{key}")));
+    spec.is_some_and(|spec| matches!(spec.kind, crate::value::ScalarKind::Text))
+}
+
 fn parse_scalar(raw: &str) -> ParamValue {
-    let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
+    let trimmed = scalar_text(raw);
     match trimmed.to_ascii_lowercase().as_str() {
         "true" | "yes" | "on" => return ParamValue::Bool(true),
         "false" | "no" | "off" => return ParamValue::Bool(false),

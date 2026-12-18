@@ -2442,3 +2442,49 @@ xtsci_highs = true
         ParamValue::Text("eonLegacy".into())
     );
 }
+
+#[test]
+fn eon_plugin_arm_defaults_plugin_name_to_nwchemc_and_keeps_literal_paths() {
+    let mut named = Resolver::new(Profile::EonLegacyIni);
+    named
+        .merge_ini(
+            ConfigLayer::JobConfigFile,
+            "[RgpotPot]\nparams_path = 0005\nengine_library = liborca_engine.so\n[Potential]\npotential = plugin\n[PluginPotential]\nplugin_name = orca\n",
+            "config.ini",
+        )
+        .expect("plugin configuration");
+    let values = named.resolve().expect("resolved engine");
+    assert_eq!(
+        field(&values, "potential.arm").value,
+        ParamValue::Text("plugin".into())
+    );
+    assert_eq!(
+        field(&values, "potential.plugin.pluginName").value,
+        ParamValue::Text("orca".into())
+    );
+    assert_eq!(
+        field(&values, "potential.plugin.pluginName").status,
+        ValueStatus::ExplicitlySet
+    );
+    assert_eq!(
+        field(&values, "potential.plugin.paramsPath").value,
+        ParamValue::Text("0005".into())
+    );
+    assert_eq!(
+        field(&values, "potential.plugin.libraryPath").value,
+        ParamValue::Text("liborca_engine.so".into())
+    );
+
+    let mut default_engine = Resolver::new(Profile::EonLegacyIni);
+    default_engine
+        .merge_ini(
+            ConfigLayer::JobConfigFile,
+            "[Potential]\npotential = plugin\n",
+            "config.ini",
+        )
+        .expect("default engine");
+    let resolved_default = default_engine.resolve().expect("resolved default");
+    let plugin_name = field(&resolved_default, "potential.plugin.pluginName");
+    assert_eq!(plugin_name.value, ParamValue::Text("nwchemc".into()));
+    assert_eq!(plugin_name.status, ValueStatus::ProfileDefault);
+}
