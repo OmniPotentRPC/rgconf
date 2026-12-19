@@ -65,6 +65,7 @@ html_context = {
 
 if html_theme == "shibuya":
     html_theme_options = {
+        "show_ai_links": False,
         "accent_color": "amber",
         "color_mode": "dark",
         "dark_code": True,
