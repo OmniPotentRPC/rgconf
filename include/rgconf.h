@@ -18,10 +18,13 @@ extern "C" {
 uint32_t rgconf_abi_version(void);
 
 /* Pointer from the last failing call on this thread. Empty when the last
- * call succeeded. Invalidated by the next rgconf call on this thread. */
+ * call succeeded. Invalidated by the next rgconf call on this thread.
+ * NULL only if the thread-local slot cannot be read. Do not rgconf_free it. */
 const char *rgconf_last_error(void);
 
-/* Release a buffer returned by any rgconf_* JSON/text entrypoint. */
+/* Release a buffer written through an out_text argument. NULL is a no-op.
+ * Do not free rgconf_last_error(), and do not free the same pointer twice.
+ * On failure, out_text entry points store NULL when out_text is non-NULL. */
 void rgconf_free(char *ptr);
 
 /* Resolve an INI document. On success *out_text is a heap buffer of
@@ -45,7 +48,10 @@ int rgconf_resolve_toml_fields_json(const char *profile, const char *text, const
 /* Resolve a TOML document into a detailed JSON envelope with provenance. */
 int rgconf_resolve_toml_detailed_json(const char *profile, const char *text, const char *path, char **out_text);
 
-/* Resolve a TOML document layered with CLI flag overrides into a detailed JSON envelope. */
+/* Resolve a TOML document layered with CLI flag overrides into a detailed JSON envelope.
+ * toml_text NULL is an empty document. path NULL is "config.toml".
+ * argc must be >= 0 and at most 4096. argv may be NULL only when argc is 0.
+ * On failure the return is non-zero and *out_text is NULL when out_text is non-NULL. */
 int rgconf_resolve_toml_with_cli_json(
     const char *profile,
     const char *toml_text,
@@ -72,7 +78,8 @@ int rgconf_resolve_lineb_sections_json(const char *profile, const char *text, co
 int rgconf_resolve_lineb_ini_fields_json(const char *profile, const char *text, const char *path, char **out_text);
 
 /* Apply one runtime edit to a fresh profile resolution.
- * checkpoint is 0 for a live call and 1 for a checkpoint restart. */
+ * checkpoint is 0 for a live call and 1 for a checkpoint restart.
+ * Any other checkpoint value fails and leaves *out_text NULL. */
 int rgconf_apply_edit(const char *profile, const char *key, const char *value, int checkpoint, char **out_text);
 
 #ifdef __cplusplus

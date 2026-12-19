@@ -407,17 +407,19 @@ fn section_owner(section: &str) -> Option<&'static str> {
         "run" => "run",
         "Refine" => "refine",
         "con" | "conIo" => "conIo",
+        "Parallel Replica" => "parallelReplica",
+        "Basin Hopping" => "basinHopping",
+        "TAD" => "tad",
+        "Replica Exchange" => "replicaExchange",
+        "Hyperdynamics" => "hyperdynamics",
         "Paths"
         | "Communicator"
         | "DistributedReplica"
-        | "Parallel Replica"
-        | "Basin Hopping"
         | "Global Optimization"
         | "Monte Carlo"
         | "Structure Generation"
         | "Recycling"
         | "Job"
-        | "TAD"
         | "BGP"
         | "BMD"
         | "FEHE"

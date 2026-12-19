@@ -9,9 +9,9 @@ artifact.
 #+BEGIN_EXPORT rst
 .. figure:: /_static/rgconf-layer-architecture.svg
    :class: rgconf-figure
-   :alt: rgconf v0.4.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across 13 repositories.
+   :alt: rgconf v0.6.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across the ecosystem.
 
-   End-to-end architecture of ``rgconf`` v0.4.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving 13 repositories.
+   End-to-end architecture of ``rgconf`` v0.6.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving the OmniPotentRPC, TheochemUI, and LODE ecosystem.
 #+END_EXPORT
 
 #+BEGIN_EXPORT rst
@@ -62,13 +62,13 @@ with =capnp= / =c-capnproto= and must not pull Rust or Cargo into HPC cluster
 builds.
 
 =rgconf/meson.build= exposes a boolean option =schema_only= (=meson.options=).
-When a consumer wraps =rgconf= with =default_options: ['schema_only=true']=,
+When a consumer wraps =rgconf= with ~default_options: ['schema_only=true']~,
 Meson registers =rgconf-schema= (exporting =schemadir=, =potential_schema=,
 =common_schema=, =gpridge_schema=, and =eon_schema=) and installs all 15
 =.capnp= files without searching for =cargo= or =rustc=.
 
 Consumers that also want runtime INI/TOML/JSON resolution (=gpridge=, =eOn=)
-leave =schema_only=false= and link against =rgconf= (=include/rgconf.h= +
+leave ~schema_only=false~ and link against =rgconf= (=include/rgconf.h= +
 =librgconf_c_abi.so=/=.dylib=, C ABI 0.2.0).
 
 #+BEGIN_EXPORT rst
@@ -96,9 +96,9 @@ struct OptFloat64 {
 
 Because =unset= and =value= are mutually exclusive union arms, the invalid
 state "not set, yet carrying a payload" is unrepresentable on the wire.
-Downstream Rust crates enable =rgconf = { version = "0.4", features = ["capnp-wire"] }=
+Downstream Rust crates enable ~rgconf = { version = "0.6", features = ["capnp-wire"] }~
 and write a field onto their native config struct only when the patch arm is
-=Value(...)=.
+=Value(...)= (gated behind Cargo feature =conf=).
 
 #+BEGIN_EXPORT rst
 .. _potentials-schema-migration:

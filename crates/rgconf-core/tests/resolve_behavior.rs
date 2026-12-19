@@ -3062,3 +3062,215 @@ opt_method = lbfgs\n\
         ValueStatus::ExplicitlySet
     );
 }
+
+#[test]
+fn cli_refine_beats_a_lower_layer_ini_alias() {
+    let mut resolver = Resolver::new(Profile::EonLegacyIni);
+    resolver
+        .merge_ini(
+            ConfigLayer::JobConfigFile,
+            "[Refine]\nopt_method = cg\nthreshold = 0.2\n",
+            "job.ini",
+        )
+        .unwrap();
+    resolver
+        .merge_args(&[
+            "--refine-method".into(),
+            "fire".into(),
+            "--refine-threshold".into(),
+            "0.9".into(),
+        ])
+        .unwrap();
+    let resolution = resolver.resolve().unwrap();
+    let method = field(&resolution, "optimizer.handoff.secondaryMethod");
+    assert_eq!(method.value, ParamValue::Text("fire".into()));
+    assert_eq!(method.layer, ConfigLayer::CliFlag);
+    let threshold = field(
+        &resolution,
+        "optimizer.handoff.forceThresholdEvPerAngstrom",
+    );
+    assert_eq!(threshold.value, ParamValue::Float(0.9));
+    assert_eq!(threshold.layer, ConfigLayer::CliFlag);
+
+    let mut upward = Resolver::new(Profile::EonLegacyIni);
+    upward
+        .merge_assignments(
+            ConfigLayer::UserGlobalToml,
+            vec![rgconf::input::Assignment {
+                key: "optimizer.handoff.secondaryMethod".into(),
+                value: ParamValue::Text("quickMin".into()),
+                origin: "user.toml:1".into(),
+                line: 1,
+                column: 1,
+                via: "user direct".into(),
+                deprecated: false,
+                deprecation_note: String::new(),
+                refine_suffix: None,
+            }],
+        )
+        .unwrap();
+    upward
+        .merge_ini(
+            ConfigLayer::JobConfigFile,
+            "[Refine]\nopt_method = cg\n",
+            "job.ini",
+        )
+        .unwrap();
+    let raised = upward.resolve().unwrap();
+    assert_eq!(
+        field(&raised, "optimizer.handoff.secondaryMethod").value,
+        ParamValue::Text("cg".into())
+    );
+    assert_eq!(
+        field(&raised, "optimizer.handoff.secondaryMethod").layer,
+        ConfigLayer::JobConfigFile
+    );
+}
+
+#[test]
+fn live_edit_refreshes_derived_band_force_and_rolls_back() {
+    let mut resolution = resolved(Profile::EonLegacyIni);
+    apply_edit(
+        &mut resolution,
+        "band.convergence.forceToleranceEvPerAngstrom",
+        ParamValue::Float(0.04),
+        EditOrigin::LiveCall,
+    )
+    .unwrap();
+    apply_edit(
+        &mut resolution,
+        "optimizer.convergence.forceToleranceEvPerAngstrom",
+        ParamValue::Float(0.03),
+        EditOrigin::LiveCall,
+    )
+    .unwrap();
+    assert_eq!(
+        field(
+            &resolution,
+            "optimizer.convergence.forceToleranceEvPerAngstrom"
+        )
+        .value,
+        ParamValue::Float(0.03)
+    );
+    assert_eq!(
+        field(
+            &resolution,
+            "optimizer.convergence.forceToleranceEvPerAngstrom"
+        )
+        .status,
+        ValueStatus::MutatedMidRun
+    );
+    assert_eq!(
+        field(&resolution, "band.convergence.forceToleranceEvPerAngstrom").value,
+        ParamValue::Float(0.04)
+    );
+
+    let mut derived = resolved(Profile::EonLegacyIni);
+    apply_edit(
+        &mut derived,
+        "optimizer.convergence.forceToleranceEvPerAngstrom",
+        ParamValue::Float(0.03),
+        EditOrigin::LiveCall,
+    )
+    .unwrap();
+    assert_eq!(
+        field(&derived, "band.convergence.forceToleranceEvPerAngstrom").value,
+        ParamValue::Float(0.03)
+    );
+    assert_eq!(
+        field(&derived, "band.convergence.forceToleranceEvPerAngstrom").status,
+        ValueStatus::DerivedFromUnset
+    );
+    let err = apply_edit(
+        &mut derived,
+        "optimizer.convergence.forceToleranceEvPerAngstrom",
+        ParamValue::Float(0.0),
+        EditOrigin::LiveCall,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("exclusive"), "{err}");
+    assert_eq!(
+        field(
+            &derived,
+            "optimizer.convergence.forceToleranceEvPerAngstrom"
+        )
+        .value,
+        ParamValue::Float(0.03)
+    );
+    assert_eq!(
+        field(&derived, "band.convergence.forceToleranceEvPerAngstrom").value,
+        ParamValue::Float(0.03)
+    );
+}
+
+#[test]
+fn agreeing_potential_aliases_still_default_the_plugin_name() {
+    let mut resolver = Resolver::new(Profile::EonLegacyIni);
+    resolver
+        .merge_ini(
+            ConfigLayer::JobConfigFile,
+            "[Potential]\npotential = plugin\n[RgpotPot]\nbackend = plugin\n",
+            "both.ini",
+        )
+        .unwrap();
+    let resolution = resolver.resolve().unwrap();
+    assert_eq!(
+        field(&resolution, "potential.arm").value,
+        ParamValue::Text("plugin".into())
+    );
+    assert_eq!(
+        field(&resolution, "potential.plugin.pluginName").value,
+        ParamValue::Text("nwchemc".into())
+    );
+    assert_eq!(
+        field(&resolution, "potential.plugin.pluginName").status,
+        ValueStatus::ProfileDefault
+    );
+}
+
+#[test]
+fn mmf_bool_tokens_and_negative_infinity_sentinel() {
+    let enabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = 1\n");
+    assert_eq!(
+        field(&enabled, "band.refine.ociNeb.mode").value,
+        ParamValue::Text("inlinePeakImage".into())
+    );
+    let disabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = 0\n");
+    assert_eq!(
+        field(&disabled, "band.refine.ociNeb.mode").value,
+        ParamValue::Text("disabled".into())
+    );
+    let mut ini = Resolver::new(Profile::EonLegacyIni);
+    ini.merge_ini(
+        ConfigLayer::JobConfigFile,
+        "[Nudged Elastic Band]\nci_mmf = true\n",
+        "mmf.ini",
+    )
+    .unwrap();
+    let ini_resolution = ini.resolve().unwrap();
+    assert_eq!(
+        field(&ini_resolution, "band.refine.ociNeb.mode").value,
+        ParamValue::Text("inlinePeakImage".into())
+    );
+    let named = resolve_toml_fields(
+        Profile::RgconfCanonical,
+        "[band.mmf]\nuse_mmf = \"postBandRefinement\"\n",
+    );
+    assert_eq!(
+        field(&named, "band.refine.ociNeb.mode").value,
+        ParamValue::Text("postBandRefinement".into())
+    );
+
+    let mut neg = Resolver::new(Profile::GpridgeLegacyToml);
+    neg.merge_toml(
+        ConfigLayer::JobConfigFile,
+        "[band]\nspring_constant_min = -inf\n",
+        "neg.toml",
+    )
+    .unwrap();
+    let err = neg.resolve().unwrap_err();
+    assert!(
+        err.to_string().contains("finite") || err.to_string().contains("non finite"),
+        "{err}"
+    );
+}

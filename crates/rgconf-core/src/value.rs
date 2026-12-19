@@ -41,7 +41,9 @@ impl ParamValue {
     pub fn is_negative_number(&self) -> bool {
         match self {
             Self::Int(value) => *value < 0,
-            Self::Float(value) => value.is_sign_negative() && *value != 0.0,
+            // Non-finite values are not sentinels. -inf must fail validation
+            // instead of being rewritten to unset.
+            Self::Float(value) => value.is_finite() && value.is_sign_negative() && *value != 0.0,
             _ => false,
         }
     }
@@ -201,8 +203,8 @@ fn coerce_bool(value: &ParamValue) -> Result<ParamValue, Error> {
         ParamValue::Int(0) => Ok(ParamValue::Bool(false)),
         ParamValue::Int(1) => Ok(ParamValue::Bool(true)),
         ParamValue::Text(text) => match text.trim().to_ascii_lowercase().as_str() {
-            "true" | "yes" | "on" => Ok(ParamValue::Bool(true)),
-            "false" | "no" | "off" => Ok(ParamValue::Bool(false)),
+            "true" | "yes" | "on" | "1" => Ok(ParamValue::Bool(true)),
+            "false" | "no" | "off" | "0" => Ok(ParamValue::Bool(false)),
             _ => Err(Error::message(format!(
                 "expected a boolean, found `{text}`"
             ))),
@@ -274,7 +276,9 @@ fn integer_float(number: f64) -> Result<i64, Error> {
             "expected an integer number, found {number}"
         )));
     }
-    if whole < i64::MIN as f64 || whole > i64::MAX as f64 {
+    // i64::MAX is not an exact f64 (it rounds to 2^63). Accept only magnitudes
+    // that cast back into i64, so 2^63 is rejected instead of saturating.
+    if !(whole >= i64::MIN as f64 && whole < 9_223_372_036_854_775_808.0) {
         return Err(Error::message(format!(
             "number {number} does not fit an integer parameter"
         )));
@@ -366,5 +370,37 @@ fn legacy_enum(folded: &str) -> &str {
         "minimization" => "minimization",
         "lineb" | "li_neb" | "line_integral_neb" => "lineb",
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_loose_number, ParamValue, ScalarKind};
+
+    #[test]
+    fn two_to_the_63_does_not_saturate_to_i64_max() {
+        let parsed = parse_loose_number("9223372036854775808.0").expect("float");
+        let err = ScalarKind::Int.coerce(&parsed).expect_err("out of range");
+        assert!(err.to_string().contains("does not fit"), "{err}");
+        let min = parse_loose_number("-9223372036854775808.0").expect("min");
+        assert_eq!(
+            ScalarKind::Int.coerce(&min).expect("i64 min"),
+            ParamValue::Int(i64::MIN)
+        );
+        let max = parse_loose_number("9223372036854775807").expect("max");
+        assert_eq!(
+            ScalarKind::Int.coerce(&max).expect("i64 max"),
+            ParamValue::Int(i64::MAX)
+        );
+    }
+
+    #[test]
+    fn non_finite_floats_are_not_negative_sentinels() {
+        assert!(!ParamValue::Float(f64::NEG_INFINITY).is_negative_number());
+        assert!(!ParamValue::Float(f64::INFINITY).is_negative_number());
+        assert!(!ParamValue::Float(f64::NAN).is_negative_number());
+        assert!(!ParamValue::Float(-0.0).is_negative_number());
+        assert!(ParamValue::Float(-1.0).is_negative_number());
+        assert!(ParamValue::Int(-1).is_negative_number());
     }
 }

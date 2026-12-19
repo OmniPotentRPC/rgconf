@@ -15,11 +15,15 @@ always = true
 doi = ""
 citation = "Goswami, rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance (https://rgconf.rgoswami.me)"
 trigger = "Base rgconf schema and resolver (always included)"
-bibtex = '''@software{goswami_rgconf,
-  author = {Goswami, Rohit},
-  title  = {rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-  year   = {2026},
-  url    = {https://github.com/OmniPotentRPC/rgconf}
+bibtex = '''@software{goswami_rgconf_2026,
+  author       = {Goswami, Rohit},
+  title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
+  version      = {0.6.0},
+  year         = {2026},
+  month        = dec,
+  license      = {MIT},
+  url          = {https://rgconf.rgoswami.me},
+  repository   = {https://github.com/OmniPotentRPC/rgconf}
 }'''
 
 [[entries]]

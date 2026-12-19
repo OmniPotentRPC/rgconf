@@ -13,7 +13,7 @@ introspection, and provenance:
 
 #+BEGIN_SRC toml
 [dependencies]
-rgconf = "0.4"
+rgconf = "0.6"
 #+END_SRC
 
 Enable the =capnp-wire= feature when your crate reads or writes framed binary
@@ -22,7 +22,7 @@ at build time):
 
 #+BEGIN_SRC toml
 [dependencies]
-rgconf = { version = "0.4", features = ["capnp-wire"] }
+rgconf = { version = "0.6", features = ["capnp-wire"] }
 capnp = "0.20"
 #+END_SRC
 
@@ -112,14 +112,21 @@ compatible physical dimensions without magic literals:
 #+BEGIN_SRC rust
 use rgconf::{convert, convert_stress, StressSign, Unit};
 
-let force_ev_a = convert(0.001, Unit::HartreePerBohr, Unit::EvPerAngstrom)?;
-let stress_gpa = convert_stress(
-    0.01,
-    Unit::EvPerAngstrom3,
-    StressSign::CauchyPositiveTensile,
-    Unit::Gpa,
-    StressSign::VirialPositiveCompressive,
-)?;
+fn convert_units() -> Result<(), rgconf::Error> {
+    let _force_ev_a = convert(
+        0.001,
+        Unit::HartreePerBohr,
+        Unit::EvPerAngstrom,
+    )?;
+    let _stress_gpa = convert_stress(
+        0.01,
+        Unit::EvPerAngstrom3,
+        StressSign::CauchyPositiveTensile,
+        Unit::Gpa,
+        StressSign::VirialPositiveCompressive,
+    )?;
+    Ok(())
+}
 #+END_SRC
 
 * Decode Cap'n Proto patch overlays (capnp-wire)

@@ -218,22 +218,42 @@ struct ServeInstanceSpec {
 
 struct ServeConfig {
   mode @0 :Text = "single" $Common.mutability(restartOnly);
-  host @1 :Text = "localhost" $Common.mutability(restartOnly);
-  port @2 :UInt16 = 12345 $Common.mutability(restartOnly);
+  host @1 :Text = "localhost" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Serve", key = "host")]
+  );
+  port @2 :UInt16 = 12345 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Serve", key = "port")]
+  );
   controlPort @3 :UInt16 = 0 $Common.mutability(restartOnly); # Port for Prov.RuntimeControl RPC
   controlUnixSocket @4 :Text = "" $Common.mutability(restartOnly);
-  endpointsSpec @5 :Text = "" $Common.mutability(restartOnly);
-  gatewayPort @6 :UInt16 = 0 $Common.mutability(restartOnly);
-  replicas @7 :UInt16 = 1 $Common.mutability(restartOnly);
+  endpointsSpec @5 :Text = "" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Serve", key = "endpoints")]
+  );
+  gatewayPort @6 :UInt16 = 0 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Serve", key = "gateway_port")]
+  );
+  replicas @7 :UInt16 = 1 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Serve", key = "replicas")]
+  );
   instances @8 :List(ServeInstanceSpec);
 }
 
 struct DebugConfig {
-  writeMovies @0 :Bool = false $Common.mutability(mutableLive);
-  writeMoviesInterval @1 :UInt32 = 1 $Common.mutability(mutableLive);
-  keepAllResultFiles @2 :Bool = false $Common.mutability(mutableLive);
-  registerExtraResults @3 :Bool = false $Common.mutability(mutableLive);
-  useMeanTime @4 :Bool = false $Common.mutability(mutableLive);
+  writeMovies @0 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Debug", key = "write_movies")]
+  );
+  writeMoviesInterval @1 :UInt32 = 1 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Debug", key = "write_movies_interval")]
+  );
+  keepAllResultFiles @2 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Debug", key = "keep_all_result_files")]
+  );
+  registerExtraResults @3 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Debug", key = "register_extra_results")]
+  );
+  useMeanTime @4 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Debug", key = "use_mean_time")]
+  );
   estimateRate @5 :Bool = false $Common.mutability(mutableLive);
 }
 

@@ -3,9 +3,11 @@
 use rgconf::catalog::catalog;
 use rgconf::citations::{self, CiteKey};
 use rgconf::provenance::ProvenanceLog;
+use rgconf::redact::is_secret_key;
 use rgconf::{ConfigLayer, Profile, Resolver};
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -19,7 +21,14 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let (no_cite, args) = split_no_cite(env::args().skip(1).collect());
+    let mut args = Vec::new();
+    for arg in env::args_os().skip(1) {
+        match arg.to_str() {
+            Some(text) => args.push(text.to_string()),
+            None => return Err("argument is not valid UTF-8".into()),
+        }
+    }
+    let (no_cite, args) = split_no_cite(args);
     let command = args
         .first()
         .ok_or("usage: rgconf [--no-cite] <resolve|explain|validate|describe|cite> [options]")?;
@@ -171,7 +180,7 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
     }
     let mut resolver = Resolver::new(profile);
     for (flag, path) in &files {
-        let text = fs::read_to_string(path).map_err(|err| format!("{path}: {err}"))?;
+        let text = read_text(path)?;
         if flag == "--ini" {
             resolver
                 .merge_ini(ConfigLayer::JobConfigFile, &text, path)
@@ -191,12 +200,13 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
         if field.status.name() == "defaultValue" && !explain {
             continue;
         }
-        println!(
-            "{key}={} {} {}",
-            field.value,
-            field.status.name(),
-            field.origin
-        );
+        let rendered = field.value.to_string();
+        let shown = if is_secret_key(key) {
+            "redacted"
+        } else {
+            rendered.as_str()
+        };
+        println!("{key}={shown} {} {}", field.status.name(), field.origin);
     }
     if explain || provenance_out.is_some() {
         citations::cite(CiteKey::Rfc9162Ct);
@@ -208,9 +218,10 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
         }
         if let Some(path) = &provenance_out {
             let report = format!(
-                "profile {}\nleaves {}\ninclusion ok\n",
+                "profile {}\nleaves {}\nroot {}\ninclusion ok\n",
                 resolution.profile.name(),
-                log.len()
+                log.len(),
+                log.root_hex()
             );
             fs::write(path, report).map_err(|err| format!("{path}: {err}"))?;
         }
@@ -219,4 +230,15 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn read_text(path: &str) -> Result<String, String> {
+    if path == "-" {
+        let mut buf = String::new();
+        std::io::stdin()
+            .read_to_string(&mut buf)
+            .map_err(|err| format!("stdin: {err}"))?;
+        return Ok(buf);
+    }
+    fs::read_to_string(path).map_err(|err| format!("{path}: {err}"))
 }

@@ -87,8 +87,10 @@ struct OptEnergyReference {
 struct SpringConfig {
   kind @0 :SpringKind = uniform $Common.mutability(betweenStepsWithHook) $Common.meta(
     aliases = [
-      (format = "ini", section = "Nudged Elastic Band", key = "energy_weighted"),
-      (format = "ini", section = "Nudged Elastic Band", key = "om_spring"),
+      (format = "ini", section = "Nudged Elastic Band", key = "energy_weighted", transform = "bool_to_spring_energy_weighted"),
+      (format = "ini", section = "Nudged Elastic Band", key = "om_spring", transform = "bool_to_spring_onsager"),
+      (format = "ini", section = "Nudged Elastic Band", key = "onsager_machlup", transform = "bool_to_spring_onsager"),
+      (format = "ini", section = "Nudged Elastic Band", key = "geometric_spring", transform = "bool_to_geometric_spring"),
       (format = "toml", section = "band", key = "geometric_spring", transform = "bool_to_geometric_spring")
     ],
     cliFlags = ["--geometric-spring"]
@@ -431,11 +433,20 @@ struct AutoNebPatch {
 
 struct SolidStateBandConfig {
   enabled @0 :Bool = false $Common.mutability(restartOnly) $Common.meta(
-    aliases = [(format = "ini", section = "Nudged Elastic Band", key = "cell_neb")]
+    aliases = [
+      (format = "ini", section = "Nudged Elastic Band", key = "cell_neb"),
+      (format = "ini", section = "Nudged Elastic Band", key = "solid_state")
+    ]
   );
-  cellWeight @1 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook);
+  cellWeight @1 :Float64 = 1.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Nudged Elastic Band", key = "solid_state_weight")]
+  );
   lengthsAnglesCell @2 :Bool = false $Common.mutability(restartOnly);
-  externalPressureEvPerAngstrom3 @3 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = pressureStress, unit = evPerAngstrom3);
+  externalPressureEvPerAngstrom3 @3 :Float64 = 0.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = pressureStress,
+    unit = evPerAngstrom3,
+    aliases = [(format = "ini", section = "Nudged Elastic Band", key = "solid_state_pressure")]
+  );
   hydrostaticOnly @4 :Bool = false $Common.mutability(betweenStepsWithHook);
   fixVolume @5 :Bool = false $Common.mutability(betweenStepsWithHook);
   preconditionCell @6 :Bool = false $Common.mutability(betweenStepsWithHook);
@@ -551,7 +562,9 @@ struct BandConfig {
   solidState @11 :SolidStateBandConfig;
   # Single authority for band refinement (handoff, OCI-NEB, and post-band saddle check).
   refine @12 :Refine.BandRefineConfig;
-  minimizeEndpoints @13 :Bool = false $Common.mutability(restartOnly);
+  minimizeEndpoints @13 :Bool = false $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Nudged Elastic Band", key = "minimize_endpoints")]
+  );
   removeTranslationRotation @14 :Bool = false $Common.mutability(betweenStepsWithHook);
   growingStringFrontierTol @15 :Float64 = 0.1 $Common.mutability(mutableLive);
   metric @16 :BandMetricConfig;

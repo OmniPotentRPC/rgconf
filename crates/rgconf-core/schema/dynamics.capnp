@@ -54,7 +54,11 @@ struct ThermostatConfig {
     aliases = [(format = "ini", section = "Dynamics", key = "nose_mass")]
   );
   nhcChainLength @5 :UInt16 = 3 $Common.mutability(restartOnly);
-  langevinFrictionPerFs @6 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invFemtosecond);
+  langevinFrictionPerFs @6 :Float64 = 0.01 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invFemtosecond,
+    aliases = [(format = "ini", section = "Dynamics", key = "langevin_friction")]
+  );
   langevinTauFs @7 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
   bussiTauFs @8 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
   gleMatrixAPath @9 :Text = "" $Common.mutability(betweenStepsWithHook);
@@ -130,8 +134,17 @@ struct DynamicsPatch {
 
 struct HessianConfig {
   finiteDifference @0 :Common.FiniteDifferenceConfig;
-  atomList @1 :List(Int32) $Common.mutability(restartOnly);
-  zeroFreqValue @2 :Float64 = 1e-6 $Common.mutability(mutableLive) $Common.meta(dimension = frequencyWavenumber, unit = invCm);
+  atomList @1 :List(Int32) $Common.mutability(restartOnly) $Common.meta(
+    aliases = [
+      (format = "ini", section = "Hessian", key = "atom_list", transform = "all_as_empty_int_list"),
+      (format = "ini", section = "Hessian", key = "phva_atoms", transform = "all_as_empty_int_list")
+    ]
+  );
+  zeroFreqValue @2 :Float64 = 1e-6 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frequencyWavenumber,
+    unit = invCm,
+    aliases = [(format = "ini", section = "Hessian", key = "zero_freq_value")]
+  );
   removeTranslationRotation @3 :Bool = true $Common.mutability(mutableLive);
 }
 
@@ -153,17 +166,47 @@ enum PrefactorFilterScheme {
 }
 
 struct PrefactorConfig {
-  defaultValuePerSecond @0 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invSecond);
-  maxValuePerSecond @1 :Float64 = 1e16 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invSecond);
-  minValuePerSecond @2 :Float64 = 1e9 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invSecond);
-  withinRadiusAngstrom @3 :Float64 = 3.0 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  minDisplacementAngstrom @4 :Float64 = 0.25 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  rateKind @5 :PrefactorRateKind = htst $Common.mutability(mutableLive);
-  configurationKind @6 :Text = "reactant" $Common.mutability(mutableLive);
-  allFreeAtoms @7 :Bool = false $Common.mutability(mutableLive);
+  defaultValuePerSecond @0 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "Prefactor", key = "default_value")]
+  );
+  maxValuePerSecond @1 :Float64 = 1e16 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "Prefactor", key = "max_value")]
+  );
+  minValuePerSecond @2 :Float64 = 1e9 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "Prefactor", key = "min_value")]
+  );
+  withinRadiusAngstrom @3 :Float64 = 3.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Prefactor", key = "within_radius")]
+  );
+  minDisplacementAngstrom @4 :Float64 = 0.25 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Prefactor", key = "min_displacement")]
+  );
+  rateKind @5 :PrefactorRateKind = htst $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Prefactor", key = "rate_estimation")]
+  );
+  configurationKind @6 :Text = "reactant" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Prefactor", key = "configuration")]
+  );
+  allFreeAtoms @7 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Prefactor", key = "all_free_atoms")]
+  );
   smoothCutoff @8 :Bool = false $Common.mutability(mutableLive);
-  filterScheme @9 :PrefactorFilterScheme = fraction $Common.mutability(mutableLive);
-  filterFraction @10 :Float64 = 0.9 $Common.mutability(mutableLive);
+  filterScheme @9 :PrefactorFilterScheme = fraction $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Prefactor", key = "filter_scheme")]
+  );
+  filterFraction @10 :Float64 = 0.9 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Prefactor", key = "filter_fraction")]
+  );
   eigenvalueSolver @11 :Text = "lapack" $Common.mutability(mutableLive);
 }
 
@@ -471,48 +514,132 @@ struct ProcessSearchPatch {
 }
 
 struct BasinHoppingConfig {
-  steps @0 :UInt32 = 1000 $Common.mutability(mutableLive);
-  initialRandomStructureProbability @1 :Float64 = 0.0 $Common.mutability(mutableLive);
-  pushApartDistanceAngstrom @2 :Float64 = 0.4 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  displacementAngstrom @3 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
+  steps @0 :UInt32 = 1000 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "steps")]
+  );
+  initialRandomStructureProbability @1 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "initial_random_structure_probability")]
+  );
+  pushApartDistanceAngstrom @2 :Float64 = 0.4 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Basin Hopping", key = "push_apart_distance")]
+  );
+  displacementAngstrom @3 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Basin Hopping", key = "displacement")]
+  );
   initialStatePoolSize @4 :UInt32 = 1 $Common.mutability(restartOnly);
-  significantStructure @5 :Bool = true $Common.mutability(mutableLive);
-  singleAtomDisplace @6 :Bool = false $Common.mutability(mutableLive);
-  displacementAlgorithm @7 :Text = "standard" $Common.mutability(mutableLive);
-  displacementDistribution @8 :Text = "gaussian" $Common.mutability(mutableLive);
-  swapProbability @9 :Float64 = 0.0 $Common.mutability(mutableLive);
-  jumpMax @10 :UInt32 = 10 $Common.mutability(mutableLive);
-  jumpSteps @11 :UInt32 = 0 $Common.mutability(mutableLive);
-  adjustDisplacement @12 :Bool = true $Common.mutability(mutableLive);
-  adjustPeriod @13 :UInt32 = 10 $Common.mutability(mutableLive);
-  adjustFraction @14 :Float64 = 0.05 $Common.mutability(mutableLive);
-  targetAcceptRatio @15 :Float64 = 0.5 $Common.mutability(mutableLive);
-  writeUnique @16 :Bool = false $Common.mutability(mutableLive);
-  stopEnergyEv @17 :Float64 = -1e300 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
+  significantStructure @5 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "significant_structure")]
+  );
+  singleAtomDisplace @6 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "single_atom_displace")]
+  );
+  displacementAlgorithm @7 :Text = "standard" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "displacement_algorithm")]
+  );
+  displacementDistribution @8 :Text = "gaussian" $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "displacement_distribution")]
+  );
+  swapProbability @9 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "swap_probability")]
+  );
+  jumpMax @10 :UInt32 = 10 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "jump_max")]
+  );
+  jumpSteps @11 :UInt32 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "jump_steps")]
+  );
+  adjustDisplacement @12 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "adjust_displacement")]
+  );
+  adjustPeriod @13 :UInt32 = 10 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "adjust_period")]
+  );
+  adjustFraction @14 :Float64 = 0.05 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "adjust_fraction")]
+  );
+  targetAcceptRatio @15 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "target_ratio")]
+  );
+  writeUnique @16 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Basin Hopping", key = "write_unique")]
+  );
+  stopEnergyEv @17 :Float64 = -1e300 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "Basin Hopping", key = "stop_energy")]
+  );
 }
 
 struct ParallelReplicaConfig {
-  dephaseLoopStop @0 :Bool = false $Common.mutability(mutableLive);
-  dephaseTimeFs @1 :Float64 = 1000.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
+  dephaseLoopStop @0 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Parallel Replica", key = "dephase_loop_stop")]
+  );
+  dephaseTimeFs @1 :Float64 = 1000.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = time,
+    unit = femtosecond,
+    aliases = [(format = "ini", section = "Parallel Replica", key = "dephase_time")]
+  );
   stateSaveIntervalSteps @2 :UInt32 = 1000 $Common.mutability(mutableLive);
-  refineTransition @3 :Bool = true $Common.mutability(mutableLive);
-  corrTimeFs @4 :Float64 = 1000.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
+  refineTransition @3 :Bool = true $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Parallel Replica", key = "refine_transition")]
+  );
+  corrTimeFs @4 :Float64 = 1000.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = time,
+    unit = femtosecond,
+    aliases = [(format = "ini", section = "Parallel Replica", key = "post_transition_time")]
+  );
 }
 
 struct TadConfig {
-  lowTemperatureK @0 :Float64 = 300.0 $Common.mutability(mutableLive) $Common.meta(dimension = temperature, unit = kelvin);
-  minPrefactorPerSecond @1 :Float64 = 1e12 $Common.mutability(mutableLive) $Common.meta(dimension = frictionRate, unit = invSecond);
-  deltaConfidence @2 :Float64 = 0.001 $Common.mutability(mutableLive);
+  lowTemperatureK @0 :Float64 = 300.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = temperature,
+    unit = kelvin,
+    aliases = [(format = "ini", section = "TAD", key = "low_temperature")]
+  );
+  minPrefactorPerSecond @1 :Float64 = 1e12 $Common.mutability(mutableLive) $Common.meta(
+    dimension = frictionRate,
+    unit = invSecond,
+    aliases = [(format = "ini", section = "TAD", key = "min_prefactor")]
+  );
+  deltaConfidence @2 :Float64 = 0.001 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "TAD", key = "confidence")]
+  );
 }
 
 struct ReplicaExchangeConfig {
-  samplingTimeFs @0 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
-  replicas @1 :UInt16 = 1 $Common.mutability(restartOnly);
-  exchangeTrials @2 :UInt32 = 0 $Common.mutability(mutableLive);
-  temperatureDistribution @3 :Text = "exponential" $Common.mutability(restartOnly);
-  temperatureLowK @4 :Float64 = 300.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = temperature, unit = kelvin);
-  temperatureHighK @5 :Float64 = 600.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = temperature, unit = kelvin);
-  exchangePeriodFs @6 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
+  samplingTimeFs @0 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = time,
+    unit = femtosecond,
+    aliases = [(format = "ini", section = "Replica Exchange", key = "sampling_time")]
+  );
+  replicas @1 :UInt16 = 1 $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Replica Exchange", key = "replicas")]
+  );
+  exchangeTrials @2 :UInt32 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Replica Exchange", key = "exchange_trials")]
+  );
+  temperatureDistribution @3 :Text = "exponential" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Replica Exchange", key = "temperature_distribution")]
+  );
+  temperatureLowK @4 :Float64 = 300.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = temperature,
+    unit = kelvin,
+    aliases = [(format = "ini", section = "Replica Exchange", key = "temperature_low")]
+  );
+  temperatureHighK @5 :Float64 = 600.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = temperature,
+    unit = kelvin,
+    aliases = [(format = "ini", section = "Replica Exchange", key = "temperature_high")]
+  );
+  exchangePeriodFs @6 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = time,
+    unit = femtosecond,
+    aliases = [(format = "ini", section = "Replica Exchange", key = "exchange_period")]
+  );
 }
 
 enum HyperdynamicsBiasKind {
@@ -521,14 +648,30 @@ enum HyperdynamicsBiasKind {
 }
 
 struct HyperdynamicsConfig {
-  biasPotential @0 :HyperdynamicsBiasKind = none $Common.mutability(betweenStepsWithHook);
-  rmdTimeFs @1 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(dimension = time, unit = femtosecond);
-  boostAtomList @2 :Text = "All" $Common.mutability(restartOnly);
+  biasPotential @0 :HyperdynamicsBiasKind = none $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Hyperdynamics", key = "bias_potential")]
+  );
+  rmdTimeFs @1 :Float64 = 100.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = time,
+    unit = femtosecond,
+    aliases = [(format = "ini", section = "Hyperdynamics", key = "bb_rmd_time")]
+  );
+  boostAtomList @2 :Text = "All" $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Hyperdynamics", key = "bb_boost_atomlist")]
+  );
   bondBoostBals @3 :Text = "all" $Common.mutability(restartOnly);
-  bondBoostDvmaxEv @4 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
+  bondBoostDvmaxEv @4 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "Hyperdynamics", key = "bb_dvmax")]
+  );
   bondBoostQcut @5 :Float64 = 0.2 $Common.mutability(mutableLive);
   bondBoostDs @6 :Float64 = 0.0 $Common.mutability(mutableLive);
-  bondBoostRcutAngstrom @7 :Float64 = 3.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
+  bondBoostRcutAngstrom @7 :Float64 = 3.0 $Common.mutability(betweenStepsWithHook) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Hyperdynamics", key = "bb_rcut")]
+  );
 }
 
 # eOn server `[AKMC]` section. Keys and defaults are those of eon/config.yaml,

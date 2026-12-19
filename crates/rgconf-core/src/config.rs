@@ -447,7 +447,10 @@ impl RgConf {
                     force_norm: text(resolution, "optimizer.convergence.norm")?,
                 },
                 lbfgs: LbfgsConfig {
-                    memory: unsigned(resolution, "optimizer.lbfgs.memory")? as u32,
+                    memory: fit_u32(
+                        unsigned(resolution, "optimizer.lbfgs.memory")?,
+                        "optimizer.lbfgs.memory",
+                    )?,
                     max_move_angstrom: number(resolution, "optimizer.maxAtomMoveAngstrom")?,
                 },
                 fire: FireConfig {
@@ -463,7 +466,7 @@ impl RgConf {
                 },
             },
             band: BandConfig {
-                image_count: unsigned(resolution, "band.imageCount")? as u32,
+                image_count: fit_u32(unsigned(resolution, "band.imageCount")?, "band.imageCount")?,
                 convergence: ConvergenceConfig {
                     force_tolerance_ev_per_angstrom: number(
                         resolution,
@@ -514,11 +517,47 @@ fn text(resolution: &Resolution, key: &str) -> Result<String, Error> {
 fn number(resolution: &Resolution, key: &str) -> Result<f64, Error> {
     let field = resolution.require(key)?;
     match &field.value {
-        crate::value::ParamValue::Float(value) => Ok(*value),
-        crate::value::ParamValue::Int(value) => Ok(*value as f64),
-        crate::value::ParamValue::Uint(value) => Ok(*value as f64),
+        crate::value::ParamValue::Float(value) => finite_f64(*value, key),
+        crate::value::ParamValue::Int(value) => exact_f64_from_i64(*value, key),
+        crate::value::ParamValue::Uint(value) => exact_f64_from_u64(*value, key),
         other => Err(Error::message(format!("`{key}` is {other}, not a number"))),
     }
+}
+
+fn finite_f64(value: f64, key: &str) -> Result<f64, Error> {
+    if !value.is_finite() {
+        return Err(Error::message(format!("`{key}` is not a finite number")));
+    }
+    // `-0.0` compares equal to `0.0` but is a different bit pattern.
+    if value == 0.0 {
+        Ok(0.0)
+    } else {
+        Ok(value)
+    }
+}
+
+fn exact_f64_from_i64(value: i64, key: &str) -> Result<f64, Error> {
+    const LIMIT: i64 = 1 << 53;
+    if !(-LIMIT..=LIMIT).contains(&value) {
+        return Err(Error::message(format!(
+            "`{key}` is not exactly representable as a float"
+        )));
+    }
+    Ok(value as f64)
+}
+
+fn exact_f64_from_u64(value: u64, key: &str) -> Result<f64, Error> {
+    const LIMIT: u64 = 1 << 53;
+    if value > LIMIT {
+        return Err(Error::message(format!(
+            "`{key}` is not exactly representable as a float"
+        )));
+    }
+    Ok(value as f64)
+}
+
+fn fit_u32(value: u64, key: &str) -> Result<u32, Error> {
+    u32::try_from(value).map_err(|_| Error::message(format!("`{key}` does not fit a 32-bit count")))
 }
 
 fn unsigned(resolution: &Resolution, key: &str) -> Result<u64, Error> {

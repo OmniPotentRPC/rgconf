@@ -62,7 +62,7 @@ fn parse_ini_with_scope(text: &str, path: &str, scoped: bool) -> Result<Vec<Assi
     let mut out = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line_no = (index + 1) as u32;
-        let trimmed = line.trim();
+        let trimmed = strip_ini_comment(line).trim();
         if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
             continue;
         }
@@ -79,6 +79,9 @@ fn parse_ini_with_scope(text: &str, path: &str, scoped: bool) -> Result<Vec<Assi
                 "expected key = value",
             ));
         };
+        if raw_value.trim().is_empty() {
+            continue;
+        }
         let key = raw_key.trim();
         let value = if ini_text_literal(cat, &section, key) {
             ParamValue::Text(scalar_text(raw_value).to_string())
@@ -388,29 +391,25 @@ fn push_named(
         &[format]
     };
     for &candidate_format in formats {
-        if let Some(targets) = cat.alias_index.get(&(
-            candidate_format.to_string(),
-            section.to_string(),
-            key.to_string(),
-        )) {
-            for target in targets {
+        if let Some(hit) = indexed_alias(cat, candidate_format, section, key) {
+            for target in hit.targets {
                 let spec = cat
                     .get(target)
                     .ok_or_else(|| Error::message(format!("missing spec {target}")))?;
                 let alias = spec.aliases.iter().find(|item| {
-                    item.format == candidate_format && item.section == section && item.key == key
+                    item.format == candidate_format
+                        && item.section == hit.section
+                        && item.key == hit.key
                 });
-                if let Some(hit) =
+                if let Some(assignment) =
                     named_assignment(spec, alias, value.clone(), path, line, section, key)?
                 {
-                    out.push(hit);
+                    out.push(assignment);
                 }
             }
             return Ok(());
         }
-        if let Some((_, suffix)) = cat.refine_aliases.iter().find(|(alias, _)| {
-            alias.format == candidate_format && alias.section == section && alias.key == key
-        }) {
+        if let Some(suffix) = indexed_refine(cat, candidate_format, section, key) {
             out.push(Assignment {
                 key: format!("refine.pending.{suffix}"),
                 value,
@@ -594,6 +593,17 @@ fn apply_flag_transform(
     }
 }
 
+fn spring_kind_flag(value: ParamValue, kind: &str) -> Result<ParamValue, Error> {
+    match value {
+        ParamValue::Bool(true) => Ok(ParamValue::Text(kind.to_string())),
+        ParamValue::Bool(false) => Ok(ParamValue::Text("uniform".to_string())),
+        ParamValue::Text(text) => Ok(ParamValue::Text(text)),
+        other => Err(Error::message(format!(
+            "spring kind flag must be boolean or a spring kind, not {other}"
+        ))),
+    }
+}
+
 pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Error> {
     if name.is_empty() {
         return Ok(value);
@@ -631,6 +641,20 @@ pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Erro
     }
     if name == "eon_potential_selection" {
         return eon_potential_selection(value);
+    }
+    if name == "bool_to_spring_energy_weighted" {
+        return spring_kind_flag(value, "energyWeighted");
+    }
+    if name == "bool_to_spring_onsager" {
+        return spring_kind_flag(value, "onsagerMachlup");
+    }
+    if name == "all_as_empty_int_list" {
+        return match value {
+            ParamValue::Text(text) if text.eq_ignore_ascii_case("all") => {
+                Ok(ParamValue::IntList(Vec::new()))
+            }
+            other => Ok(other),
+        };
     }
     if name == "bool_to_geometric_spring" {
         return match value {
@@ -679,19 +703,37 @@ pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Erro
         return Ok(value);
     }
     if name == "bool_to_mmf_mode" {
-        return match value {
-            ParamValue::Bool(true) => Ok(ParamValue::Text("inlinePeakImage".into())),
-            ParamValue::Bool(false) => Ok(ParamValue::Text("disabled".into())),
-            other => Ok(other),
+        return match mmf_enabled(&value) {
+            Some(true) => Ok(ParamValue::Text("inlinePeakImage".into())),
+            Some(false) => Ok(ParamValue::Text("disabled".into())),
+            None => Ok(value),
         };
     }
     if name == "auto_as_unset" {
         return match value {
-            ParamValue::Text(text) if text.eq_ignore_ascii_case("auto") => Ok(ParamValue::Unset),
+            ParamValue::Text(text) if text.trim().eq_ignore_ascii_case("auto") => {
+                Ok(ParamValue::Unset)
+            }
             other => Ok(other),
         };
     }
     Err(Error::message(format!("unknown value transform `{name}`")))
+}
+
+fn mmf_enabled(value: &ParamValue) -> Option<bool> {
+    match value {
+        ParamValue::Bool(bit) => Some(*bit),
+        ParamValue::Int(0) | ParamValue::Uint(0) => Some(false),
+        ParamValue::Int(1) | ParamValue::Uint(1) => Some(true),
+        ParamValue::Float(number) if number.is_finite() && *number == 0.0 => Some(false),
+        ParamValue::Float(number) if number.is_finite() && *number == 1.0 => Some(true),
+        ParamValue::Text(text) => match text.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => Some(true),
+            "0" | "false" | "no" | "off" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Map an eOn `[Potential] potential` / `[RgpotPot] backend` / `[oracle] potential`
@@ -766,18 +808,113 @@ fn origin_path(origin: &str) -> &str {
     }
 }
 
+fn strip_ini_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut in_single = false;
+    let mut in_double = false;
+    for (index, byte) in bytes.iter().enumerate() {
+        match byte {
+            b'"' if !in_single => in_double = !in_double,
+            b'\'' if !in_double => in_single = !in_single,
+            b'#' | b';' if !in_single && !in_double => return &line[..index],
+            _ => {}
+        }
+    }
+    line
+}
+
 fn scalar_text(raw: &str) -> &str {
-    raw.trim().trim_matches('"').trim_matches('\'')
+    let trimmed = raw.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2 {
+        let first = bytes[0];
+        let last = bytes[bytes.len() - 1];
+        if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
+            return &trimmed[1..trimmed.len() - 1];
+        }
+    }
+    trimmed
+}
+
+struct IndexedAlias<'a> {
+    targets: &'a Vec<String>,
+    section: &'a str,
+    key: &'a str,
+}
+
+fn indexed_alias<'a>(
+    cat: &'a Catalog,
+    format: &str,
+    section: &str,
+    key: &str,
+) -> Option<IndexedAlias<'a>> {
+    let exact = (format.to_string(), section.to_string(), key.to_string());
+    if let Some((index_key, targets)) = cat.alias_index.get_key_value(&exact) {
+        return Some(IndexedAlias {
+            targets,
+            section: index_key.1.as_str(),
+            key: index_key.2.as_str(),
+        });
+    }
+    if format != "ini" {
+        return None;
+    }
+    let mut best: Option<IndexedAlias<'a>> = None;
+    for (index_key, targets) in &cat.alias_index {
+        if index_key.0 == "ini"
+            && index_key.1.eq_ignore_ascii_case(section)
+            && index_key.2.eq_ignore_ascii_case(key)
+        {
+            let candidate = IndexedAlias {
+                targets,
+                section: index_key.1.as_str(),
+                key: index_key.2.as_str(),
+            };
+            let take = match &best {
+                None => true,
+                Some(prev) => (candidate.section, candidate.key) < (prev.section, prev.key),
+            };
+            if take {
+                best = Some(candidate);
+            }
+        }
+    }
+    best
+}
+
+fn indexed_refine<'a>(
+    cat: &'a Catalog,
+    format: &str,
+    section: &str,
+    key: &str,
+) -> Option<&'a String> {
+    if let Some((_, suffix)) = cat
+        .refine_aliases
+        .iter()
+        .find(|(alias, _)| alias.format == format && alias.section == section && alias.key == key)
+    {
+        return Some(suffix);
+    }
+    if format != "ini" {
+        return None;
+    }
+    cat.refine_aliases
+        .iter()
+        .find(|(alias, _)| {
+            alias.format == "ini"
+                && alias.section.eq_ignore_ascii_case(section)
+                && alias.key.eq_ignore_ascii_case(key)
+        })
+        .map(|(_, suffix)| suffix)
 }
 
 /// Text fields keep the literal token. `parse_scalar` would turn `0005` into
 /// a number and `yes` into a bool, which corrupts paths and identifiers.
 fn ini_text_literal(cat: &Catalog, section: &str, key: &str) -> bool {
-    let alias = ("ini".to_string(), section.to_string(), key.to_string());
-    let spec = cat
-        .alias_index
-        .get(&alias)
-        .and_then(|targets| targets.first())
+    let aliased =
+        { indexed_alias(cat, "ini", section, key).and_then(|hit| hit.targets.first().cloned()) };
+    let spec = aliased
+        .as_deref()
         .and_then(|target| cat.get(target))
         .or_else(|| cat.get(&format!("{section}.{key}")));
     spec.is_some_and(|spec| matches!(spec.kind, crate::value::ScalarKind::Text))
@@ -867,7 +1004,7 @@ fn toml_scalar(value: &Toml) -> ParamValue {
         Toml::Boolean(bit) => ParamValue::Bool(*bit),
         Toml::Integer(number) => ParamValue::Int(*number),
         Toml::Float(number) => ParamValue::Float(*number),
-        Toml::String(text) => parse_scalar(text),
+        Toml::String(text) => ParamValue::Text(text.clone()),
         Toml::Array(items) => toml_array(items),
         other => ParamValue::Text(other.to_string()),
     }
@@ -926,7 +1063,7 @@ fn json_scalar(value: &Json) -> ParamValue {
                 ParamValue::Text(number.to_string())
             }
         }
-        Json::String(text) => parse_scalar(text),
+        Json::String(text) => ParamValue::Text(text.clone()),
         Json::Array(items) => json_array(items),
         other => ParamValue::Text(other.to_string()),
     }
@@ -969,4 +1106,173 @@ fn line_of_offset(text: &str, offset: usize) -> u32 {
         .filter(|byte| *byte == b'\n')
         .count() as u32
         + 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_ini, parse_json, parse_toml};
+    use crate::value::ParamValue;
+
+    fn ini(text: &str) -> Vec<(String, ParamValue)> {
+        parse_ini(text, "client.ini")
+            .expect("ini")
+            .into_iter()
+            .map(|item| (item.key, item.value))
+            .collect()
+    }
+
+    fn has(rows: &[(String, ParamValue)], key: &str, value: ParamValue) -> bool {
+        rows.iter()
+            .any(|(got_key, got_value)| got_key == key && got_value == &value)
+    }
+
+    #[test]
+    fn debug_movie_keys_and_bool_spellings() {
+        let rows = ini("\
+[Debug]
+write_movies = yes
+write_movies_interval = 5
+keep_all_result_files = 0
+register_extra_results = no
+use_mean_time = 1
+");
+        assert!(has(&rows, "debug.writeMovies", ParamValue::Bool(true)));
+        assert!(has(&rows, "debug.writeMoviesInterval", ParamValue::Uint(5)));
+        assert!(has(
+            &rows,
+            "debug.keepAllResultFiles",
+            ParamValue::Bool(false)
+        ));
+        assert!(has(
+            &rows,
+            "debug.registerExtraResults",
+            ParamValue::Bool(false)
+        ));
+        assert!(has(&rows, "debug.useMeanTime", ParamValue::Bool(true)));
+    }
+
+    #[test]
+    fn ini_comments_case_quotes_and_empty_values() {
+        let rows = ini("\
+[debug] # folded section
+Write_Movies = true ; trailing
+write_movies_interval =
+[Prefactor]
+configuration = \"reactant # kept\"
+");
+        assert!(has(&rows, "debug.writeMovies", ParamValue::Bool(true)));
+        assert!(!rows
+            .iter()
+            .any(|(key, _)| key == "debug.writeMoviesInterval"));
+        assert!(has(
+            &rows,
+            "prefactor.configurationKind",
+            ParamValue::Text("reactant # kept".into())
+        ));
+        let empty = ini("[Prefactor]\nconfiguration = \"\"\n");
+        assert!(has(
+            &empty,
+            "prefactor.configurationKind",
+            ParamValue::Text(String::new())
+        ));
+    }
+
+    #[test]
+    fn representative_eon_sections_resolve() {
+        let rows = ini("\
+[TAD]
+low_temperature = 250
+confidence = 0.01
+[Basin Hopping]
+target_ratio = 0.4
+steps = 3
+[Nudged Elastic Band]
+energy_weighted = true
+onsager_machlup = false
+solid_state = 1
+minimize_endpoints = 0
+[Hessian]
+phva_atoms = All
+[Saddle Search]
+max_iterations = 12
+");
+        assert!(has(&rows, "tad.lowTemperatureK", ParamValue::Float(250.0)));
+        assert!(has(&rows, "tad.deltaConfidence", ParamValue::Float(0.01)));
+        assert!(has(
+            &rows,
+            "basinHopping.targetAcceptRatio",
+            ParamValue::Float(0.4)
+        ));
+        assert!(has(&rows, "basinHopping.steps", ParamValue::Uint(3)));
+        assert!(has(
+            &rows,
+            "band.spring.kind",
+            ParamValue::Text("energyWeighted".into())
+        ));
+        assert!(has(
+            &rows,
+            "band.spring.kind",
+            ParamValue::Text("uniform".into())
+        ));
+        assert!(has(
+            &rows,
+            "band.solidState.enabled",
+            ParamValue::Bool(true)
+        ));
+        assert!(has(
+            &rows,
+            "band.minimizeEndpoints",
+            ParamValue::Bool(false)
+        ));
+        assert!(has(
+            &rows,
+            "hessian.atomList",
+            ParamValue::IntList(Vec::new())
+        ));
+        assert!(has(
+            &rows,
+            "saddleSearch.convergence.maxIterations",
+            ParamValue::Uint(12)
+        ));
+    }
+
+    #[test]
+    fn duplicate_ini_keys_stay_in_order() {
+        let rows = ini("[Debug]\nwrite_movies = false\nwrite_movies = true\n");
+        let values: Vec<_> = rows
+            .iter()
+            .filter(|(key, _)| key == "debug.writeMovies")
+            .map(|(_, value)| value.clone())
+            .collect();
+        assert_eq!(
+            values,
+            vec![ParamValue::Bool(false), ParamValue::Bool(true)]
+        );
+    }
+
+    #[test]
+    fn toml_and_json_strings_stay_literal() {
+        let toml_rows = parse_toml(
+            "[run]\nreactant = \"yes\"\nproduct = \"0005\"\n",
+            "job.toml",
+        )
+        .expect("toml");
+        assert!(toml_rows.iter().any(|item| {
+            item.key == "conIo.reactantPath" && item.value == ParamValue::Text("yes".into())
+        }));
+        assert!(toml_rows.iter().any(|item| {
+            item.key == "conIo.productPath" && item.value == ParamValue::Text("0005".into())
+        }));
+        let json_rows = parse_json(
+            "{\"run\":{\"reactant\":\"true\",\"product\":\"0005\"}}",
+            "job.json",
+        )
+        .expect("json");
+        assert!(json_rows.iter().any(|item| {
+            item.key == "conIo.reactantPath" && item.value == ParamValue::Text("true".into())
+        }));
+        assert!(json_rows.iter().any(|item| {
+            item.key == "conIo.productPath" && item.value == ParamValue::Text("0005".into())
+        }));
+    }
 }

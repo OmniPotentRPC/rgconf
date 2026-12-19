@@ -20,6 +20,9 @@ the repository.
 }
 #+END_SRC
 
+=rgconf cite --bibtex= prints this =goswami_rgconf_2026= entry and the
+=rfc9162_ct= entry stored in =citations.toml=.
+
 * Packages and repositories
 
 | Surface | Distribution |

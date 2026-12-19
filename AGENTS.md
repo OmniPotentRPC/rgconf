@@ -145,11 +145,12 @@ rgconf explain --profile eonLegacyIni --ini client.ini
 The final line confirms the cryptographic audit:
 
 ```text
-provenance leaves 1592 inclusion ok
+provenance leaves 1603 inclusion ok
 ```
 
 Leaf 0 records the active profile header (=profile eonLegacyIni=), followed
-by one leaf per canonical parameter. The command fails with a non-zero exit
+by one leaf per canonical parameter (1,603 leaves = 1 header + 1,602
+parameters). The command fails with a non-zero exit
 code if =log.root_matches_rfc9162()= or =rfc9162::verify_inclusion= fails.
 
 * Inspect schema metadata with describe
@@ -164,9 +165,12 @@ rgconf describe lineb.imageHessianStep
 
 * Next steps
 
-- Embed the resolver directly in Rust: :doc:`/tutorials/getting-started-rust`.
-- Call the Python bindings or C11 ABI 0.2.0: :doc:`/tutorials/getting-started-python-c`.
-- Walk through fixed-energy tunneling paths: :doc:`/tutorials/fixed-energy-lineb`.
+- Embed the resolver directly in Rust:
+  :doc:`/tutorials/getting-started-rust`.
+- Call the Python bindings or the C11 ABI 0.2.0:
+  :doc:`/tutorials/getting-started-python-c`.
+- Walk through fixed-energy tunneling paths:
+  :doc:`/tutorials/fixed-energy-lineb`.
 
 # tutorials/getting-started-rust.org
 
@@ -185,7 +189,7 @@ introspection, and provenance:
 
 ```toml
 [dependencies]
-rgconf = "0.4"
+rgconf = "0.6"
 ```
 
 Enable the =capnp-wire= feature when your crate reads or writes framed binary
@@ -194,7 +198,7 @@ at build time):
 
 ```toml
 [dependencies]
-rgconf = { version = "0.4", features = ["capnp-wire"] }
+rgconf = { version = "0.6", features = ["capnp-wire"] }
 capnp = "0.20"
 ```
 
@@ -284,14 +288,21 @@ compatible physical dimensions without magic literals:
 ```rust
 use rgconf::{convert, convert_stress, StressSign, Unit};
 
-let force_ev_a = convert(0.001, Unit::HartreePerBohr, Unit::EvPerAngstrom)?;
-let stress_gpa = convert_stress(
-    0.01,
-    Unit::EvPerAngstrom3,
-    StressSign::CauchyPositiveTensile,
-    Unit::Gpa,
-    StressSign::VirialPositiveCompressive,
-)?;
+fn convert_units() -> Result<(), rgconf::Error> {
+    let _force_ev_a = convert(
+        0.001,
+        Unit::HartreePerBohr,
+        Unit::EvPerAngstrom,
+    )?;
+    let _stress_gpa = convert_stress(
+        0.01,
+        Unit::EvPerAngstrom3,
+        StressSign::CauchyPositiveTensile,
+        Unit::Gpa,
+        StressSign::VirialPositiveCompressive,
+    )?;
+    Ok(())
+}
 ```
 
 * Decode Cap'n Proto patch overlays (capnp-wire)
@@ -344,8 +355,10 @@ Cargo-free =schema_only= mode).
 python -m pip install "rgconf==0.6.0"
 ```
 
-When building from a local checkout, =maturin develop --manifest-path python/Cargo.toml=
-installs the native PyO3 =_core= extension beside =python/rgconf/__init__.py=.
+When building from a local checkout, run
+=maturin develop --manifest-path python/Cargo.toml=.
+That installs the native PyO3 =_core= extension beside
+=python/rgconf/__init__.py=.
 If =_core= is not compiled, the package falls back to =librgconf_c_abi.so=
 (searched via =RGCONF_C_ABI=, then =target/debug= and =target/release=). A
 nanobind module in =bind/ext.cpp= also wraps the C ABI for C++ Python builds.
@@ -488,8 +501,10 @@ potential_capnp = rgconf_schema.get_variable('potential_schema')
 common_capnp = rgconf_schema.get_variable('common_schema')
 ```
 
-For the full list of all 16 C11 functions and 12 Python exports, see
-:doc:`/reference/parameters`. For multi-repo integration recipes, see
+C prototypes are declared in =include/rgconf.h=. Python exports are the
+=__all__= list in =python/rgconf/__init__.py= (15 callables, including
+=cite=, =get_citations=, and =write_bibtex=). Parameter definitions:
+:doc:`/reference/parameters`. Multi-repo recipes:
 :doc:`/howto/ecosystem-integration`.
 
 # tutorials/fixed-energy-lineb.org
@@ -615,12 +630,13 @@ overlays for Rust solver crates.
 
 | Repository group | Repositories | Integration surface | Profile / schema |
 |------------------+--------------+---------------------+------------------|
-| SSoT | =rgconf= | Workspace crates, CLI, C11 ABI, Python, 15 =.capnp= | All 6 profiles |
-| Engine shims | =rgpot=, =cpmdc=, =lammpc=, =nwchemc=, =orcac=, =qmcpackc= | Meson =schema_only=true= wrap (=rgconf-schema=) | =potential.capnp=, =common.capnp= (protocol minor 7) |
-| Surrogate driver | =gpridge= | C11 ABI 0.2.0 / Python + =gpridge.capnp= | =gpridgeLegacyToml=, =gpridgePaper= |
+| SSoT | =rgconf= | Workspace crates, CLI, C11 ABI 0.2.0, Python, 15 =.capnp= | All 6 profiles |
+| Engine shims | =cpmdc=, =lammpc=, =nwchemc=, =orcac=, =qmcpackc= | Meson =rgconf-schema= overlay (=schema_only=true= on new wraps) | =potential.capnp=, =common.capnp= (protocol minor 7) |
+| Surrogate driver | =gpridge= / =gpr_optim= | C11 ABI 0.2.0 / Python + =gpridge.capnp= | =gpridgeLegacyToml=, =gpridgePaper= |
 | AKMC / NEB host | =eOn= | C11 ABI 0.2.0 / Python + =eon.capnp= | =eonLegacyIni=, =eonServerYaml= |
 | Descriptor crate | =rgdesc= | Rust =capnp-wire= (=rgdesc-conf=) | =descriptor.capnp= (=RgDescConfig=) |
-| Rust solvers | =rgmin=, =rgsaddle=, =rgflux= | Rust =capnp-wire= presence-aware =*Patch= overlays | =optimizer.capnp=, =band.capnp=, =minmode.capnp=, =rate.capnp= |
+| Rust solvers | =rgmin=, =rgsaddle=, =rgflux=, =amsel=, =spectral-instanton=, =anneal= | Feature =conf= (=rgconf= 0.6.0 =capnp-wire= / text overlay) | =optimizer.capnp=, =band.capnp=, =minmode.capnp=, =rate.capnp=, =dynamics.capnp=, =descriptor.capnp= |
+| Python tooling | =rginstanton=, =rgpycrumbs=, =chemparseplot=, =pychum= | Optional Python dependency =rgconf>=0.6.0= | =eonLegacyIni=, =gpridgeLegacyToml= |
 
 * 1. Engine shims via Cargo-free Meson wraps
 
@@ -634,9 +650,9 @@ Point a Meson wrap file at a pinned =rgconf= commit or release archive, pass
 ```ini
 # subprojects/rgconf.wrap
 [wrap-file]
-directory = rgconf-0.4.0
-source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.4.0.tar.gz
-source_filename = rgconf-0.4.0.tar.gz
+directory = rgconf-0.6.0
+source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.6.0.tar.gz
+source_filename = rgconf-0.6.0.tar.gz
 source_hash = <sha256-of-release-tarball>
 
 [provide]
@@ -681,6 +697,9 @@ duplicate resolution logic:
   - =bool_to_torch_determinism=
   - =negative_as_unset= (converts negative sentinel integers into explicit
     =Unset=)
+  - =bool_to_mmf_mode= (=[band.mmf] use_mmf=, added in v0.6.0)
+  - =auto_as_unset= (=[band] convergence_force_norm = "auto"=, added in v0.6.0)
+- *Legacy TOML enum tokens*: v0.6.0 normalizes legacy enum tokens in =value.rs=.
 - *Exact CODATA 2018 paper tolerance*: =gpridgePaper= computes
   =(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0= from CODATA 2018 constants
   rather than hardcoding a rounded =0.0514221= literal.
@@ -713,10 +732,10 @@ unaffected:
 
 ```toml
 [features]
-rgconf = ["dep:rgconf", "dep:capnp"]
+conf = ["dep:rgconf", "dep:capnp"]
 
 [dependencies]
-rgconf = { version = "0.4", features = ["capnp-wire"], optional = true }
+rgconf = { version = "0.6", features = ["capnp-wire"], optional = true }
 capnp = { version = "0.20", optional = true }
 ```
 
@@ -835,11 +854,11 @@ compatibility profiles.
 * Alias deprecation lifecycle
 
 A removed or unconsumed key stays registered as a deprecated =SourceAlias=
-(=deprecated = true=, =deprecationNote = "..."=). The resolver still accepts
+(~deprecated = true~, ~deprecationNote = "..."~). The resolver still accepts
 it so historical job files do not fail immediately, and tags the resolved
 field with =ValueStatus::DeprecatedAlias=.
 
-Current deprecated aliases in v0.4.0 (=gpridge.capnp= =GpridgeDeprecated=):
+Current deprecated aliases in v0.6.0 (=gpridge.capnp= =GpridgeDeprecated=):
 
 | Legacy key | Sections / CLI | Status | Note |
 |------------+----------------+--------+------|
@@ -871,7 +890,7 @@ The eOn INI sections (=Main=, =Optimizer=, =Refine=, =Nudged Elastic Band=,
 potentials schema, replacing =OmniPotentRPC/potentials-schema= and its
 per-repo diffs. =rgpot=, =cpmdc=, =lammpc=, =nwchemc=, =orcac=, and =qmcpackc=
 consume =potential.capnp= and =common.capnp= via the =rgconf-schema= Meson
-subproject (=schema_only=true=).
+subproject (~schema_only=true~).
 
 The active union arm on =PotentialConfig= selects the backend; there is no
 parallel =kind= field. New backends append a new union arm at the next free
@@ -1020,7 +1039,7 @@ expose schema paths:
 
 This reference summarizes the compatibility profiles, derived value rules,
 CODATA 2018 unit system, CLI subcommands, Rust crate exports, C11 ABI 0.2.0
-functions, and Python module API in =rgconf= v0.4.0.
+functions, and Python module API in =rgconf= v0.6.0.
 
 * Compatibility profiles
 
@@ -1029,9 +1048,9 @@ functions, and Python module API in =rgconf= v0.4.0.
 | =rgconfCanonical= | =canonical= | System-size-independent =maxAtomL2= across optimizer, band, and saddle search. |
 | =eonLegacyIni= | =eon-legacy-ini= | Optimizer uses =l2Euclidean= (=0.01 eV/Angstrom=); band and saddle use =maxAtomL2=; unset band force inherits optimizer force; LI-NEB tolerances default to =0.001 sqrt(eV)=. |
 | =eonServerYaml= | =eon-server-yaml= | Selects =akmcProcessSearch= job and =external= potential matching =eon/config.yaml=. |
-| =gpridgePaper= | =gpridge-paper= | =modelProfile = gprdZbl=, 10 total images (=nimages + 2=), band force tolerance computed from CODATA 2018 =(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0= (not rounded =0.0514221=). |
-| =gpridgeLegacyToml= | =gpridge-legacy-toml= | =modelProfile = extended=, 10 total images, band force tolerance =0.05 eV/Angstrom=, =maxIterations = 200=, =[run]= wins over =[band]= for shared keys, legacy TOML boolean transforms active. |
-| =aseDropin= | =ase-dropin= | ASE =fmax= (=maxAtomL2= at =0.05 eV/Angstrom=) and =maxstep = 0.2 Angstrom=. |
+| =gpridgePaper= | =gpridge-paper= | ~modelProfile = gprdZbl~, 10 total images (=nimages + 2=), band force tolerance computed from CODATA 2018 =(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0= (not rounded =0.0514221=). |
+| =gpridgeLegacyToml= | =gpridge-legacy-toml= | ~modelProfile = extended~, 10 total images, band force tolerance =0.05 eV/Angstrom=, ~maxIterations = 200~, =[run]= wins over =[band]= for shared keys, legacy TOML boolean transforms and v0.6.0 enum-token normalization active. |
+| =aseDropin= | =ase-dropin= | ASE =fmax= (=maxAtomL2= at =0.05 eV/Angstrom=) and ~maxstep = 0.2 Angstrom~. |
 
 * Derived value formulas
 
@@ -1047,12 +1066,12 @@ formula instead of copying the raw Cap'n Proto literal default:
 * CODATA 2018 units and physical dimensions
 
 =rgconf::units= defines 16 =Dimension= variants and 33 =Unit= variants backed
-by exact CODATA 2018 conversion constants (=BOHR_IN_ANGSTROM = 0.529177210903=,
-=HARTREE_IN_EV = 27.211386245988=, =EV_IN_KJ_PER_MOL = 96.48533212331002=,
-=EV_PER_ANGSTROM3_IN_GPA = 160.2176634=,
-=EON_TIME_UNIT_IN_FEMTOSECONDS = 10.1805055=,
-=ATOMIC_TIME_UNIT_IN_FEMTOSECONDS = 0.024188843265857=,
-=ELECTRON_MASS_IN_AMU = 0.000548579909065=, =KCAL_IN_KJ = 4.184=):
+by exact CODATA 2018 conversion constants (~BOHR_IN_ANGSTROM = 0.529177210903~,
+~HARTREE_IN_EV = 27.211386245988~, ~EV_IN_KJ_PER_MOL = 96.48533212331002~,
+~EV_PER_ANGSTROM3_IN_GPA = 160.2176634~,
+~EON_TIME_UNIT_IN_FEMTOSECONDS = 10.1805055~,
+~ATOMIC_TIME_UNIT_IN_FEMTOSECONDS = 0.024188843265857~,
+~ELECTRON_MASS_IN_AMU = 0.000548579909065~, ~KCAL_IN_KJ = 4.184~):
 
 | Dimension | Canonical unit | Supported =Unit= variants |
 |-----------+----------------+---------------------------|
@@ -1085,6 +1104,7 @@ by exact CODATA 2018 conversion constants (=BOHR_IN_ANGSTROM = 0.529177210903=,
 | =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
+| =rgconf cite [--bibtex | --list]= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain= records =rgconf_software= and =rfc9162_ct=. |
 
 * Public Rust crate exports (rgconf)
 
@@ -1102,19 +1122,19 @@ by exact CODATA 2018 conversion constants (=BOHR_IN_ANGSTROM = 0.529177210903=,
 
 * C11 ABI 0.2.0 (include/rgconf.h)
 
-Compile-time contract: =RGCONF_ABI_VERSION_MAJOR=0=,
-=RGCONF_ABI_VERSION_MINOR=2=, =RGCONF_ABI_VERSION_PATCH=0=, packed
-=RGCONF_ABI_VERSION=0x000200=. All 16 exported functions:
+Compile-time contract: ~RGCONF_ABI_VERSION_MAJOR=0~,
+~RGCONF_ABI_VERSION_MINOR=2~, ~RGCONF_ABI_VERSION_PATCH=0~, packed
+~RGCONF_ABI_VERSION=0x000200~. All 16 exported functions:
 
 | Function | Purpose |
 |----------+---------|
 | =rgconf_abi_version(void)= | Returns packed ABI version (=0x000200=). |
 | =rgconf_last_error(void)= | Returns thread-local error string from the last failing call. |
 | =rgconf_free(char *ptr)= | Frees any heap string returned via =*out_text= (=NULL= safe). |
-| =rgconf_resolve_ini(profile, text, path, out_text)= | Resolves INI into =key=value= text lines. |
+| =rgconf_resolve_ini(profile, text, path, out_text)= | Resolves INI into ~key=value~ text lines. |
 | =rgconf_resolve_ini_fields_json(profile, text, path, out_text)= | Resolves INI into a flat canonical JSON object. |
 | =rgconf_resolve_ini_detailed_json(profile, text, path, out_text)= | Resolves INI into a detailed JSON envelope with provenance per field. |
-| =rgconf_resolve_toml(profile, text, path, out_text)= | Resolves TOML into =key=value= text lines. |
+| =rgconf_resolve_toml(profile, text, path, out_text)= | Resolves TOML into ~key=value~ text lines. |
 | =rgconf_resolve_toml_fields_json(profile, text, path, out_text)= | Resolves TOML into a flat canonical JSON object. |
 | =rgconf_resolve_toml_detailed_json(profile, text, path, out_text)= | Resolves TOML into a detailed JSON envelope with provenance. |
 | =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= | Layers CLI flag overrides on top of TOML into a detailed JSON envelope. |
@@ -1123,26 +1143,38 @@ Compile-time contract: =RGCONF_ABI_VERSION_MAJOR=0=,
 | =rgconf_profile_defaults_json(profile, out_text)= | Exports resolved defaults for a named compatibility profile as JSON. |
 | =rgconf_resolve_lineb_sections_json(profile, text, path, out_text)= | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields. |
 | =rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)= | Resolves scoped LI-NEB fields from a host INI file. |
-| =rgconf_apply_edit(profile, key, value, checkpoint, out_text)= | Applies one runtime edit (=checkpoint=0= live, =1= checkpoint restart). |
+| =rgconf_apply_edit(profile, key, value, checkpoint, out_text)= | Applies one runtime edit (~checkpoint=0~ live, =1= checkpoint restart). |
 
 * Python module API (rgconf)
 
 =python/rgconf/__init__.py= prefers the compiled PyO3 extension
 (=rgconf._core=) and falls back transparently to =librgconf_c_abi= via
-=ctypes=. All 12 public exports:
+=ctypes=. =__all__= exports 15 names. Detailed and catalog helpers parse
+JSON from =rgconf._core= (or the matching C ABI entry point):
+
+- =resolve_ini_detailed= -> =resolve_ini_detailed_json= / =rgconf_resolve_ini_detailed_json=
+- =resolve_toml_detailed= -> =resolve_toml_detailed_json= / =rgconf_resolve_toml_detailed_json=
+- =resolve_toml_with_cli= -> =resolve_toml_with_cli_json(profile, text, argv, path)= / =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= (Python takes =argv= before =path=)
+- =resolve_lineb_ini_fields= -> =resolve_lineb_ini_fields_json= / =rgconf_resolve_lineb_ini_fields_json=
+- =catalog= -> =catalog_json= / =rgconf_catalog_json=
+
+=rgconf_resolve_lineb_sections_json= and =rgconf_apply_edit= stay on the C ABI.
 
 - =abi_version() -> int=
-- =resolve_ini(profile, text, path="stdin.ini") -> str=
-- =resolve_ini_fields(profile, text, path="stdin.ini") -> dict=
-- =resolve_ini_detailed(profile, text, path="stdin.ini") -> dict=
-- =resolve_toml(profile, text, path="stdin.toml") -> str=
-- =resolve_toml_fields(profile, text, path="stdin.toml") -> dict=
-- =resolve_toml_detailed(profile, text, path="stdin.toml") -> dict=
-- =resolve_toml_with_cli(profile, text, argv, path="stdin.toml") -> dict=
-- =resolve_json_fields(profile, text, path="stdin.json") -> dict=
-- =resolve_lineb_ini_fields(profile, text, path="stdin.ini") -> dict=
+- ~resolve_ini(profile, text, path="stdin.ini") -> str~
+- ~resolve_ini_fields(profile, text, path="stdin.ini") -> dict~
+- ~resolve_ini_detailed(profile, text, path="stdin.ini") -> dict~
+- ~resolve_toml(profile, text, path="stdin.toml") -> str~
+- ~resolve_toml_fields(profile, text, path="stdin.toml") -> dict~
+- ~resolve_toml_detailed(profile, text, path="stdin.toml") -> dict~
+- ~resolve_toml_with_cli(profile, text, argv, path="stdin.toml") -> dict~
+- ~resolve_json_fields(profile, text, path="stdin.json") -> dict~
+- ~resolve_lineb_ini_fields(profile, text, path="stdin.ini") -> dict~
 - =catalog() -> dict=
 - =profile_defaults(profile) -> dict=
+- =cite(key) -> None=
+- ~get_citations(include_always=True) -> list~
+- ~write_bibtex(path, include_always=True) -> Path~
 
 * Domain-specific notes
 
@@ -1153,7 +1185,8 @@ force tolerances (=opt_tol=, =perp_tol=) use =sqrt(eV)= (default =0.001=), and
 =endpoint_kappa= uses =1 / sqrt(eV)= (=0= selects gradient-normalized
 =endpoint_scale=). Booleans (=endpoint_convergence=, =linear_seed=,
 =projected_verlet=, =interpolated_force_clock=, =interpolated_hessian=,
-=molecular=, =adjacent_alignment=) all default to =false=.
+=molecular=, =adjacent_alignment=) all default to =false=. v0.6.0 adds
+=LinebConfig.images= / =LinebPatch.images= (@25), read from INI =[Lineb] images=.
 
 ** eOn server and host sections
 
@@ -1161,6 +1194,7 @@ force tolerances (=opt_tol=, =perp_tol=) use =sqrt(eV)= (default =0.001=), and
 sections of =eon/config.yaml= (=[AKMC]=, =[Coarse Graining]=, =[amsel]=,
 =[Paths]=, =[Communicator]=, =[Distributed Replica]=, =[AMS]=, =[AMS_ENV]=,
 =[AMS_IO]=, =[ASE_POT]=, =[ASE_NWCHEM]=, =[ASE_ORCA]=, =[SocketNWChemPot]=).
+v0.6.0 adds the =[SocketNWChemPot] unix_socket_path= alias in =eon.capnp=.
 =akmc.thermallyAccessibleWindow= and =akmc.thermallyAccessibleBuffer= are
 multiples of kT (not energies). =akmc.confidenceScheme= defaults to =old= and
 =akmc.maxKmcSteps= defaults to =0= (unbounded). Free-text eOn scheme selectors
@@ -1175,6 +1209,9 @@ transforms defined on =SourceAlias.transform=: =bool_to_geometric_spring=,
 =bool_to_path_init_idpp=, =bool_to_path_init_sidpp=,
 =bool_to_torch_determinism=, and =negative_as_unset=, plus =[run]= precedence
 over =[band]= when both declare shared iteration or force-tolerance keys.
+v0.6.0 adds =bool_to_mmf_mode= (=[band.mmf] use_mmf=), =auto_as_unset=
+(~[band] convergence_force_norm = "auto"~), and normalization of gpridge
+legacy TOML enum tokens.
 
 # explanation/architecture.org
 
@@ -1229,13 +1266,13 @@ with =capnp= / =c-capnproto= and must not pull Rust or Cargo into HPC cluster
 builds.
 
 =rgconf/meson.build= exposes a boolean option =schema_only= (=meson.options=).
-When a consumer wraps =rgconf= with =default_options: ['schema_only=true']=,
+When a consumer wraps =rgconf= with ~default_options: ['schema_only=true']~,
 Meson registers =rgconf-schema= (exporting =schemadir=, =potential_schema=,
 =common_schema=, =gpridge_schema=, and =eon_schema=) and installs all 15
 =.capnp= files without searching for =cargo= or =rustc=.
 
 Consumers that also want runtime INI/TOML/JSON resolution (=gpridge=, =eOn=)
-leave =schema_only=false= and link against =rgconf= (=include/rgconf.h= +
+leave ~schema_only=false~ and link against =rgconf= (=include/rgconf.h= +
 =librgconf_c_abi.so=/=.dylib=, C ABI 0.2.0).
 
 
@@ -1260,9 +1297,9 @@ struct OptFloat64 {
 
 Because =unset= and =value= are mutually exclusive union arms, the invalid
 state "not set, yet carrying a payload" is unrepresentable on the wire.
-Downstream Rust crates enable =rgconf = { version = "0.4", features = ["capnp-wire"] }=
+Downstream Rust crates enable ~rgconf = { version = "0.6", features = ["capnp-wire"] }~
 and write a field onto their native config struct only when the patch arm is
-=Value(...)=.
+=Value(...)= (gated behind Cargo feature =conf=).
 
 
 * Consolidation of potentials-schema and eon-schema
@@ -1471,16 +1508,16 @@ the Python package =rgconf=).
 
 ** Added
 
-- Appended =[GPR Dimer]= INI aliases and fields (=@28=..=@37=: =rotationOptMethod=, =translationOptMethod=, =ratioAtLimit=, =nogpInitialRotations=, =hasManyIterations=, =relaxationConvergedAngleRad=, =esDistMetric=, =esThreshold=, =usePrune=, =scgLambdaInit=) on =GprDimerConfig=/=GprDimerPatch= in =minmode.capnp= and =[GPR Dimer]= INI aliases on =GpConfig= in =surrogate.capnp=, scoped strictly to =saddleSearch.gprDimer.gp.*=.
+- Appended =[GPR Dimer]= INI aliases and fields (=@28..@37=: =rotationOptMethod=, =translationOptMethod=, =ratioAtLimit=, =nogpInitialRotations=, =hasManyIterations=, =relaxationConvergedAngleRad=, =esDistMetric=, =esThreshold=, =usePrune=, =scgLambdaInit=) on =GprDimerConfig=/=GprDimerPatch= in =minmode.capnp= and =[GPR Dimer]= INI aliases on =GpConfig= in =surrogate.capnp=, scoped strictly to =saddleSearch.gprDimer.gp.*=.
 - Appended =LinebConfig.images= / =LinebPatch.images= (=@25=, INI =[Lineb] images=) in =dynamics.capnp= and added =[SocketNWChemPot] unix_socket_path= alias in =eon.capnp=.
-- Added native =bool_to_mmf_mode= (=[band.mmf] use_mmf=), =auto_as_unset= (=[band] convergence_force_norm = "auto"=), and gpridge legacy TOML enum tokens in =value.rs= so =gpr_optim= drops its legacy token-rewrite layer.
+- Added native =bool_to_mmf_mode= (=[band.mmf] use_mmf=), =auto_as_unset= (~[band] convergence_force_norm = "auto"~), and gpridge legacy TOML enum tokens in =value.rs= so =gpr_optim= drops its legacy token-rewrite layer.
 
 * 0.5.0 (2026-12-18)
 
 ** Added
 
 - Wired Meerkat runtime citation registries from =citations.toml= into Rust (=rgconf::citations=), Python (=rgconf.cite=, =rgconf.get_citations=, =rgconf.write_bibtex=), and the CLI (=rgconf cite --bibtex=, =rgconf cite --list=, =--no-cite=, and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= opt-outs), recording =rgconf_software= and =rfc9162_ct= on =explain= and =--provenance-out=.
-- Added Meerkat public adoption statistics (=meerkat.toml=, =docs/orgmode/stats.org=, =docs/source/_static/stats.json=, weekly =update_stats.yml= workflow), Snapper semantic line-break toggle (=sembr.js= + =.snapperrc.toml=), Antics error reporting (=data-errors="true"=), local footer badges, and the 15-site ecosystem navigation menu.
+- Added Meerkat public adoption statistics (=meerkat.toml=, =docs/orgmode/stats.org=, =docs/source/_static/stats.json=, weekly =update_stats.yml= workflow), Snapper semantic line-break toggle (=sembr.js= + =.snapperrc.toml=), Antics error reporting (~data-errors="true"~), local footer badges, and the 15-site ecosystem navigation menu.
 
 * 0.4.1 (2026-12-17)
 
@@ -1605,6 +1642,9 @@ the repository.
 }
 ```
 
+=rgconf cite --bibtex= prints this =goswami_rgconf_2026= entry and the
+=rfc9162_ct= entry stored in =citations.toml=.
+
 * Packages and repositories
 
 | Surface | Distribution |
@@ -1664,8 +1704,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:main_options_t.quiet`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:34``; section Main
 * ``eon:main_options_t.writeLog`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:35``; section Main
 * ``eon:main_options_t.checkpoint`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:36``; section Main
-* ``eon:main_options_t.iniFilename`` -- ``std::string``, default ``config.ini``; ``include/eon/ParametersOptions.h:37``; section Main
-* ``eon:main_options_t.conFilename`` -- ``std::string``, default ``pos.con``; ``include/eon/ParametersOptions.h:38``; section Main
+* ``eon:main_options_t.iniFilename`` -- ``std::string``, default ``"config.ini"``; ``include/eon/ParametersOptions.h:37``; section Main
+* ``eon:main_options_t.conFilename`` -- ``std::string``, default ``"pos.con"``; ``include/eon/ParametersOptions.h:38``; section Main
 * ``eon:main_options_t.finiteDifference`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:39``; section Main
 * ``eon:main_options_t.maxForceCalls`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:40``; section Main
 * ``eon:main_options_t.removeNetForce`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:41``; section Main
@@ -1678,7 +1718,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:potential_options_t.EMTRasmussen`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:55``; section Potential
 * ``eon:potential_options_t.LogPotential`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:56``; section Potential
 * ``eon:potential_options_t.thread_safe`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:59``; section Potential
-* ``eon:potential_options_t.extPotPath`` -- ``std::string``, default ``./ext_pot``; ``include/eon/ParametersOptions.h:60``; section Potential
+* ``eon:potential_options_t.extPotPath`` -- ``std::string``, default ``"./ext_pot"``; ``include/eon/ParametersOptions.h:60``; section Potential
 * ``eon:potential_options_t.MPIPotentialRank`` -- ``int``, default ``-1``; ``include/eon/ParametersOptions.h:63``; section Potential
 * ``eon:potential_options_t.MPIClientComm`` -- ``std::uintptr_t``, default ``0``; ``include/eon/ParametersOptions.h:65``; section Potential
 * ``eon:ams_options_t.engine`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:70``; section AMS
@@ -1693,7 +1733,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:env_t.scm_pythondir`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:80``; section AMS
 * ``eon:env_t.amsbin`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:81``; section AMS
 * ``eon:env_t.amsresources`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:82``; section AMS
-* ``eon:xtb_options_t.paramset`` -- ``std::string``, default ``GFNFF``; ``include/eon/ParametersOptions.h:88``; section XTBPot
+* ``eon:xtb_options_t.paramset`` -- ``std::string``, default ``"GFNFF"``; ``include/eon/ParametersOptions.h:88``; section XTBPot
 * ``eon:xtb_options_t.elec_temperature`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:89``; section XTBPot
 * ``eon:xtb_options_t.maxiter`` -- ``size_t``, default ``250``; ``include/eon/ParametersOptions.h:90``; section XTBPot
 * ``eon:xtb_options_t.acc`` -- ``double``, default ``1.0``; ``include/eon/ParametersOptions.h:91``; section XTBPot
@@ -1701,9 +1741,9 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:xtb_options_t.uhf`` -- ``int``, default ``0``; ``include/eon/ParametersOptions.h:93``; section XTBPot
 * ``eon:zbl_options_t.cut_inner`` -- ``double``, default ``2.0``; ``include/eon/ParametersOptions.h:98``; section ZBLPot
 * ``eon:zbl_options_t.cut_global`` -- ``double``, default ``2.5``; ``include/eon/ParametersOptions.h:99``; section ZBLPot
-* ``eon:dftd_options_t.functional`` -- ``std::string``, default ``pbe``; ``include/eon/ParametersOptions.h:104``; section D3Pot
+* ``eon:dftd_options_t.functional`` -- ``std::string``, default ``"pbe"``; ``include/eon/ParametersOptions.h:104``; section D3Pot
 * ``eon:dftd_options_t.atm`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:105``; section D3Pot
-* ``eon:dftd_options_t.d3_damping`` -- ``std::string``, default ``bj``; ``include/eon/ParametersOptions.h:106``; section D3Pot
+* ``eon:dftd_options_t.d3_damping`` -- ``std::string``, default ``"bj"``; ``include/eon/ParametersOptions.h:106``; section D3Pot
 * ``eon:dftd_options_t.d4_charge`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:107``; section D3Pot
 * ``eon:expr_options_t.expression`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:112``; section ExprPot
 * ``eon:expr_options_t.terms`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:113``; section ExprPot
@@ -1711,18 +1751,18 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:mopac_options_t.spin`` -- ``int``, default ``0``; ``include/eon/ParametersOptions.h:119``; section MOPACPot
 * ``eon:mopac_options_t.model`` -- ``int``, default ``4``; ``include/eon/ParametersOptions.h:120``; section MOPACPot
 * ``eon:mopac_options_t.engine_path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:121``; section MOPACPot
-* ``eon:socket_nwchem_options_t.host`` -- ``std::string``, default ``127.0.0.1``; ``include/eon/ParametersOptions.h:126``; section SocketNWChemPot
+* ``eon:socket_nwchem_options_t.host`` -- ``std::string``, default ``"127.0.0.1"``; ``include/eon/ParametersOptions.h:126``; section SocketNWChemPot
 * ``eon:socket_nwchem_options_t.port`` -- ``int``, default ``9999``; ``include/eon/ParametersOptions.h:127``; section SocketNWChemPot
 * ``eon:socket_nwchem_options_t.mem_in_gb`` -- ``int``, default ``2``; ``include/eon/ParametersOptions.h:128``; section SocketNWChemPot
-* ``eon:socket_nwchem_options_t.nwchem_settings`` -- ``std::string``, default ``nwchem_settings.nwi``; ``include/eon/ParametersOptions.h:129``; section SocketNWChemPot
-* ``eon:socket_nwchem_options_t.unix_socket_path`` -- ``std::string``, default ``eon_nwchem``; ``include/eon/ParametersOptions.h:130``; section SocketNWChemPot
+* ``eon:socket_nwchem_options_t.nwchem_settings`` -- ``std::string``, default ``"nwchem_settings.nwi"``; ``include/eon/ParametersOptions.h:129``; section SocketNWChemPot
+* ``eon:socket_nwchem_options_t.unix_socket_path`` -- ``std::string``, default ``"eon_nwchem"``; ``include/eon/ParametersOptions.h:130``; section SocketNWChemPot
 * ``eon:socket_nwchem_options_t.unix_socket_mode`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:131``; section SocketNWChemPot
 * ``eon:socket_nwchem_options_t.make_template_input`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:132``; section SocketNWChemPot
-* ``eon:rgpot_options_t.backend`` -- ``std::string``, default ``nwchemc``; ``include/eon/ParametersOptions.h:139``; section RgpotPot
-* ``eon:rgpot_options_t.basis`` -- ``std::string``, default ``sto-3g``; ``include/eon/ParametersOptions.h:140``; section RgpotPot
-* ``eon:rgpot_options_t.theory`` -- ``std::string``, default ``scf``; ``include/eon/ParametersOptions.h:141``; section RgpotPot
-* ``eon:rgpot_options_t.scf_type`` -- ``std::string``, default ``rhf``; ``include/eon/ParametersOptions.h:142``; section RgpotPot
-* ``eon:rgpot_options_t.functional`` -- ``std::string``, default ``BLYP``; ``include/eon/ParametersOptions.h:143``; section RgpotPot
+* ``eon:rgpot_options_t.backend`` -- ``std::string``, default ``"nwchemc"``; ``include/eon/ParametersOptions.h:139``; section RgpotPot
+* ``eon:rgpot_options_t.basis`` -- ``std::string``, default ``"sto-3g"``; ``include/eon/ParametersOptions.h:140``; section RgpotPot
+* ``eon:rgpot_options_t.theory`` -- ``std::string``, default ``"scf"``; ``include/eon/ParametersOptions.h:141``; section RgpotPot
+* ``eon:rgpot_options_t.scf_type`` -- ``std::string``, default ``"rhf"``; ``include/eon/ParametersOptions.h:142``; section RgpotPot
+* ``eon:rgpot_options_t.functional`` -- ``std::string``, default ``"BLYP"``; ``include/eon/ParametersOptions.h:143``; section RgpotPot
 * ``eon:rgpot_options_t.cutoff_ry`` -- ``double``, default ``70.0``; ``include/eon/ParametersOptions.h:146``; section cpmd
 * ``eon:rgpot_options_t.charge`` -- ``int``, default ``0``; ``include/eon/ParametersOptions.h:147``; section cpmd
 * ``eon:rgpot_options_t.multiplicity`` -- ``int``, default ``1``; ``include/eon/ParametersOptions.h:148``; section cpmd
@@ -1737,26 +1777,26 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:rgpot_options_t.params_path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:162``; section cpmd
 * ``eon:rgpot_options_t.ranks_per_image`` -- ``int``, default ``0``; ``include/eon/ParametersOptions.h:166``; section cpmd
 * ``eon:rgpot_options_t.model_path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:168``; section cpmd
-* ``eon:rgpot_options_t.device`` -- ``std::string``, default ``cpu``; ``include/eon/ParametersOptions.h:169``; section cpmd
-* ``eon:rgpot_options_t.length_unit`` -- ``std::string``, default ``angstrom``; ``include/eon/ParametersOptions.h:170``; section cpmd
+* ``eon:rgpot_options_t.device`` -- ``std::string``, default ``"cpu"``; ``include/eon/ParametersOptions.h:169``; section cpmd
+* ``eon:rgpot_options_t.length_unit`` -- ``std::string``, default ``"angstrom"``; ``include/eon/ParametersOptions.h:170``; section cpmd
 * ``eon:rgpot_options_t.extensions_directory`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:171``; section cpmd
 * ``eon:rgpot_options_t.check_consistency`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:172``; section cpmd
 * ``eon:rgpot_options_t.uncertainty_threshold`` -- ``double``, default ``-1.0``; ``include/eon/ParametersOptions.h:173``; section cpmd
 * ``eon:rgpot_options_t.torch_determinism_strict`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:174``; section cpmd
-* ``eon:rgpot_options_t.xtb_paramset`` -- ``std::string``, default ``GFN2xTB``; ``include/eon/ParametersOptions.h:176``; section cpmd
+* ``eon:rgpot_options_t.xtb_paramset`` -- ``std::string``, default ``"GFN2xTB"``; ``include/eon/ParametersOptions.h:176``; section cpmd
 * ``eon:rgpot_options_t.xtb_accuracy`` -- ``double``, default ``1.0``; ``include/eon/ParametersOptions.h:177``; section cpmd
 * ``eon:rgpot_options_t.xtb_electronic_temperature`` -- ``double``, default ``300.0``; ``include/eon/ParametersOptions.h:178``; section cpmd
 * ``eon:rgpot_options_t.xtb_max_iterations`` -- ``int``, default ``250``; ``include/eon/ParametersOptions.h:179``; section cpmd
 * ``eon:rgpot_options_t.xtb_charge`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:180``; section cpmd
 * ``eon:rgpot_options_t.xtb_uhf`` -- ``int``, default ``0``; ``include/eon/ParametersOptions.h:181``; section cpmd
-* ``eon:rgpot_options_t.task_name`` -- ``std::string``, default ``omol``; ``include/eon/ParametersOptions.h:182``; section cpmd
+* ``eon:rgpot_options_t.task_name`` -- ``std::string``, default ``"omol"``; ``include/eon/ParametersOptions.h:182``; section cpmd
 * ``eon:process_search_options_t.minimize_first`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:190``; section Process Search
 * ``eon:process_search_options_t.minimization_offset`` -- ``double``, default ``0.2``; ``include/eon/ParametersOptions.h:191``; section Process Search
 * ``eon:saddle_search_options_t.max_jump_attempts`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:196``; section Saddle Search
 * ``eon:saddle_search_options_t.max_iterations`` -- ``long``, default ``1000``; ``include/eon/ParametersOptions.h:197``; section Saddle Search
-* ``eon:saddle_search_options_t.method`` -- ``std::string``, default ``min_mode``; ``include/eon/ParametersOptions.h:198``; section Saddle Search
-* ``eon:saddle_search_options_t.minmode_method`` -- ``std::string``, default ``dimer``; ``include/eon/ParametersOptions.h:199``; section Saddle Search
-* ``eon:saddle_search_options_t.displace_type`` -- ``std::string``, default ``load``; ``include/eon/ParametersOptions.h:200``; section Saddle Search
+* ``eon:saddle_search_options_t.method`` -- ``std::string``, default ``"min_mode"``; ``include/eon/ParametersOptions.h:198``; section Saddle Search
+* ``eon:saddle_search_options_t.minmode_method`` -- ``std::string``, default ``"dimer"``; ``include/eon/ParametersOptions.h:199``; section Saddle Search
+* ``eon:saddle_search_options_t.displace_type`` -- ``std::string``, default ``"load"``; ``include/eon/ParametersOptions.h:200``; section Saddle Search
 * ``eon:saddle_search_options_t.displace_atom_list`` -- ``std::vector<long>``, default ``(no source default)``; ``include/eon/ParametersOptions.h:201``; section Saddle Search
 * ``eon:saddle_search_options_t.max_energy`` -- ``double``, default ``20.0``; ``include/eon/ParametersOptions.h:202``; section Saddle Search
 * ``eon:saddle_search_options_t.displace_magnitude`` -- ``double``, default ``0.1``; ``include/eon/ParametersOptions.h:203``; section Saddle Search
@@ -1784,14 +1824,14 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:confine_positive_t.boost`` -- ``double``, default ``10.0``; ``include/eon/ParametersOptions.h:228``; section Saddle Search
 * ``eon:confine_positive_t.min_active`` -- ``long``, default ``30``; ``include/eon/ParametersOptions.h:229``; section Saddle Search
 * ``eon:optimizer_options_t.method`` -- ``OptType``, default ``OptType::CG``; ``include/eon/ParametersOptions.h:235``; section Optimizer
-* ``eon:optimizer_options_t.xtsci_method`` -- ``std::string``, default ``lbfgs``; ``include/eon/ParametersOptions.h:236``; section Optimizer
-* ``eon:xtsci_t.method`` -- ``std::string``, default ``lbfgs``; ``include/eon/ParametersOptions.h:238``; section Optimizer
-* ``eon:xtsci_t.qn_step`` -- ``std::string``, default ``lbfgs``; ``include/eon/ParametersOptions.h:239``; section Optimizer
-* ``eon:xtsci_t.precon`` -- ``std::string``, default ``none``; ``include/eon/ParametersOptions.h:240``; section Optimizer
-* ``eon:xtsci_t.accept`` -- ``std::string``, default ``energy``; ``include/eon/ParametersOptions.h:241``; section Optimizer
+* ``eon:optimizer_options_t.xtsci_method`` -- ``std::string``, default ``"lbfgs"``; ``include/eon/ParametersOptions.h:236``; section Optimizer
+* ``eon:xtsci_t.method`` -- ``std::string``, default ``"lbfgs"``; ``include/eon/ParametersOptions.h:238``; section Optimizer
+* ``eon:xtsci_t.qn_step`` -- ``std::string``, default ``"lbfgs"``; ``include/eon/ParametersOptions.h:239``; section Optimizer
+* ``eon:xtsci_t.precon`` -- ``std::string``, default ``"none"``; ``include/eon/ParametersOptions.h:240``; section Optimizer
+* ``eon:xtsci_t.accept`` -- ``std::string``, default ``"energy"``; ``include/eon/ParametersOptions.h:241``; section Optimizer
 * ``eon:xtsci_t.highs`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:242``; section Optimizer
-* ``eon:xtsci_t.manifold`` -- ``std::string``, default ``euclidean``; ``include/eon/ParametersOptions.h:243``; section Optimizer
-* ``eon:optimizer_options_t.convergence_metric`` -- ``std::string``, default ``norm``; ``include/eon/ParametersOptions.h:245``; section Optimizer
+* ``eon:xtsci_t.manifold`` -- ``std::string``, default ``"euclidean"``; ``include/eon/ParametersOptions.h:243``; section Optimizer
+* ``eon:optimizer_options_t.convergence_metric`` -- ``std::string``, default ``"norm"``; ``include/eon/ParametersOptions.h:245``; section Optimizer
 * ``eon:optimizer_options_t.convergence_metric_label`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:246``; section Optimizer
 * ``eon:optimizer_options_t.max_iterations`` -- ``size_t``, default ``1000``; ``include/eon/ParametersOptions.h:247``; section Optimizer
 * ``eon:optimizer_options_t.max_move`` -- ``double``, default ``0.2``; ``include/eon/ParametersOptions.h:248``; section Optimizer
@@ -1808,13 +1848,13 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:lbfgs_t.auto_scale`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:262``; section Optimizer
 * ``eon:lbfgs_t.angle_reset`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:263``; section Optimizer
 * ``eon:lbfgs_t.distance_reset`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:264``; section Optimizer
-* ``eon:lbfgs_t.curvature`` -- ``std::string``, default ``reset``; ``include/eon/ParametersOptions.h:267``; section Optimizer
+* ``eon:lbfgs_t.curvature`` -- ``std::string``, default ``"reset"``; ``include/eon/ParametersOptions.h:267``; section Optimizer
 * ``eon:lbfgs_t.project_rigid`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:270``; section Optimizer
-* ``eon:lbfgs_t.secant`` -- ``std::string``, default ``standard``; ``include/eon/ParametersOptions.h:271``; section Optimizer
-* ``eon:lbfgs_t.precon`` -- ``std::string``, default ``none``; ``include/eon/ParametersOptions.h:272``; section Optimizer
-* ``eon:lbfgs_t.step`` -- ``std::string``, default ``lbfgs``; ``include/eon/ParametersOptions.h:273``; section Optimizer
-* ``eon:lbfgs_t.h0`` -- ``std::string``, default ``sy_yy``; ``include/eon/ParametersOptions.h:274``; section Optimizer
-* ``eon:lbfgs_t.accept`` -- ``std::string``, default ``energy``; ``include/eon/ParametersOptions.h:275``; section Optimizer
+* ``eon:lbfgs_t.secant`` -- ``std::string``, default ``"standard"``; ``include/eon/ParametersOptions.h:271``; section Optimizer
+* ``eon:lbfgs_t.precon`` -- ``std::string``, default ``"none"``; ``include/eon/ParametersOptions.h:272``; section Optimizer
+* ``eon:lbfgs_t.step`` -- ``std::string``, default ``"lbfgs"``; ``include/eon/ParametersOptions.h:273``; section Optimizer
+* ``eon:lbfgs_t.h0`` -- ``std::string``, default ``"sy_yy"``; ``include/eon/ParametersOptions.h:274``; section Optimizer
+* ``eon:lbfgs_t.accept`` -- ``std::string``, default ``"energy"``; ``include/eon/ParametersOptions.h:275``; section Optimizer
 * ``eon:lbfgs_t.extra_updates`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:276``; section Optimizer
 * ``eon:lbfgs_t.cautious_eps`` -- ``double``, default ``1.0e-6``; ``include/eon/ParametersOptions.h:277``; section Optimizer
 * ``eon:lbfgs_t.cautious_alpha`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:278``; section Optimizer
@@ -1851,8 +1891,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:gpr_dimer_options_t.max_outer_iterations`` -- ``long``, default ``300``; ``include/eon/ParametersOptions.h:328``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.max_inner_iterations`` -- ``long``, default ``1000``; ``include/eon/ParametersOptions.h:329``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.midpoint_max_disp`` -- ``double``, default ``0.5``; ``include/eon/ParametersOptions.h:330``; section GPR Dimer
-* ``eon:gpr_dimer_options_t.rot_opt_method`` -- ``std::string``, default ``lbfgs``; ``include/eon/ParametersOptions.h:331``; section GPR Dimer
-* ``eon:gpr_dimer_options_t.trans_opt_method`` -- ``std::string``, default ``lbfgs``; ``include/eon/ParametersOptions.h:332``; section GPR Dimer
+* ``eon:gpr_dimer_options_t.rot_opt_method`` -- ``std::string``, default ``"lbfgs"``; ``include/eon/ParametersOptions.h:331``; section GPR Dimer
+* ``eon:gpr_dimer_options_t.trans_opt_method`` -- ``std::string``, default ``"lbfgs"``; ``include/eon/ParametersOptions.h:332``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.active_radius`` -- ``double``, default ``5.0``; ``include/eon/ParametersOptions.h:333``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.dimer_sep`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:334``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.conv_step`` -- ``double``, default ``0.1``; ``include/eon/ParametersOptions.h:335``; section GPR Dimer
@@ -1861,7 +1901,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:gpr_dimer_options_t.init_rot_gp`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:338``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.init_trans_gp`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:339``; section GPR Dimer
 * ``eon:gpr_dimer_options_t.many_iterations`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:340``; section GPR Dimer
-* ``eon:gpr_params_t.hyper_opt_method`` -- ``std::string``, default ``scg``; ``include/eon/ParametersOptions.h:342``; section GPR Dimer
+* ``eon:gpr_params_t.hyper_opt_method`` -- ``std::string``, default ``"scg"``; ``include/eon/ParametersOptions.h:342``; section GPR Dimer
 * ``eon:gpr_params_t.sigma2`` -- ``double``, default ``1e-8``; ``include/eon/ParametersOptions.h:343``; section GPR Dimer
 * ``eon:gpr_params_t.jitter_sigma2`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:344``; section GPR Dimer
 * ``eon:gpr_params_t.noise_sigma2`` -- ``double``, default ``1e-8``; ``include/eon/ParametersOptions.h:345``; section GPR Dimer
@@ -1880,11 +1920,11 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:prune_params_t.threshold`` -- ``double``, default ``0.5``; ``include/eon/ParametersOptions.h:362``; section GPR Dimer
 * ``eon:debug_params_t.report_level`` -- ``int``, default ``1``; ``include/eon/ParametersOptions.h:365``; section GPR Dimer
 * ``eon:debug_params_t.debug_level`` -- ``int``, default ``2``; ``include/eon/ParametersOptions.h:366``; section GPR Dimer
-* ``eon:debug_params_t.out_dir`` -- ``std::string``, default ``output``; ``include/eon/ParametersOptions.h:367``; section GPR Dimer
-* ``eon:debug_params_t.pos_file`` -- ``std::string``, default ``position``; ``include/eon/ParametersOptions.h:368``; section GPR Dimer
-* ``eon:debug_params_t.energy_file`` -- ``std::string``, default ``energy``; ``include/eon/ParametersOptions.h:369``; section GPR Dimer
-* ``eon:debug_params_t.grad_file`` -- ``std::string``, default ``gradient``; ``include/eon/ParametersOptions.h:370``; section GPR Dimer
-* ``eon:debug_params_t.out_ext`` -- ``std::string``, default ``dat``; ``include/eon/ParametersOptions.h:371``; section GPR Dimer
+* ``eon:debug_params_t.out_dir`` -- ``std::string``, default ``"output"``; ``include/eon/ParametersOptions.h:367``; section GPR Dimer
+* ``eon:debug_params_t.pos_file`` -- ``std::string``, default ``"position"``; ``include/eon/ParametersOptions.h:368``; section GPR Dimer
+* ``eon:debug_params_t.energy_file`` -- ``std::string``, default ``"energy"``; ``include/eon/ParametersOptions.h:369``; section GPR Dimer
+* ``eon:debug_params_t.grad_file`` -- ``std::string``, default ``"gradient"``; ``include/eon/ParametersOptions.h:370``; section GPR Dimer
+* ``eon:debug_params_t.out_ext`` -- ``std::string``, default ``"dat"``; ``include/eon/ParametersOptions.h:371``; section GPR Dimer
 * ``eon:debug_params_t.offset_mid_point`` -- ``double``, default ``3.0``; ``include/eon/ParametersOptions.h:372``; section GPR Dimer
 * ``eon:debug_params_t.dy`` -- ``double``, default ``0.1``; ``include/eon/ParametersOptions.h:373``; section GPR Dimer
 * ``eon:debug_params_t.dz`` -- ``double``, default ``0.1``; ``include/eon/ParametersOptions.h:374``; section GPR Dimer
@@ -1894,27 +1934,27 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:gp_surrogate_options_t.linear_path_always`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:383``; section GP Surrogate
 * ``eon:gp_surrogate_options_t.potential`` -- ``PotType``, default ``PotType::CatLearn``; ``include/eon/ParametersOptions.h:384``; section GP Surrogate
 * ``eon:catlearn_options_t.path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:389``; section CatLearn
-* ``eon:catlearn_options_t.model`` -- ``std::string``, default ``gp``; ``include/eon/ParametersOptions.h:390``; section CatLearn
-* ``eon:catlearn_options_t.prior`` -- ``std::string``, default ``median``; ``include/eon/ParametersOptions.h:391``; section CatLearn
+* ``eon:catlearn_options_t.model`` -- ``std::string``, default ``"gp"``; ``include/eon/ParametersOptions.h:390``; section CatLearn
+* ``eon:catlearn_options_t.prior`` -- ``std::string``, default ``"median"``; ``include/eon/ParametersOptions.h:391``; section CatLearn
 * ``eon:catlearn_options_t.use_deriv`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:392``; section CatLearn
 * ``eon:catlearn_options_t.use_fingerprint`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:393``; section CatLearn
 * ``eon:catlearn_options_t.parallel`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:394``; section CatLearn
 * ``eon:ase_orca_options_t.path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:399``; section ASE_ORCA
-* ``eon:ase_orca_options_t.nproc`` -- ``std::string``, default ``1``; ``include/eon/ParametersOptions.h:400``; section ASE_ORCA
+* ``eon:ase_orca_options_t.nproc`` -- ``std::string``, default ``"1"``; ``include/eon/ParametersOptions.h:400``; section ASE_ORCA
 * ``eon:ase_orca_options_t.simpleinput`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:401``; section ASE_ORCA
 * ``eon:ase_orca_options_t.charge`` -- ``int``, default ``0``; ``include/eon/ParametersOptions.h:402``; section ASE_ORCA
 * ``eon:ase_orca_options_t.multiplicity`` -- ``int``, default ``1``; ``include/eon/ParametersOptions.h:403``; section ASE_ORCA
 * ``eon:ase_nwchem_options_t.path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:408``; section ASE_NWCHEM
-* ``eon:ase_nwchem_options_t.nproc`` -- ``std::string``, default ``1``; ``include/eon/ParametersOptions.h:409``; section ASE_NWCHEM
-* ``eon:ase_nwchem_options_t.mpi_launcher`` -- ``std::string``, default ``mpirun``; ``include/eon/ParametersOptions.h:411``; section ASE_NWCHEM
+* ``eon:ase_nwchem_options_t.nproc`` -- ``std::string``, default ``"1"``; ``include/eon/ParametersOptions.h:409``; section ASE_NWCHEM
+* ``eon:ase_nwchem_options_t.mpi_launcher`` -- ``std::string``, default ``"mpirun"``; ``include/eon/ParametersOptions.h:411``; section ASE_NWCHEM
 * ``eon:ase_nwchem_options_t.multiplicity`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:412``; section ASE_NWCHEM
 * ``eon:ase_nwchem_options_t.scf_thresh`` -- ``double``, default ``1e-5``; ``include/eon/ParametersOptions.h:413``; section ASE_NWCHEM
 * ``eon:ase_nwchem_options_t.scf_maxiter`` -- ``long``, default ``200``; ``include/eon/ParametersOptions.h:414``; section ASE_NWCHEM
-* ``eon:ase_nwchem_options_t.basis`` -- ``std::string``, default ``3-21G``; ``include/eon/ParametersOptions.h:415``; section ASE_NWCHEM
-* ``eon:ase_nwchem_options_t.memory`` -- ``std::string``, default ``2 gb``; ``include/eon/ParametersOptions.h:416``; section ASE_NWCHEM
+* ``eon:ase_nwchem_options_t.basis`` -- ``std::string``, default ``"3-21G"``; ``include/eon/ParametersOptions.h:415``; section ASE_NWCHEM
+* ``eon:ase_nwchem_options_t.memory`` -- ``std::string``, default ``"2 gb"``; ``include/eon/ParametersOptions.h:416``; section ASE_NWCHEM
 * ``eon:metatomic_options_t.model_path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:421``; section Metatomic
-* ``eon:metatomic_options_t.device`` -- ``std::string``, default ``cpu``; ``include/eon/ParametersOptions.h:422``; section Metatomic
-* ``eon:metatomic_options_t.length_unit`` -- ``std::string``, default ``angstrom``; ``include/eon/ParametersOptions.h:423``; section Metatomic
+* ``eon:metatomic_options_t.device`` -- ``std::string``, default ``"cpu"``; ``include/eon/ParametersOptions.h:422``; section Metatomic
+* ``eon:metatomic_options_t.length_unit`` -- ``std::string``, default ``"angstrom"``; ``include/eon/ParametersOptions.h:423``; section Metatomic
 * ``eon:metatomic_options_t.extensions_directory`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:424``; section Metatomic
 * ``eon:metatomic_options_t.check_consistency`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:425``; section Metatomic
 * ``eon:metatomic_options_t.uncertainty_threshold`` -- ``double``, default ``-1.0``; ``include/eon/ParametersOptions.h:426``; section Metatomic
@@ -1933,26 +1973,26 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:lanczos_options_t.tolerance`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:464``; section Lanczos
 * ``eon:lanczos_options_t.max_iterations`` -- ``long``, default ``20``; ``include/eon/ParametersOptions.h:465``; section Lanczos
 * ``eon:lanczos_options_t.quit_early`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:466``; section Lanczos
-* ``eon:lanczos_options_t.phva_atoms`` -- ``std::string``, default ``All``; ``include/eon/ParametersOptions.h:467``; section Lanczos
+* ``eon:lanczos_options_t.phva_atoms`` -- ``std::string``, default ``"All"``; ``include/eon/ParametersOptions.h:467``; section Lanczos
 * ``eon:davidson_options_t.tolerance`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:472``; section Davidson
 * ``eon:davidson_options_t.max_iterations`` -- ``long``, default ``20``; ``include/eon/ParametersOptions.h:473``; section Davidson
 * ``eon:davidson_options_t.diagonal_preconditioner`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:476``; section Davidson
-* ``eon:davidson_options_t.phva_atoms`` -- ``std::string``, default ``All``; ``include/eon/ParametersOptions.h:478``; section Davidson
+* ``eon:davidson_options_t.phva_atoms`` -- ``std::string``, default ``"All"``; ``include/eon/ParametersOptions.h:478``; section Davidson
 * ``eon:prefactor_options_t.default_value`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:483``; section Prefactor
 * ``eon:prefactor_options_t.max_value`` -- ``double``, default ``1e+21``; ``include/eon/ParametersOptions.h:484``; section Prefactor
 * ``eon:prefactor_options_t.min_value`` -- ``double``, default ``1e+9``; ``include/eon/ParametersOptions.h:485``; section Prefactor
 * ``eon:prefactor_options_t.within_radius`` -- ``double``, default ``3.3``; ``include/eon/ParametersOptions.h:486``; section Prefactor
 * ``eon:prefactor_options_t.min_displacement`` -- ``double``, default ``0.25``; ``include/eon/ParametersOptions.h:487``; section Prefactor
-* ``eon:prefactor_options_t.rate`` -- ``std::string``, default ``htst``; ``include/eon/ParametersOptions.h:488``; section Prefactor
-* ``eon:prefactor_options_t.configuration`` -- ``std::string``, default ``reactant``; ``include/eon/ParametersOptions.h:489``; section Prefactor
+* ``eon:prefactor_options_t.rate`` -- ``std::string``, default ``"htst"``; ``include/eon/ParametersOptions.h:488``; section Prefactor
+* ``eon:prefactor_options_t.configuration`` -- ``std::string``, default ``"reactant"``; ``include/eon/ParametersOptions.h:489``; section Prefactor
 * ``eon:prefactor_options_t.all_free_atoms`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:490``; section Prefactor
-* ``eon:prefactor_options_t.filter_scheme`` -- ``std::string``, default ``fraction``; ``include/eon/ParametersOptions.h:491``; section Prefactor
+* ``eon:prefactor_options_t.filter_scheme`` -- ``std::string``, default ``"fraction"``; ``include/eon/ParametersOptions.h:491``; section Prefactor
 * ``eon:prefactor_options_t.filter_fraction`` -- ``double``, default ``0.90``; ``include/eon/ParametersOptions.h:492``; section Prefactor
-* ``eon:hessian_options_t.phva_atoms`` -- ``std::string``, default ``All``; ``include/eon/ParametersOptions.h:500``; section Hessian
+* ``eon:hessian_options_t.phva_atoms`` -- ``std::string``, default ``"All"``; ``include/eon/ParametersOptions.h:500``; section Hessian
 * ``eon:hessian_options_t.zero_freq_value`` -- ``double``, default ``1e-6``; ``include/eon/ParametersOptions.h:501``; section Hessian
-* ``eon:hessian_options_t.fd_scheme`` -- ``std::string``, default ``one_sided``; ``include/eon/ParametersOptions.h:506``; section Hessian
+* ``eon:hessian_options_t.fd_scheme`` -- ``std::string``, default ``"one_sided"``; ``include/eon/ParametersOptions.h:506``; section Hessian
 * ``eon:hessian_options_t.resume`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:508``; section Hessian
-* ``eon:hessian_options_t.checkpoint_path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:510``; section Hessian
+* ``eon:hessian_options_t.checkpoint_path`` -- ``std::string``, default ``""``; ``include/eon/ParametersOptions.h:510``; section Hessian
 * ``eon:hessian_options_t.write_modes`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:514``; section Hessian
 * ``eon:neb_options_t.image_count`` -- ``long``, default ``5``; ``include/eon/ParametersOptions.h:519``; section Nudged Elastic Band
 * ``eon:neb_options_t.max_iterations`` -- ``long``, default ``1000``; ``include/eon/ParametersOptions.h:520``; section Nudged Elastic Band
@@ -1961,7 +2001,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:mmf_peak_options_t.enabled`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:524``; section Nudged Elastic Band
 * ``eon:mmf_peak_options_t.tolerance`` -- ``double``, default ``0.05``; ``include/eon/ParametersOptions.h:525``; section Nudged Elastic Band
 * ``eon:neb_options_t.match_endpoints`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:528``; section Nudged Elastic Band
-* ``eon:neb_options_t.match_method`` -- ``std::string``, default ``ira``; ``include/eon/ParametersOptions.h:530``; section Nudged Elastic Band
+* ``eon:neb_options_t.match_method`` -- ``std::string``, default ``"ira"``; ``include/eon/ParametersOptions.h:530``; section Nudged Elastic Band
 * ``eon:spring_options_t.constant`` -- ``double``, default ``5.0``; ``include/eon/ParametersOptions.h:533``; section Nudged Elastic Band
 * ``eon:spring_options_t.use_elastic_band`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:534``; section Nudged Elastic Band
 * ``eon:spring_options_t.doubly_nudged`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:535``; section Nudged Elastic Band
@@ -2036,7 +2076,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:tad_options_t.low_temperature`` -- ``double``, default ``300.0``; ``include/eon/ParametersOptions.h:653``; section Temperature Accelerated Dynamics
 * ``eon:tad_options_t.min_prefactor`` -- ``double``, default ``0.001``; ``include/eon/ParametersOptions.h:654``; section Temperature Accelerated Dynamics
 * ``eon:tad_options_t.confidence`` -- ``double``, default ``0.001``; ``include/eon/ParametersOptions.h:655``; section Temperature Accelerated Dynamics
-* ``eon:thermostat_options_t.kind`` -- ``std::string``, default ``none``; ``include/eon/ParametersOptions.h:660``; section Thermostat
+* ``eon:thermostat_options_t.kind`` -- ``std::string``, default ``"none"``; ``include/eon/ParametersOptions.h:660``; section Thermostat
 * ``eon:thermostat_options_t.andersen_alpha`` -- ``double``, default ``1.0``; ``include/eon/ParametersOptions.h:661``; section Thermostat
 * ``eon:thermostat_options_t.andersen_tcol_input`` -- ``double``, default ``100.0``; ``include/eon/ParametersOptions.h:662``; section Thermostat
 * ``eon:thermostat_options_t.andersen_tcol`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:663``; section Thermostat
@@ -2044,14 +2084,14 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:thermostat_options_t.langevin_friction_input`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:665``; section Thermostat
 * ``eon:thermostat_options_t.langevin_friction`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:666``; section Thermostat
 * ``eon:thermostat_options_t.path_beads`` -- ``long``, default ``8``; ``include/eon/ParametersOptions.h:667``; section Thermostat
-* ``eon:thermostat_options_t.path_springs`` -- ``std::string``, default ``trotter``; ``include/eon/ParametersOptions.h:668``; section Thermostat
+* ``eon:thermostat_options_t.path_springs`` -- ``std::string``, default ``"trotter"``; ``include/eon/ParametersOptions.h:668``; section Thermostat
 * ``eon:thermostat_options_t.path_eco_omega_max`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:669``; section Thermostat
 * ``eon:thermostat_options_t.path_gle_file`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:670``; section Thermostat
 * ``eon:thermostat_options_t.path_pile_tau_input`` -- ``double``, default ``100.0``; ``include/eon/ParametersOptions.h:671``; section Thermostat
 * ``eon:thermostat_options_t.path_pile_tau`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:672``; section Thermostat
 * ``eon:thermostat_options_t.path_pile_scale`` -- ``double``, default ``1.0``; ``include/eon/ParametersOptions.h:673``; section Thermostat
 * ``eon:thermostat_options_t.path_seed`` -- ``std::uint64_t``, default ``1``; ``include/eon/ParametersOptions.h:674``; section Thermostat
-* ``eon:replica_exchange_options_t.temperature_distribution`` -- ``std::string``, default ``exponential``; ``include/eon/ParametersOptions.h:679``; section Replica Exchange
+* ``eon:replica_exchange_options_t.temperature_distribution`` -- ``std::string``, default ``"exponential"``; ``include/eon/ParametersOptions.h:679``; section Replica Exchange
 * ``eon:replica_exchange_options_t.replicas`` -- ``long``, default ``10``; ``include/eon/ParametersOptions.h:680``; section Replica Exchange
 * ``eon:replica_exchange_options_t.exchange_trials`` -- ``long``, default ``10``; ``include/eon/ParametersOptions.h:681``; section Replica Exchange
 * ``eon:replica_exchange_options_t.sampling_time_input`` -- ``double``, default ``1000.0``; ``include/eon/ParametersOptions.h:682``; section Replica Exchange
@@ -2060,8 +2100,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:replica_exchange_options_t.temperature_low`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:685``; section Replica Exchange
 * ``eon:replica_exchange_options_t.exchange_period_input`` -- ``double``, default ``100.0``; ``include/eon/ParametersOptions.h:686``; section Replica Exchange
 * ``eon:replica_exchange_options_t.exchange_period`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:687``; section Replica Exchange
-* ``eon:hyperdynamics_options_t.bias_potential`` -- ``std::string``, default ``none``; ``include/eon/ParametersOptions.h:692``; section Bond Boost / Hyperdynamics
-* ``eon:hyperdynamics_options_t.boost_atom_list`` -- ``std::string``, default ``All``; ``include/eon/ParametersOptions.h:693``; section Bond Boost / Hyperdynamics
+* ``eon:hyperdynamics_options_t.bias_potential`` -- ``std::string``, default ``"none"``; ``include/eon/ParametersOptions.h:692``; section Bond Boost / Hyperdynamics
+* ``eon:hyperdynamics_options_t.boost_atom_list`` -- ``std::string``, default ``"All"``; ``include/eon/ParametersOptions.h:693``; section Bond Boost / Hyperdynamics
 * ``eon:hyperdynamics_options_t.rmd_time_input`` -- ``double``, default ``100.0``; ``include/eon/ParametersOptions.h:694``; section Bond Boost / Hyperdynamics
 * ``eon:hyperdynamics_options_t.rmd_time`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:695``; section Bond Boost / Hyperdynamics
 * ``eon:hyperdynamics_options_t.dvmax`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:696``; section Bond Boost / Hyperdynamics
@@ -2075,8 +2115,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:basin_hopping_options_t.quenching_steps`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:708``; section Basin Hopping
 * ``eon:basin_hopping_options_t.significant_structure`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:709``; section Basin Hopping
 * ``eon:basin_hopping_options_t.single_atom_displace`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:710``; section Basin Hopping
-* ``eon:basin_hopping_options_t.displacement_algorithm`` -- ``std::string``, default ``standard``; ``include/eon/ParametersOptions.h:711``; section Basin Hopping
-* ``eon:basin_hopping_options_t.displacement_distribution`` -- ``std::string``, default ``uniform``; ``include/eon/ParametersOptions.h:712``; section Basin Hopping
+* ``eon:basin_hopping_options_t.displacement_algorithm`` -- ``std::string``, default ``"standard"``; ``include/eon/ParametersOptions.h:711``; section Basin Hopping
+* ``eon:basin_hopping_options_t.displacement_distribution`` -- ``std::string``, default ``"uniform"``; ``include/eon/ParametersOptions.h:712``; section Basin Hopping
 * ``eon:basin_hopping_options_t.swap_probability`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:713``; section Basin Hopping
 * ``eon:basin_hopping_options_t.jump_max`` -- ``long``, default ``10``; ``include/eon/ParametersOptions.h:714``; section Basin Hopping
 * ``eon:basin_hopping_options_t.jump_steps`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:715``; section Basin Hopping
@@ -2086,8 +2126,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:basin_hopping_options_t.target_ratio`` -- ``double``, default ``0.5``; ``include/eon/ParametersOptions.h:719``; section Basin Hopping
 * ``eon:basin_hopping_options_t.write_unique`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:720``; section Basin Hopping
 * ``eon:basin_hopping_options_t.stop_energy`` -- ``double``, default ``-std::numeric_limits<double>::max()``; ``include/eon/ParametersOptions.h:721``; section Basin Hopping
-* ``eon:global_optimization_options_t.move_method`` -- ``std::string``, default ``md``; ``include/eon/ParametersOptions.h:726``; section Global Optimization
-* ``eon:global_optimization_options_t.decision_method`` -- ``std::string``, default ``npew``; ``include/eon/ParametersOptions.h:727``; section Global Optimization
+* ``eon:global_optimization_options_t.move_method`` -- ``std::string``, default ``"md"``; ``include/eon/ParametersOptions.h:726``; section Global Optimization
+* ``eon:global_optimization_options_t.decision_method`` -- ``std::string``, default ``"npew"``; ``include/eon/ParametersOptions.h:727``; section Global Optimization
 * ``eon:global_optimization_options_t.steps`` -- ``long``, default ``10000``; ``include/eon/ParametersOptions.h:728``; section Global Optimization
 * ``eon:global_optimization_options_t.beta`` -- ``double``, default ``1.05``; ``include/eon/ParametersOptions.h:729``; section Global Optimization
 * ``eon:global_optimization_options_t.alpha`` -- ``double``, default ``1.02``; ``include/eon/ParametersOptions.h:730``; section Global Optimization
@@ -2101,7 +2141,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:bgsd_options_t.h_force_convergence`` -- ``double``, default ``0.01``; ``include/eon/ParametersOptions.h:746``; section BGSD
 * ``eon:bgsd_options_t.grad2energy_convergence`` -- ``double``, default ``0.000001``; ``include/eon/ParametersOptions.h:747``; section BGSD
 * ``eon:bgsd_options_t.grad2force_convergence`` -- ``double``, default ``0.0001``; ``include/eon/ParametersOptions.h:748``; section BGSD
-* ``eon:serve_options_t.host`` -- ``std::string``, default ``localhost``; ``include/eon/ParametersOptions.h:753``; section Serve
+* ``eon:serve_options_t.host`` -- ``std::string``, default ``"localhost"``; ``include/eon/ParametersOptions.h:753``; section Serve
 * ``eon:serve_options_t.port`` -- ``uint16_t``, default ``12345``; ``include/eon/ParametersOptions.h:754``; section Serve
 * ``eon:serve_options_t.replicas`` -- ``size_t``, default ``1``; ``include/eon/ParametersOptions.h:755``; section Serve
 * ``eon:serve_options_t.gateway_port`` -- ``uint16_t``, default ``0``; ``include/eon/ParametersOptions.h:756``; section Serve
@@ -2110,9 +2150,9 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:artn_options_t.force_threshold`` -- ``double``, default ``0.05``; ``include/eon/ParametersOptions.h:763``; section ARTn
 * ``eon:artn_options_t.max_iterations`` -- ``int``, default ``500``; ``include/eon/ParametersOptions.h:764``; section ARTn
 * ``eon:artn_options_t.ninit`` -- ``int``, default ``-1``; ``include/eon/ParametersOptions.h:765``; section ARTn
-* ``eon:artn_options_t.nperp_limitation`` -- ``std::string``, default ``default``; ``include/eon/ParametersOptions.h:770``; section ARTn
+* ``eon:artn_options_t.nperp_limitation`` -- ``std::string``, default ``"default"``; ``include/eon/ParametersOptions.h:770``; section ARTn
 * ``eon:artn_options_t.nsmooth`` -- ``int``, default ``-1``; ``include/eon/ParametersOptions.h:773``; section ARTn
-* ``eon:artn_options_t.filin`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:780``; section ARTn
+* ``eon:artn_options_t.filin`` -- ``std::string``, default ``""``; ``include/eon/ParametersOptions.h:780``; section ARTn
 * ``eon:ira_options_t.distance_threshold`` -- ``double``, default ``0.3``; ``include/eon/ParametersOptions.h:790``; section IRA
 * ``eon:ira_options_t.symmetry_threshold`` -- ``double``, default ``0.1``; ``include/eon/ParametersOptions.h:791``; section IRA
 * ``eon:ira_options_t.use_pbc`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:792``; section IRA
@@ -2120,43 +2160,43 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:debug_options_t.write_movies_interval`` -- ``long``, default ``1``; ``include/eon/ParametersOptions.h:798``; section Debug
 * ``eon:debug_options_t.write_deprecated_outs`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:799``; section Debug
 * ``eon:debug_options_t.estimate_neb_eigenvalues`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:800``; section Debug
-* ``eon:debug_options_t.neb_mmf`` -- ``std::string``, default ``dimer``; ``include/eon/ParametersOptions.h:801``; section Debug
-* ``eon:instanton_options_t.mode`` -- ``std::string``, default ``splitting``; ``include/eon/ParametersOptions.h:810``; section Instanton
-* ``eon:instanton_options_t.reactant_filename`` -- ``std::string``, default ``reactant.con``; ``include/eon/ParametersOptions.h:811``; section Instanton
-* ``eon:instanton_options_t.product_filename`` -- ``std::string``, default ``product.con``; ``include/eon/ParametersOptions.h:812``; section Instanton
-* ``eon:instanton_options_t.initial_path`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:815``; section Instanton
+* ``eon:debug_options_t.neb_mmf`` -- ``std::string``, default ``"dimer"``; ``include/eon/ParametersOptions.h:801``; section Debug
+* ``eon:instanton_options_t.mode`` -- ``std::string``, default ``"splitting"``; ``include/eon/ParametersOptions.h:810``; section Instanton
+* ``eon:instanton_options_t.reactant_filename`` -- ``std::string``, default ``"reactant.con"``; ``include/eon/ParametersOptions.h:811``; section Instanton
+* ``eon:instanton_options_t.product_filename`` -- ``std::string``, default ``"product.con"``; ``include/eon/ParametersOptions.h:812``; section Instanton
+* ``eon:instanton_options_t.initial_path`` -- ``std::string``, default ``""``; ``include/eon/ParametersOptions.h:815``; section Instanton
 * ``eon:instanton_options_t.beads`` -- ``long``, default ``256``; ``include/eon/ParametersOptions.h:816``; section Instanton
 * ``eon:instanton_options_t.beta_hbar_omega`` -- ``double``, default ``30.0``; ``include/eon/ParametersOptions.h:817``; section Instanton
 * ``eon:instanton_options_t.max_iterations`` -- ``long``, default ``5000``; ``include/eon/ParametersOptions.h:818``; section Instanton
 * ``eon:instanton_options_t.force_tolerance`` -- ``double``, default ``1e-3``; ``include/eon/ParametersOptions.h:819``; section Instanton
 * ``eon:instanton_options_t.hessian_stride`` -- ``long``, default ``1``; ``include/eon/ParametersOptions.h:821``; section Instanton
-* ``eon:instanton_options_t.saddle_filename`` -- ``std::string``, default ``saddle.con``; ``include/eon/ParametersOptions.h:823``; section Instanton
+* ``eon:instanton_options_t.saddle_filename`` -- ``std::string``, default ``"saddle.con"``; ``include/eon/ParametersOptions.h:823``; section Instanton
 * ``eon:instanton_options_t.temperature`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:824``; section Instanton
 * ``eon:instanton_options_t.temperatures`` -- ``std::vector<double>``, default ``(no source default)``; ``include/eon/ParametersOptions.h:827``; section Instanton
 * ``eon:instanton_options_t.half_ring`` -- ``bool``, default ``true``; ``include/eon/ParametersOptions.h:830``; section Instanton
 * ``eon:instanton_options_t.energy_shift`` -- ``double``, default ``0.0``; ``include/eon/ParametersOptions.h:831``; section Instanton
-* ``eon:instanton_options_t.initial_hessians`` -- ``std::string``, default ``saddle``; ``include/eon/ParametersOptions.h:835``; section Instanton
+* ``eon:instanton_options_t.initial_hessians`` -- ``std::string``, default ``"saddle"``; ``include/eon/ParametersOptions.h:835``; section Instanton
 * ``eon:instanton_options_t.bead_ladder`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:838``; section Instanton
-* ``eon:instanton_options_t.hessian_final`` -- ``std::string``, default ``recomputed``; ``include/eon/ParametersOptions.h:840``; section Instanton
-* ``eon:instanton_options_t.springs`` -- ``std::string``, default ``trotter``; ``include/eon/ParametersOptions.h:843``; section Instanton
+* ``eon:instanton_options_t.hessian_final`` -- ``std::string``, default ``"recomputed"``; ``include/eon/ParametersOptions.h:840``; section Instanton
+* ``eon:instanton_options_t.springs`` -- ``std::string``, default ``"trotter"``; ``include/eon/ParametersOptions.h:843``; section Instanton
 * ``eon:instanton_options_t.pi_planes`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:847``; section Instanton
 * ``eon:instanton_options_t.pi_beads`` -- ``long``, default ``16``; ``include/eon/ParametersOptions.h:848``; section Instanton
 * ``eon:instanton_options_t.pi_equilibration_steps`` -- ``long``, default ``500``; ``include/eon/ParametersOptions.h:849``; section Instanton
 * ``eon:instanton_options_t.pi_sampling_steps`` -- ``long``, default ``2000``; ``include/eon/ParametersOptions.h:850``; section Instanton
 * ``eon:instanton_options_t.pi_time_step`` -- ``double``, default ``0.5``; ``include/eon/ParametersOptions.h:851``; section Instanton
-* ``eon:instanton_options_t.pi_thermostat`` -- ``std::string``, default ``pile``; ``include/eon/ParametersOptions.h:854``; section Instanton
-* ``eon:instanton_options_t.pi_gle_file`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:855``; section Instanton
+* ``eon:instanton_options_t.pi_thermostat`` -- ``std::string``, default ``"pile"``; ``include/eon/ParametersOptions.h:854``; section Instanton
+* ``eon:instanton_options_t.pi_gle_file`` -- ``std::string``, default ``""``; ``include/eon/ParametersOptions.h:855``; section Instanton
 * ``eon:instanton_options_t.pi_pile_tau`` -- ``double``, default ``100.0``; ``include/eon/ParametersOptions.h:856``; section Instanton
 * ``eon:instanton_options_t.pi_pile_scale`` -- ``double``, default ``1.0``; ``include/eon/ParametersOptions.h:857``; section Instanton
 * ``eon:instanton_options_t.pi_seed`` -- ``long``, default ``1``; ``include/eon/ParametersOptions.h:858``; section Instanton
-* ``eon:instanton_options_t.pi_direction`` -- ``std::string``, default ``mode``; ``include/eon/ParametersOptions.h:861``; section Instanton
+* ``eon:instanton_options_t.pi_direction`` -- ``std::string``, default ``"mode"``; ``include/eon/ParametersOptions.h:861``; section Instanton
 * ``eon:instanton_options_t.pi_reactant_extent`` -- ``double``, default ``0.5``; ``include/eon/ParametersOptions.h:864``; section Instanton
 * ``eon:instanton_options_t.pi_recrossing_parents`` -- ``long``, default ``0``; ``include/eon/ParametersOptions.h:869``; section Instanton
 * ``eon:instanton_options_t.pi_recrossing_children`` -- ``long``, default ``20``; ``include/eon/ParametersOptions.h:870``; section Instanton
 * ``eon:instanton_options_t.pi_recrossing_time`` -- ``double``, default ``100.0``; ``include/eon/ParametersOptions.h:871``; section Instanton
 * ``eon:instanton_options_t.pi_recrossing_spacing`` -- ``long``, default ``50``; ``include/eon/ParametersOptions.h:872``; section Instanton
-* ``eon:oh_tst_options_t.reactant_filename`` -- ``std::string``, default ``pos.con``; ``include/eon/ParametersOptions.h:880``; section OH_TST
-* ``eon:oh_tst_options_t.product_filename`` -- ``std::string``, default ``product.con``; ``include/eon/ParametersOptions.h:881``; section OH_TST
+* ``eon:oh_tst_options_t.reactant_filename`` -- ``std::string``, default ``"pos.con"``; ``include/eon/ParametersOptions.h:880``; section OH_TST
+* ``eon:oh_tst_options_t.product_filename`` -- ``std::string``, default ``"product.con"``; ``include/eon/ParametersOptions.h:881``; section OH_TST
 * ``eon:oh_tst_options_t.time_step`` -- ``double``, default ``1.0``; ``include/eon/ParametersOptions.h:882``; section OH_TST
 * ``eon:oh_tst_options_t.equil_steps`` -- ``long``, default ``200``; ``include/eon/ParametersOptions.h:883``; section OH_TST
 * ``eon:oh_tst_options_t.sample_steps`` -- ``long``, default ``800``; ``include/eon/ParametersOptions.h:884``; section OH_TST
@@ -2170,9 +2210,9 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``eon:oh_tst_options_t.s_init`` -- ``double``, default ``0.05``; ``include/eon/ParametersOptions.h:892``; section OH_TST
 * ``eon:oh_tst_options_t.reactant_md_steps`` -- ``long``, default ``20000``; ``include/eon/ParametersOptions.h:893``; section OH_TST
 * ``eon:oh_tst_options_t.max_delta_a`` -- ``double``, default ``10.0``; ``include/eon/ParametersOptions.h:894``; section OH_TST
-* ``eon:oh_tst_options_t.thermostat`` -- ``std::string``, default ``andersen``; ``include/eon/ParametersOptions.h:900``; section OH_TST
-* ``eon:oh_tst_options_t.gle_a_file`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:901``; section OH_TST
-* ``eon:oh_tst_options_t.symmetry_products`` -- ``std::string``, default ``(no source default)``; ``include/eon/ParametersOptions.h:906``; section OH_TST
+* ``eon:oh_tst_options_t.thermostat`` -- ``std::string``, default ``"andersen"``; ``include/eon/ParametersOptions.h:900``; section OH_TST
+* ``eon:oh_tst_options_t.gle_a_file`` -- ``std::string``, default ``""``; ``include/eon/ParametersOptions.h:901``; section OH_TST
+* ``eon:oh_tst_options_t.symmetry_products`` -- ``std::string``, default ``""``; ``include/eon/ParametersOptions.h:906``; section OH_TST
 * ``eon:oh_tst_options_t.pmf_scan`` -- ``bool``, default ``false``; ``include/eon/ParametersOptions.h:912``; section OH_TST
 * ``eon:oh_tst_options_t.scan_planes`` -- ``long``, default ``40``; ``include/eon/ParametersOptions.h:913``; section OH_TST
 * ``rgmin:rgmin_abi_stamp_t.abi_major`` -- ``uint16_t``, default ``(no source default)``; ``include/rgmin.h:70``
@@ -2466,7 +2506,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``rgpot:LJConfig.switch_width`` -- ``double``, default ``0.0``; ``CppCore/rgpot/LennardJones/LJPot.hpp:43``
 * ``rgpot:MetatomicConfig.model_path`` -- ``std::string``, default ``(no source default)``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:13``
 * ``rgpot:MetatomicConfig.device`` -- ``std::string``, default ``(no source default)``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:14``
-* ``rgpot:MetatomicConfig.length_unit`` -- ``std::string``, default ``angstrom``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:15``
+* ``rgpot:MetatomicConfig.length_unit`` -- ``std::string``, default ``"angstrom"``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:15``
 * ``rgpot:MetatomicConfig.extensions_directory`` -- ``std::string``, default ``(no source default)``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:16``
 * ``rgpot:MetatomicConfig.check_consistency`` -- ``bool``, default ``false``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:17``
 * ``rgpot:MetatomicConfig.uncertainty_threshold`` -- ``double``, default ``-1.0``; ``CppCore/rgpot/MetatomicPot/MetatomicConfig.hpp:18``
@@ -2529,8 +2569,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:ForceInput.pos`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:19``
 * ``cpmdc:ForceInput.atmnrs`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:20``
 * ``cpmdc:ForceInput.box`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:21``
-* ``cpmdc:ForceInput.lengthUnit`` -- ``Text``, default ``angstrom``; ``schema/Potentials.capnp:22``
-* ``cpmdc:ForceInput.energyUnit`` -- ``Text``, default ``eV``; ``schema/Potentials.capnp:23``
+* ``cpmdc:ForceInput.lengthUnit`` -- ``Text``, default ``"angstrom"``; ``schema/Potentials.capnp:22``
+* ``cpmdc:ForceInput.energyUnit`` -- ``Text``, default ``"eV"``; ``schema/Potentials.capnp:23``
 * ``cpmdc:ForceInput.hasCharge`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:24``
 * ``cpmdc:ForceInput.charge`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:25``
 * ``cpmdc:ForceInput.hasMultiplicity`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:26``
@@ -2592,14 +2632,14 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemDftSmearing.sigmaHartree`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:137``
 * ``cpmdc:NWChemDftSmearing.mode`` -- ``Mode``, default ``fixsz``; ``schema/Potentials.capnp:138``
 * ``cpmdc:NWChemDftGridSpec.quality`` -- ``Quality``, default ``unspecified``; ``schema/Potentials.capnp:149``
-* ``cpmdc:NWChemDftGridSpec.radial`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:150``
-* ``cpmdc:NWChemDftGridSpec.angular`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:151``
-* ``cpmdc:NWChemDftStanza.xc`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:165``
+* ``cpmdc:NWChemDftGridSpec.radial`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:150``
+* ``cpmdc:NWChemDftGridSpec.angular`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:151``
+* ``cpmdc:NWChemDftStanza.xc`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:165``
 * ``cpmdc:NWChemDftStanza.direct`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:166``
 * ``cpmdc:NWChemDftStanza.smearing`` -- ``NWChemDftSmearing``, default ``(no source default)``; ``schema/Potentials.capnp:167``
 * ``cpmdc:NWChemDftStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:169``
 * ``cpmdc:NWChemDftStanza.iterations`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:170``
-* ``cpmdc:NWChemDftStanza.grid`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:171``
+* ``cpmdc:NWChemDftStanza.grid`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:171``
 * ``cpmdc:NWChemDftStanza.energyConv`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:173``
 * ``cpmdc:NWChemDftStanza.densityConv`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:174``
 * ``cpmdc:NWChemDftStanza.gradientConv`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:175``
@@ -2607,8 +2647,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemDftStanza.diis`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:178``
 * ``cpmdc:NWChemDftStanza.nfock`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:179``
 * ``cpmdc:NWChemDftStanza.levelShift`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:180``
-* ``cpmdc:NWChemDftStanza.vectorsInput`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:181``
-* ``cpmdc:NWChemDftStanza.vectorsOutput`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:182``
+* ``cpmdc:NWChemDftStanza.vectorsInput`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:181``
+* ``cpmdc:NWChemDftStanza.vectorsOutput`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:182``
 * ``cpmdc:NWChemDftStanza.gridSpec`` -- ``NWChemDftGridSpec``, default ``(no source default)``; ``schema/Potentials.capnp:183``
 * ``cpmdc:NWChemDftStanza.disp`` -- ``NWChemDftDisp``, default ``(no source default)``; ``schema/Potentials.capnp:184``
 * ``cpmdc:NWChemDftStanza.cdft`` -- ``NWChemCdftSpec``, default ``(no source default)``; ``schema/Potentials.capnp:185``
@@ -2623,19 +2663,19 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemRelativisticStanza.atomicScf`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:204``
 * ``cpmdc:NWChemRelativisticStanza.cutoff`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:205``
 * ``cpmdc:NWChemRelativisticStanza.dkOrder`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:206``
-* ``cpmdc:NWChemRelativisticStanza.dkModifier`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:207``
+* ``cpmdc:NWChemRelativisticStanza.dkModifier`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:207``
 * ``cpmdc:NWChemRelativisticStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:208``
 * ``cpmdc:NWChemCosmoStanza.dielec`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:220``
-* ``cpmdc:NWChemCosmoStanza.solvent`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:221``
+* ``cpmdc:NWChemCosmoStanza.solvent`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:221``
 * ``cpmdc:NWChemCosmoStanza.rsolv`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:222``
-* ``cpmdc:NWChemCosmoStanza.radiusScheme`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:223``
+* ``cpmdc:NWChemCosmoStanza.radiusScheme`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:223``
 * ``cpmdc:NWChemCosmoStanza.radii`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:224``
 * ``cpmdc:NWChemCosmoStanza.iscren`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:225``
 * ``cpmdc:NWChemCosmoStanza.minbem`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:226``
 * ``cpmdc:NWChemCosmoStanza.lineq`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:227``
 * ``cpmdc:NWChemCosmoStanza.doCosmoSmd`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:228``
 * ``cpmdc:NWChemCosmoStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:229``
-* ``cpmdc:NWChemSmdStanza.solvent`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:235``
+* ``cpmdc:NWChemSmdStanza.solvent`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:235``
 * ``cpmdc:NWChemSmdStanza.sola`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:236``
 * ``cpmdc:NWChemSmdStanza.solb`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:237``
 * ``cpmdc:NWChemSmdStanza.soln`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:238``
@@ -2651,7 +2691,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemIsotope.mass`` -- ``Float64``, default ``(no source default)``; ``schema/Potentials.capnp:268``
 * ``cpmdc:NWChemVibStanza.temperatures`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:272``
 * ``cpmdc:NWChemVibStanza.pressure`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:273``
-* ``cpmdc:NWChemVibStanza.reuse`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:274``
+* ``cpmdc:NWChemVibStanza.reuse`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:274``
 * ``cpmdc:NWChemVibStanza.animate`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:275``
 * ``cpmdc:NWChemVibStanza.masses`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:276``
 * ``cpmdc:NWChemVibStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:277``
@@ -2659,13 +2699,13 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemBqCharge.y`` -- ``Float64``, default ``(no source default)``; ``schema/Potentials.capnp:284``
 * ``cpmdc:NWChemBqCharge.z`` -- ``Float64``, default ``(no source default)``; ``schema/Potentials.capnp:285``
 * ``cpmdc:NWChemBqCharge.q`` -- ``Float64``, default ``(no source default)``; ``schema/Potentials.capnp:286``
-* ``cpmdc:NWChemBqStanza.units`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:290``
+* ``cpmdc:NWChemBqStanza.units`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:290``
 * ``cpmdc:NWChemBqStanza.charges`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:291``
-* ``cpmdc:NWChemBqStanza.loadFile`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:292``
+* ``cpmdc:NWChemBqStanza.loadFile`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:292``
 * ``cpmdc:NWChemBqStanza.forces`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:293``
 * ``cpmdc:NWChemBqStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:294``
 * ``cpmdc:NWChemModuleStanza.name`` -- ``NWChemModuleName``, default ``custom``; ``schema/Potentials.capnp:389``
-* ``cpmdc:NWChemModuleStanza.customName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:390``
+* ``cpmdc:NWChemModuleStanza.customName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:390``
 * ``cpmdc:NWChemModuleStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:391``
 * ``cpmdc:NWChemPseudopotentialEntry.element`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:395``
 * ``cpmdc:NWChemPseudopotentialEntry.libraryType`` -- ``LibraryType``, default ``library``; ``schema/Potentials.capnp:396``
@@ -2693,29 +2733,29 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemKVector.y`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:468``
 * ``cpmdc:NWChemKVector.z`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:469``
 * ``cpmdc:NWChemKVector.weight`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:470``
-* ``cpmdc:NWChemBrillouinZoneStanza.zoneName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:474``
+* ``cpmdc:NWChemBrillouinZoneStanza.zoneName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:474``
 * ``cpmdc:NWChemBrillouinZoneStanza.kVectors`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:475``
 * ``cpmdc:NWChemBrillouinZoneStanza.maxKpointsPrint`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:476``
 * ``cpmdc:NWChemBrillouinZoneStanza.monkhorstPackX`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:477``
 * ``cpmdc:NWChemBrillouinZoneStanza.monkhorstPackY`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:478``
 * ``cpmdc:NWChemBrillouinZoneStanza.monkhorstPackZ`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:479``
 * ``cpmdc:NWChemBrillouinZoneStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:480``
-* ``cpmdc:NWChemBrillouinZoneStanza.zoneStructureName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:481``
-* ``cpmdc:NWChemBrillouinZoneStanza.zoneFftName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:482``
+* ``cpmdc:NWChemBrillouinZoneStanza.zoneStructureName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:481``
+* ``cpmdc:NWChemBrillouinZoneStanza.zoneFftName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:482``
 * ``cpmdc:NWChemBrillouinZoneStanza.tetrahedronGridX`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:483``
 * ``cpmdc:NWChemBrillouinZoneStanza.tetrahedronGridY`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:484``
 * ``cpmdc:NWChemBrillouinZoneStanza.tetrahedronGridZ`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:485``
-* ``cpmdc:NWChemBrillouinZoneStanza.tetrahedronZoneName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:486``
+* ``cpmdc:NWChemBrillouinZoneStanza.tetrahedronZoneName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:486``
 * ``cpmdc:NWChemBrillouinZoneStanza.dosGridX`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:487``
 * ``cpmdc:NWChemBrillouinZoneStanza.dosGridY`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:488``
 * ``cpmdc:NWChemBrillouinZoneStanza.dosGridZ`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:489``
-* ``cpmdc:NWChemBrillouinZoneStanza.dosGridZoneName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:490``
+* ``cpmdc:NWChemBrillouinZoneStanza.dosGridZoneName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:490``
 * ``cpmdc:NWChemBrillouinZoneStanza.dosFftGridX`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:491``
 * ``cpmdc:NWChemBrillouinZoneStanza.dosFftGridY`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:492``
 * ``cpmdc:NWChemBrillouinZoneStanza.dosFftGridZ`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:493``
-* ``cpmdc:NWChemBrillouinZoneStanza.dosFftGridZoneName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:494``
-* ``cpmdc:NWChemSimulationCellStanza.cellName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:505``
-* ``cpmdc:NWChemSimulationCellStanza.boundaryConditions`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:506``
+* ``cpmdc:NWChemBrillouinZoneStanza.dosFftGridZoneName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:494``
+* ``cpmdc:NWChemSimulationCellStanza.cellName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:505``
+* ``cpmdc:NWChemSimulationCellStanza.boundaryConditions`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:506``
 * ``cpmdc:NWChemSimulationCellStanza.latticeVectorsBohr`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:507``
 * ``cpmdc:NWChemSimulationCellStanza.ngridX`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:508``
 * ``cpmdc:NWChemSimulationCellStanza.ngridY`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:509``
@@ -2734,9 +2774,9 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.ewaldRcut`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:673``
 * ``cpmdc:NWChemNwpwStanza.ewaldNcut`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:674``
 * ``cpmdc:NWChemNwpwStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:675``
-* ``cpmdc:NWChemNwpwStanza.cellName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:676``
-* ``cpmdc:NWChemNwpwStanza.inputWavefunctionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:677``
-* ``cpmdc:NWChemNwpwStanza.outputWavefunctionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:678``
+* ``cpmdc:NWChemNwpwStanza.cellName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:676``
+* ``cpmdc:NWChemNwpwStanza.inputWavefunctionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:677``
+* ``cpmdc:NWChemNwpwStanza.outputWavefunctionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:678``
 * ``cpmdc:NWChemNwpwStanza.fakeMass`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:679``
 * ``cpmdc:NWChemNwpwStanza.timeStep`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:680``
 * ``cpmdc:NWChemNwpwStanza.loopStart`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:681``
@@ -2744,7 +2784,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.toleranceEnergy`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:683``
 * ``cpmdc:NWChemNwpwStanza.toleranceDensity`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:684``
 * ``cpmdc:NWChemNwpwStanza.toleranceGradient`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:685``
-* ``cpmdc:NWChemNwpwStanza.exchangeCorrelation`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:686``
+* ``cpmdc:NWChemNwpwStanza.exchangeCorrelation`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:686``
 * ``cpmdc:NWChemNwpwStanza.balanceMode`` -- ``NWChemNwpwBalanceMode``, default ``unspecified``; ``schema/Potentials.capnp:687``
 * ``cpmdc:NWChemNwpwStanza.boStepStart`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:688``
 * ``cpmdc:NWChemNwpwStanza.boStepEnd`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:689``
@@ -2758,12 +2798,12 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.npKspaceProcesses`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:697``
 * ``cpmdc:NWChemNwpwStanza.spinOrbit`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:698``
 * ``cpmdc:NWChemNwpwStanza.parallelIo`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:699``
-* ``cpmdc:NWChemNwpwStanza.xyzFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:700``
-* ``cpmdc:NWChemNwpwStanza.ionMotionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:701``
-* ``cpmdc:NWChemNwpwStanza.electronMotionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:702``
-* ``cpmdc:NWChemNwpwStanza.hamiltonianMotionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:703``
-* ``cpmdc:NWChemNwpwStanza.orbitalMotionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:704``
-* ``cpmdc:NWChemNwpwStanza.eigenvalueMotionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:705``
+* ``cpmdc:NWChemNwpwStanza.xyzFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:700``
+* ``cpmdc:NWChemNwpwStanza.ionMotionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:701``
+* ``cpmdc:NWChemNwpwStanza.electronMotionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:702``
+* ``cpmdc:NWChemNwpwStanza.hamiltonianMotionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:703``
+* ``cpmdc:NWChemNwpwStanza.orbitalMotionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:704``
+* ``cpmdc:NWChemNwpwStanza.eigenvalueMotionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:705``
 * ``cpmdc:NWChemNwpwStanza.fractionalOrbitalsStart`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:706``
 * ``cpmdc:NWChemNwpwStanza.fractionalOrbitalsEnd`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:707``
 * ``cpmdc:NWChemNwpwStanza.smearTemperature`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:708``
@@ -2803,7 +2843,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.cutoffBootWavefunction`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:742``
 * ``cpmdc:NWChemNwpwStanza.fastErf`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:743``
 * ``cpmdc:NWChemNwpwStanza.dipoleMotion`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:744``
-* ``cpmdc:NWChemNwpwStanza.dipoleMotionFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:745``
+* ``cpmdc:NWChemNwpwStanza.dipoleMotionFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:745``
 * ``cpmdc:NWChemNwpwStanza.rhoUseSymmetry`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:746``
 * ``cpmdc:NWChemNwpwStanza.fmm`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:747``
 * ``cpmdc:NWChemNwpwStanza.fmmLmax`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:748``
@@ -2815,7 +2855,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.cpmdProperties`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:754``
 * ``cpmdc:NWChemNwpwStanza.useGridComparison`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:755``
 * ``cpmdc:NWChemNwpwStanza.director`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:756``
-* ``cpmdc:NWChemNwpwStanza.directorFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:757``
+* ``cpmdc:NWChemNwpwStanza.directorFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:757``
 * ``cpmdc:NWChemNwpwStanza.cellExpandX`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:758``
 * ``cpmdc:NWChemNwpwStanza.cellExpandY`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:759``
 * ``cpmdc:NWChemNwpwStanza.cellExpandZ`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:760``
@@ -2823,7 +2863,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.rotation`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:762``
 * ``cpmdc:NWChemNwpwStanza.lmaxMultipole`` -- ``Int32``, default ``-1``; ``schema/Potentials.capnp:763``
 * ``cpmdc:NWChemNwpwStanza.fei`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:764``
-* ``cpmdc:NWChemNwpwStanza.feiFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:765``
+* ``cpmdc:NWChemNwpwStanza.feiFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:765``
 * ``cpmdc:NWChemNwpwStanza.initialVelocitiesTemperature`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:766``
 * ``cpmdc:NWChemNwpwStanza.initialVelocitiesSeed`` -- ``Int32``, default ``-1``; ``schema/Potentials.capnp:767``
 * ``cpmdc:NWChemNwpwStanza.makeHmass2`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:768``
@@ -2831,10 +2871,10 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.translateVectorX`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:770``
 * ``cpmdc:NWChemNwpwStanza.translateVectorY`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:771``
 * ``cpmdc:NWChemNwpwStanza.translateVectorZ`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:772``
-* ``cpmdc:NWChemNwpwStanza.translateGeometryName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:773``
+* ``cpmdc:NWChemNwpwStanza.translateGeometryName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:773``
 * ``cpmdc:NWChemNwpwStanza.translateReorder`` -- ``NWChemNwpwToggle``, default ``unspecified``; ``schema/Potentials.capnp:774``
-* ``cpmdc:NWChemNwpwStanza.socketType`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:775``
-* ``cpmdc:NWChemNwpwStanza.socketIp`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:776``
+* ``cpmdc:NWChemNwpwStanza.socketType`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:775``
+* ``cpmdc:NWChemNwpwStanza.socketIp`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:776``
 * ``cpmdc:NWChemNwpwStanza.apcSet`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:777``
 * ``cpmdc:NWChemNwpwStanza.apcGc`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:778``
 * ``cpmdc:NWChemNwpwStanza.apcGamma`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:779``
@@ -2867,7 +2907,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.dosEmin`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:806``
 * ``cpmdc:NWChemNwpwStanza.dosEmaxSet`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:807``
 * ``cpmdc:NWChemNwpwStanza.dosEmax`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:808``
-* ``cpmdc:NWChemNwpwStanza.dosFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:809``
+* ``cpmdc:NWChemNwpwStanza.dosFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:809``
 * ``cpmdc:NWChemNwpwStanza.geometryOptimize`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:810``
 * ``cpmdc:NWChemNwpwStanza.auxiliaryPotentials`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:811``
 * ``cpmdc:NWChemNwpwStanza.multiplicity`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:812``
@@ -2877,10 +2917,10 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemNwpwStanza.cutoffEnergy`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:816``
 * ``cpmdc:NWChemNwpwStanza.mcStepStart`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:817``
 * ``cpmdc:NWChemNwpwStanza.mcStepEnd`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:818``
-* ``cpmdc:NWChemNwpwStanza.etMovecsA`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:819``
-* ``cpmdc:NWChemNwpwStanza.etMovecsB`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:820``
-* ``cpmdc:NWChemNwpwStanza.etIonA`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:821``
-* ``cpmdc:NWChemNwpwStanza.etIonB`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:822``
+* ``cpmdc:NWChemNwpwStanza.etMovecsA`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:819``
+* ``cpmdc:NWChemNwpwStanza.etMovecsB`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:820``
+* ``cpmdc:NWChemNwpwStanza.etIonA`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:821``
+* ``cpmdc:NWChemNwpwStanza.etIonB`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:822``
 * ``cpmdc:NWChemNwpwStanza.temperatureIon`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:823``
 * ``cpmdc:NWChemNwpwStanza.temperatureIonPeriod`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:824``
 * ``cpmdc:NWChemNwpwStanza.temperatureElectron`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:825``
@@ -2910,14 +2950,14 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemScfSemidirect.enabled`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:870``
 * ``cpmdc:NWChemScfSemidirect.filesize`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:871``
 * ``cpmdc:NWChemScfSemidirect.memsize`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:872``
-* ``cpmdc:NWChemScfStanza.vectorsInput`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:879``
-* ``cpmdc:NWChemScfStanza.vectorsOutput`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:880``
+* ``cpmdc:NWChemScfStanza.vectorsInput`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:879``
+* ``cpmdc:NWChemScfStanza.vectorsOutput`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:880``
 * ``cpmdc:NWChemScfStanza.maxiter`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:881``
 * ``cpmdc:NWChemScfStanza.thresh`` -- ``Float64``, default ``0``; ``schema/Potentials.capnp:882``
 * ``cpmdc:NWChemScfStanza.tol2e`` -- ``Float64``, default ``0``; ``schema/Potentials.capnp:883``
 * ``cpmdc:NWChemScfStanza.noprint`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:884``
 * ``cpmdc:NWChemScfStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:885``
-* ``cpmdc:NWChemScfStanza.wavefunctionType`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:889``
+* ``cpmdc:NWChemScfStanza.wavefunctionType`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:889``
 * ``cpmdc:NWChemScfStanza.nopen`` -- ``Int32``, default ``-1``; ``schema/Potentials.capnp:891``
 * ``cpmdc:NWChemScfStanza.diis`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:892``
 * ``cpmdc:NWChemScfStanza.diisBas`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:893``
@@ -2952,11 +2992,11 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemCcsdStanza.useCcsdOpenmp`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:927``
 * ``cpmdc:NWChemCcsdStanza.useTriplesDriverOpenmp`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:928``
 * ``cpmdc:NWChemCcsdStanza.useTriplesDriverOffload`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:929``
-* ``cpmdc:NWChemTceStanza.method`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:935``
-* ``cpmdc:NWChemTceStanza.model`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:936``
+* ``cpmdc:NWChemTceStanza.method`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:935``
+* ``cpmdc:NWChemTceStanza.model`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:936``
 * ``cpmdc:NWChemTceStanza.model2e`` -- ``NWChemTceTwoElectronStorage``, default ``unspecified``; ``schema/Potentials.capnp:937``
-* ``cpmdc:NWChemTceStanza.perturbative`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:938``
-* ``cpmdc:NWChemTceStanza.ccsdVariant`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:939``
+* ``cpmdc:NWChemTceStanza.perturbative`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:938``
+* ``cpmdc:NWChemTceStanza.ccsdVariant`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:939``
 * ``cpmdc:NWChemTceStanza.noTriplesSingles`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:940``
 * ``cpmdc:NWChemTceStanza.reference`` -- ``NWChemTceReference``, default ``unspecified``; ``schema/Potentials.capnp:941``
 * ``cpmdc:NWChemTceStanza.frozenCore`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:942``
@@ -2977,10 +3017,10 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemTceStanza.hbarDimension`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:957``
 * ``cpmdc:NWChemTceStanza.nroots`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:958``
 * ``cpmdc:NWChemTceStanza.target`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:959``
-* ``cpmdc:NWChemTceStanza.targetSymmetry`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:960``
+* ``cpmdc:NWChemTceStanza.targetSymmetry`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:960``
 * ``cpmdc:NWChemTceStanza.symmetry`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:961``
 * ``cpmdc:NWChemTceStanza.densityMatrix`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:962``
-* ``cpmdc:NWChemTceStanza.densityMatrixFile`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:963``
+* ``cpmdc:NWChemTceStanza.densityMatrixFile`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:963``
 * ``cpmdc:NWChemTceStanza.left`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:964``
 * ``cpmdc:NWChemTceStanza.multipole`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:965``
 * ``cpmdc:NWChemTceStanza.fragment`` -- ``Int32``, default ``-1``; ``schema/Potentials.capnp:966``
@@ -3023,13 +3063,13 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemMrccDataStanza.improveTiling`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1008``
 * ``cpmdc:NWChemMrccDataStanza.usspt`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1009``
 * ``cpmdc:NWChemMrccDataStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1010``
-* ``cpmdc:NWChemTaskStanza.theory`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1018``
-* ``cpmdc:NWChemTaskStanza.operation`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1019``
+* ``cpmdc:NWChemTaskStanza.theory`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1018``
+* ``cpmdc:NWChemTaskStanza.operation`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1019``
 * ``cpmdc:NWChemTaskStanza.ignore`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1020``
 * ``cpmdc:NWChemDriverStanza.maxiter`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1026``
 * ``cpmdc:NWChemDriverStanza.tight`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1027``
 * ``cpmdc:NWChemDriverStanza.loose`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1028``
-* ``cpmdc:NWChemDriverStanza.xyz`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1029``
+* ``cpmdc:NWChemDriverStanza.xyz`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1029``
 * ``cpmdc:NWChemDriverStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1030``
 * ``cpmdc:NWChemDriverStanza.gmaxTol`` -- ``Float64``, default ``0``; ``schema/Potentials.capnp:1031``
 * ``cpmdc:NWChemDriverStanza.grmsTol`` -- ``Float64``, default ``0``; ``schema/Potentials.capnp:1032``
@@ -3068,7 +3108,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemTddftStanza.singlet`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:1081``
 * ``cpmdc:NWChemTddftStanza.triplet`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:1082``
 * ``cpmdc:NWChemTddftStanza.target`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1083``
-* ``cpmdc:NWChemTddftStanza.targetSym`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1084``
+* ``cpmdc:NWChemTddftStanza.targetSym`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1084``
 * ``cpmdc:NWChemTddftStanza.symmetry`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:1085``
 * ``cpmdc:NWChemTddftStanza.algorithm`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1086``
 * ``cpmdc:NWChemTddftStanza.energyCutoff`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1087``
@@ -3082,14 +3122,14 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemTddftStanza.ewinHigh`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1096``
 * ``cpmdc:NWChemTddftStanza.gradRoots`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1097``
 * ``cpmdc:NWChemBasisStanza.spherical`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1105``
-* ``cpmdc:NWChemBasisStanza.segment`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1106``
-* ``cpmdc:NWChemBasisStanza.ecp`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1107``
+* ``cpmdc:NWChemBasisStanza.segment`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1106``
+* ``cpmdc:NWChemBasisStanza.ecp`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1107``
 * ``cpmdc:NWChemBasisStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1108``
 * ``cpmdc:NWChemBasisStanza.libraryRoot`` -- ``NWChemBasisLibraryRoot``, default ``unspecified``; ``schema/Potentials.capnp:1109``
 * ``cpmdc:NWChemBasisStanza.angularKind`` -- ``NWChemBasisAngularKind``, default ``unspecified``; ``schema/Potentials.capnp:1110``
 * ``cpmdc:NWChemBasisStanza.segmentMode`` -- ``NWChemBasisSegmentMode``, default ``unspecified``; ``schema/Potentials.capnp:1111``
-* ``cpmdc:NWChemGeometryStanza.units`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1118``
-* ``cpmdc:NWChemGeometryStanza.symmetry`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1119``
+* ``cpmdc:NWChemGeometryStanza.units`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1118``
+* ``cpmdc:NWChemGeometryStanza.symmetry`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1119``
 * ``cpmdc:NWChemGeometryStanza.noautosym`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1120``
 * ``cpmdc:NWChemGeometryStanza.noautoz`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1121``
 * ``cpmdc:NWChemGeometryStanza.center`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1122``
@@ -3136,18 +3176,18 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemInputStanza.cellOptimize`` -- ``NWChemCellOptimizeStanza``, default ``(no source default)``; ``schema/Potentials.capnp:1166``
 * ``cpmdc:NWChemInputStanza.mepgs`` -- ``NWChemMepgsStanza``, default ``(no source default)``; ``schema/Potentials.capnp:1167``
 * ``cpmdc:NWChemInputStanza.tropt`` -- ``NWChemTroptStanza``, default ``(no source default)``; ``schema/Potentials.capnp:1168``
-* ``cpmdc:NWChemParams.basis`` -- ``Text``, default ``sto-3g``; ``schema/Potentials.capnp:1216``
-* ``cpmdc:NWChemParams.theory`` -- ``Text``, default ``scf``; ``schema/Potentials.capnp:1217``
-* ``cpmdc:NWChemParams.scfType`` -- ``Text``, default ``rhf``; ``schema/Potentials.capnp:1218``
+* ``cpmdc:NWChemParams.basis`` -- ``Text``, default ``"sto-3g"``; ``schema/Potentials.capnp:1216``
+* ``cpmdc:NWChemParams.theory`` -- ``Text``, default ``"scf"``; ``schema/Potentials.capnp:1217``
+* ``cpmdc:NWChemParams.scfType`` -- ``Text``, default ``"rhf"``; ``schema/Potentials.capnp:1218``
 * ``cpmdc:NWChemParams.charge`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1219``
 * ``cpmdc:NWChemParams.multiplicity`` -- ``Int32``, default ``1``; ``schema/Potentials.capnp:1220``
-* ``cpmdc:NWChemParams.enginePath`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1221``
-* ``cpmdc:NWChemParams.nwchemRoot`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1222``
-* ``cpmdc:NWChemParams.task`` -- ``Text``, default ``gradient``; ``schema/Potentials.capnp:1223``
-* ``cpmdc:NWChemParams.title`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1224``
+* ``cpmdc:NWChemParams.enginePath`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1221``
+* ``cpmdc:NWChemParams.nwchemRoot`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1222``
+* ``cpmdc:NWChemParams.task`` -- ``Text``, default ``"gradient"``; ``schema/Potentials.capnp:1223``
+* ``cpmdc:NWChemParams.title`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1224``
 * ``cpmdc:NWChemParams.memoryMb`` -- ``UInt32``, default ``0``; ``schema/Potentials.capnp:1225``
-* ``cpmdc:NWChemParams.scratchDir`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1226``
-* ``cpmdc:NWChemParams.permanentDir`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1227``
+* ``cpmdc:NWChemParams.scratchDir`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1226``
+* ``cpmdc:NWChemParams.permanentDir`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1227``
 * ``cpmdc:NWChemParams.inputBlocks`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1228``
 * ``cpmdc:NWChemParams.inputStanzas`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1229``
 * ``cpmdc:CPMDDirective.keyword`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1242``
@@ -3593,7 +3633,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:CPMDCpmdSection.noseIonsCafesGroupCount`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1703``
 * ``cpmdc:CPMDCpmdSection.noseIonsCafesGroups`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1704``
 * ``cpmdc:CPMDCpmdSection.trotterFactorization`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1705``
-* ``cpmdc:CPMDDftSection.functional`` -- ``Text``, default ``BLYP``; ``schema/Potentials.capnp:1709``
+* ``cpmdc:CPMDDftSection.functional`` -- ``Text``, default ``"BLYP"``; ``schema/Potentials.capnp:1709``
 * ``cpmdc:CPMDDftSection.lsd`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1710``
 * ``cpmdc:CPMDDftSection.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1711``
 * ``cpmdc:CPMDDftSection.gcCutoff`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1712``
@@ -3616,7 +3656,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:CPMDDftSection.hubbardU`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1729``
 * ``cpmdc:CPMDDftSection.hfxWfcCutoff`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1730``
 * ``cpmdc:CPMDDftSection.hfxBlock`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1731``
-* ``cpmdc:CPMDDftSection.hfxDistribution`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1732``
+* ``cpmdc:CPMDDftSection.hfxDistribution`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1732``
 * ``cpmdc:CPMDAtomsPseudopotential.element`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1736``
 * ``cpmdc:CPMDAtomsPseudopotential.path`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1737``
 * ``cpmdc:CPMDAtomsPseudopotential.lmax`` -- ``Int32``, default ``-1``; ``schema/Potentials.capnp:1738``
@@ -3645,7 +3685,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:CPMDAtomsSection.changeBonds`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1780``
 * ``cpmdc:CPMDAtomsSection.generate`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1781``
 * ``cpmdc:CPMDVdwSection.empiricalCorrection`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1788``
-* ``cpmdc:CPMDVdwSection.grimme`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1789``
+* ``cpmdc:CPMDVdwSection.grimme`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1789``
 * ``cpmdc:CPMDVdwSection.s6`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1790``
 * ``cpmdc:CPMDVdwSection.vdwCutoff`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1791``
 * ``cpmdc:CPMDVdwSection.vdwCell`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1792``
@@ -3693,21 +3733,21 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:CPMDInputSection.respParams`` -- ``CPMDRespSection``, default ``(no source default)``; ``schema/Potentials.capnp:1877``
 * ``cpmdc:CPMDInputSection.exteParams`` -- ``CPMDExteSection``, default ``(no source default)``; ``schema/Potentials.capnp:1878``
 * ``cpmdc:CPMDInputSection.vectorsParams`` -- ``CPMDVectorsSection``, default ``(no source default)``; ``schema/Potentials.capnp:1879``
-* ``cpmdc:CPMDParams.functional`` -- ``Text``, default ``BLYP``; ``schema/Potentials.capnp:1889``
+* ``cpmdc:CPMDParams.functional`` -- ``Text``, default ``"BLYP"``; ``schema/Potentials.capnp:1889``
 * ``cpmdc:CPMDParams.cutOffRy`` -- ``Float64``, default ``70.0``; ``schema/Potentials.capnp:1890``
 * ``cpmdc:CPMDParams.charge`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1891``
 * ``cpmdc:CPMDParams.multiplicity`` -- ``Int32``, default ``1``; ``schema/Potentials.capnp:1892``
-* ``cpmdc:CPMDParams.task`` -- ``Text``, default ``gradient``; ``schema/Potentials.capnp:1893``
-* ``cpmdc:CPMDParams.title`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1894``
+* ``cpmdc:CPMDParams.task`` -- ``Text``, default ``"gradient"``; ``schema/Potentials.capnp:1893``
+* ``cpmdc:CPMDParams.title`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1894``
 * ``cpmdc:CPMDParams.memoryMb`` -- ``UInt32``, default ``0``; ``schema/Potentials.capnp:1895``
-* ``cpmdc:CPMDParams.scratchDir`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1896``
-* ``cpmdc:CPMDParams.permanentDir`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1897``
-* ``cpmdc:CPMDParams.cpmdRoot`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1898``
-* ``cpmdc:CPMDParams.enginePath`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1899``
+* ``cpmdc:CPMDParams.scratchDir`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1896``
+* ``cpmdc:CPMDParams.permanentDir`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1897``
+* ``cpmdc:CPMDParams.cpmdRoot`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1898``
+* ``cpmdc:CPMDParams.enginePath`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1899``
 * ``cpmdc:CPMDParams.inputBlocks`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1900``
 * ``cpmdc:CPMDParams.inputSections`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1901``
 * ``cpmdc:CommonMethodSpec.xcFunctionals`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1914``
-* ``cpmdc:CommonMethodSpec.basisSet`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1915``
+* ``cpmdc:CommonMethodSpec.basisSet`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1915``
 * ``cpmdc:CommonMethodSpec.planewaveCutoffEv`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1916``
 * ``cpmdc:CommonMethodSpec.charge`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1917``
 * ``cpmdc:CommonMethodSpec.spinMultiplicity`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1918``
@@ -3715,45 +3755,45 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:CommonMethodSpec.scfMaxIterations`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1920``
 * ``cpmdc:CommonMethodSpec.kMesh`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1921``
 * ``cpmdc:CommonMethodSpec.smearing`` -- ``Smearing``, default ``(no source default)``; ``schema/Potentials.capnp:1922``
-* ``cpmdc:CommonMethodSpec.vanDerWaalsMethod`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1923``
-* ``cpmdc:CommonMethodSpec.relativityMethod`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1924``
+* ``cpmdc:CommonMethodSpec.vanDerWaalsMethod`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1923``
+* ``cpmdc:CommonMethodSpec.relativityMethod`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1924``
 * ``cpmdc:CommonMethodSpec.vanDerWaalsS6`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1925``
 * ``cpmdc:Smearing.kind`` -- ``Kind``, default ``none``; ``schema/Potentials.capnp:1929``
 * ``cpmdc:Smearing.widthEv`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1930``
 * ``cpmdc:MetatomicParams.modelPath`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1946``
-* ``cpmdc:MetatomicParams.device`` -- ``Text``, default ``cpu``; ``schema/Potentials.capnp:1947``
-* ``cpmdc:MetatomicParams.extensionsDirectory`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1948``
+* ``cpmdc:MetatomicParams.device`` -- ``Text``, default ``"cpu"``; ``schema/Potentials.capnp:1947``
+* ``cpmdc:MetatomicParams.extensionsDirectory`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1948``
 * ``cpmdc:MetatomicParams.checkConsistency`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1949``
 * ``cpmdc:MetatomicParams.uncertaintyThreshold`` -- ``Float64``, default ``-1.0``; ``schema/Potentials.capnp:1950``
-* ``cpmdc:MetatomicParams.dtypeOverride`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1951``
+* ``cpmdc:MetatomicParams.dtypeOverride`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1951``
 * ``cpmdc:MetatomicParams.outputs`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1952``
 * ``cpmdc:Output.name`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1959``
 * ``cpmdc:Output.perAtom`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:1960``
 * ``cpmdc:Output.explicitGradients`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1961``
 * ``cpmdc:UmaParams.modelPath`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1971``
-* ``cpmdc:UmaParams.taskName`` -- ``Text``, default ``omol``; ``schema/Potentials.capnp:1972``
-* ``cpmdc:UmaParams.device`` -- ``Text``, default ``cpu``; ``schema/Potentials.capnp:1973``
+* ``cpmdc:UmaParams.taskName`` -- ``Text``, default ``"omol"``; ``schema/Potentials.capnp:1972``
+* ``cpmdc:UmaParams.device`` -- ``Text``, default ``"cpu"``; ``schema/Potentials.capnp:1973``
 * ``cpmdc:UmaParams.charge`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1974``
 * ``cpmdc:UmaParams.spin`` -- ``Int32``, default ``1``; ``schema/Potentials.capnp:1975``
 * ``cpmdc:UmaParams.cutoff`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:1976``
 * ``cpmdc:UmaParams.maxNeighbors`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:1977``
-* ``cpmdc:LammpsParams.unitsStyle`` -- ``Text``, default ``metal``; ``schema/Potentials.capnp:1989``
-* ``cpmdc:LammpsParams.atomStyle`` -- ``Text``, default ``atomic``; ``schema/Potentials.capnp:1990``
-* ``cpmdc:LammpsParams.pairStyle`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1991``
+* ``cpmdc:LammpsParams.unitsStyle`` -- ``Text``, default ``"metal"``; ``schema/Potentials.capnp:1989``
+* ``cpmdc:LammpsParams.atomStyle`` -- ``Text``, default ``"atomic"``; ``schema/Potentials.capnp:1990``
+* ``cpmdc:LammpsParams.pairStyle`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1991``
 * ``cpmdc:LammpsParams.pairCoeffs`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1992``
 * ``cpmdc:LammpsParams.typeToAtomicNumber`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1993``
 * ``cpmdc:LammpsParams.masses`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1994``
 * ``cpmdc:LammpsParams.newtonPair`` -- ``Bool``, default ``true``; ``schema/Potentials.capnp:1995``
-* ``cpmdc:LammpsParams.boundary`` -- ``Text``, default ``p p p``; ``schema/Potentials.capnp:1996``
+* ``cpmdc:LammpsParams.boundary`` -- ``Text``, default ``"p p p"``; ``schema/Potentials.capnp:1996``
 * ``cpmdc:LammpsParams.extraSetup`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:1997``
-* ``cpmdc:LammpsParams.suffix`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:1998``
-* ``cpmdc:NWChemDplotStanza.title`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2004``
-* ``cpmdc:NWChemDplotStanza.gaussianCube`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2005``
-* ``cpmdc:NWChemDplotStanza.civecs`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2006``
+* ``cpmdc:LammpsParams.suffix`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:1998``
+* ``cpmdc:NWChemDplotStanza.title`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2004``
+* ``cpmdc:NWChemDplotStanza.gaussianCube`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2005``
+* ``cpmdc:NWChemDplotStanza.civecs`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2006``
 * ``cpmdc:NWChemDplotStanza.limitXyz`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2007``
-* ``cpmdc:NWChemDplotStanza.spin`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2008``
+* ``cpmdc:NWChemDplotStanza.spin`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2008``
 * ``cpmdc:NWChemDplotStanza.orbitals`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2009``
-* ``cpmdc:NWChemDplotStanza.output`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2010``
+* ``cpmdc:NWChemDplotStanza.output`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2010``
 * ``cpmdc:NWChemDplotStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2011``
 * ``cpmdc:NWChemEspStanza.recalculate`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2017``
 * ``cpmdc:NWChemEspStanza.rangeFactor`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2018``
@@ -3788,13 +3828,13 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:CPMDPathSection.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2069``
 * ``cpmdc:CPMDTddftSection.states`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2075``
 * ``cpmdc:CPMDTddftSection.tammDancoff`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2076``
-* ``cpmdc:CPMDTddftSection.diagonalizer`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2077``
+* ``cpmdc:CPMDTddftSection.diagonalizer`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2077``
 * ``cpmdc:CPMDTddftSection.convergence`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2078``
 * ``cpmdc:CPMDTddftSection.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2079``
 * ``cpmdc:NWChemQmdStanza.nstepNucl`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2085``
 * ``cpmdc:NWChemQmdStanza.dtNucl`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2086``
 * ``cpmdc:NWChemQmdStanza.targTemp`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2087``
-* ``cpmdc:NWChemQmdStanza.thermostat`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2088``
+* ``cpmdc:NWChemQmdStanza.thermostat`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2088``
 * ``cpmdc:NWChemQmdStanza.thermostatParameter`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2089``
 * ``cpmdc:NWChemQmdStanza.randomSeed`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2090``
 * ``cpmdc:NWChemQmdStanza.comStep`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2091``
@@ -3882,10 +3922,10 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemMetadynamicsStanza.cvs`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2252``
 * ``cpmdc:NWChemMetadynamicsStanza.tempered`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2253``
 * ``cpmdc:NWChemMetadynamicsStanza.boundary`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2254``
-* ``cpmdc:NWChemMetadynamicsStanza.potentialFilename`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2255``
+* ``cpmdc:NWChemMetadynamicsStanza.potentialFilename`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2255``
 * ``cpmdc:NWChemMetadynamicsStanza.printShift`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2256``
 * ``cpmdc:NWChemMetadynamicsStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2257``
-* ``cpmdc:NWChemCellOptimizeStanza.cellName`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2264``
+* ``cpmdc:NWChemCellOptimizeStanza.cellName`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2264``
 * ``cpmdc:NWChemCellOptimizeStanza.strategy`` -- ``Strategy``, default ``unspecified``; ``schema/Potentials.capnp:2265``
 * ``cpmdc:NWChemCellOptimizeStanza.optimizeLattice`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2266``
 * ``cpmdc:NWChemCellOptimizeStanza.optimizeLatticeVectors`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2267``
@@ -3899,9 +3939,9 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemRismStanza.lambda`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2286``
 * ``cpmdc:NWChemRismStanza.diis`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2287``
 * ``cpmdc:NWChemRismStanza.ngrid`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2288``
-* ``cpmdc:NWChemRismStanza.closure`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2289``
-* ``cpmdc:NWChemRismStanza.vdwRule`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2290``
-* ``cpmdc:NWChemRismStanza.vdwParameters`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2291``
+* ``cpmdc:NWChemRismStanza.closure`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2289``
+* ``cpmdc:NWChemRismStanza.vdwRule`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2290``
+* ``cpmdc:NWChemRismStanza.vdwParameters`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2291``
 * ``cpmdc:NWChemRismStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2292``
 * ``cpmdc:NWChemDimQmStanza.frequency`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2298``
 * ``cpmdc:NWChemDimQmStanza.algorithm`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2299``
@@ -3937,8 +3977,8 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemEtransStanza.tol2e`` -- ``Float64``, default ``0.0``; ``schema/Potentials.capnp:2355``
 * ``cpmdc:NWChemEtransStanza.fock`` -- ``NWChemToggle``, default ``unspecified``; ``schema/Potentials.capnp:2356``
 * ``cpmdc:NWChemEtransStanza.fmo`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2357``
-* ``cpmdc:NWChemEtransStanza.vectorsReactant`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2358``
-* ``cpmdc:NWChemEtransStanza.vectorsProduct`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2359``
+* ``cpmdc:NWChemEtransStanza.vectorsReactant`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2358``
+* ``cpmdc:NWChemEtransStanza.vectorsProduct`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2359``
 * ``cpmdc:NWChemEtransStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2360``
 * ``cpmdc:NWChemStringStanza.nbeads`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2366``
 * ``cpmdc:NWChemStringStanza.maxiter`` -- ``Int32``, default ``0``; ``schema/Potentials.capnp:2367``
@@ -3953,7 +3993,7 @@ when rgconf has none, ``abi`` for ABI bookkeeping) and the eOn option
 * ``cpmdc:NWChemStringStanza.hasmiddle`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2376``
 * ``cpmdc:NWChemStringStanza.impose`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2377``
 * ``cpmdc:NWChemStringStanza.reset`` -- ``Bool``, default ``false``; ``schema/Potentials.capnp:2378``
-* ``cpmdc:NWChemStringStanza.xyzPath`` -- ``Text``, default ``(no source default)``; ``schema/Potentials.capnp:2379``
+* ``cpmdc:NWChemStringStanza.xyzPath`` -- ``Text``, default ``""``; ``schema/Potentials.capnp:2379``
 * ``cpmdc:NWChemStringStanza.mode`` -- ``Mode``, default ``unspecified``; ``schema/Potentials.capnp:2380``
 * ``cpmdc:NWChemStringStanza.directives`` -- ``List``, default ``(no source default)``; ``schema/Potentials.capnp:2381``
 * ``cpmdc:NWChemCdftConstraint.firstAtomStart`` -- ``Int32``, default ``(no source default)``; ``schema/Potentials.capnp:2392``

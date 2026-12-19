@@ -17,6 +17,28 @@ def test_abi_version_matches_header():
     assert abi_version() == ABI
 
 
+def test_bad_profile_and_interior_nul_are_value_errors():
+    import pytest
+
+    with pytest.raises(ValueError):
+        resolve_ini("not-a-profile", "", "x.ini")
+    with pytest.raises(ValueError, match="NUL"):
+        resolve_ini("eonLegacyIni", "a\0b", "x.ini")
+
+
+def test_argv_must_be_a_sequence_of_strings():
+    import pytest
+
+    with pytest.raises(TypeError):
+        resolve_toml_with_cli("gpridgeLegacyToml", "", "--max-iterations")
+    from rgconf import _encode_c_str
+
+    with pytest.raises(ValueError, match="NUL"):
+        _encode_c_str("a\0b", "text")
+    with pytest.raises(TypeError):
+        _encode_c_str(1, "profile")
+
+
 def test_resolve_ini_reads_optimizer_force():
     text = "[Optimizer]\nconverged_force = 0.03\n"
     body = resolve_ini("eonLegacyIni", text, "client.ini")

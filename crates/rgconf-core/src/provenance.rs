@@ -9,14 +9,18 @@
 
 use crate::edit::ParamEdit;
 use crate::error::Error;
-use crate::resolve::Resolution;
+use crate::redact::is_secret_key;
+use crate::resolve::{Resolution, ResolvedField};
 use crate::sbom::Component;
+use crate::value::ParamValue;
 use rfc9162_log::{AuthenticatedLog, Store};
 use rfc9162_tiles::layout::MAX_ENTRY_LEN;
 use rfc9162_tiles::MemoryStore;
 use std::sync::Arc;
 
-pub const LEAF_MAGIC: &str = "rgconf-leaf/v1\n";
+/// Length-prefixed leaf framing. v1 separated kind, key, and body with newlines,
+/// so a newline in any field aliased a different record.
+pub const LEAF_MAGIC: &str = "rgconf-leaf/v2\n";
 
 /// Generic patches `stackhands/rfc9162` v0.11.0 needs before rgconf can drop
 /// these stubs. None of them are implemented here.
@@ -89,22 +93,22 @@ impl ProvenanceLog {
     }
 
     pub fn append_config(&mut self, resolution: &Resolution) -> Result<u64, Error> {
-        let profile = format!("profile {}", resolution.profile.name());
-        let mut last = self.append_record("config", "profile", profile.as_bytes())?;
-        for (key, field) in &resolution.fields {
-            let body = format!("{} [{}]", field.value, field.status.name());
-            last = self.append_record("config", key, body.as_bytes())?;
+        let mut profile_body = Vec::new();
+        push_len_bytes(&mut profile_body, resolution.profile.name().as_bytes());
+        let mut last = self.append_record("config", "profile", &profile_body)?;
+        // Key order is part of the Merkle root. Sort explicitly so a HashMap
+        // (or any other unordered map) cannot change the leaf sequence.
+        let mut fields: Vec<(&String, &ResolvedField)> = resolution.fields.iter().collect();
+        fields.sort_by(|left, right| left.0.cmp(right.0));
+        for (key, field) in fields {
+            let body = config_field_body(key, field);
+            last = self.append_record("config", key, &body)?;
         }
         Ok(last)
     }
 
     pub fn append_sbom(&mut self, components: &[Component]) -> Result<u64, Error> {
-        let mut body = String::new();
-        for component in components {
-            body.push_str(&component.purl);
-            body.push('\n');
-        }
-        self.append_record("sbom", "cyclonedx", body.as_bytes())
+        self.append_record("sbom", "cyclonedx", &sbom_body(components))
     }
 
     pub fn append_archive(&mut self, name: &str, digest: &[u8]) -> Result<u64, Error> {
@@ -112,18 +116,15 @@ impl ProvenanceLog {
     }
 
     pub fn append_edit(&mut self, edit: &ParamEdit) -> Result<u64, Error> {
-        let body = format!(
-            "{} {} -> {} via {}",
-            edit.key,
-            edit.previous,
-            edit.next,
-            edit.origin.name()
-        );
-        self.append_record("edit", &edit.key, body.as_bytes())
+        self.append_record("edit", &edit.key, &edit_body(edit))
     }
 
     pub fn root_matches_rfc9162(&self) -> bool {
         self.store.root() == rfc9162::root(&self.hashes)
+    }
+
+    pub fn root_hex(&self) -> String {
+        rfc9162::hex(&rfc9162::root(&self.hashes))
     }
 
     pub fn inclusion_ok(&self, index: usize) -> bool {
@@ -133,13 +134,7 @@ impl ProvenanceLog {
         let Some(path) = rfc9162::inclusion_proof(&self.hashes, index) else {
             return false;
         };
-        rfc9162::verify_inclusion(
-            leaf,
-            index,
-            self.hashes.len(),
-            &path,
-            &rfc9162::hex(&rfc9162::root(&self.hashes)),
-        )
+        rfc9162::verify_inclusion(leaf, index, self.hashes.len(), &path, &self.root_hex())
     }
 
     pub fn len(&self) -> usize {
@@ -189,32 +184,241 @@ impl SharedAppend for ProvenanceLog {
 
 pub fn record_bytes(kind: &str, key: &str, body: &[u8]) -> Vec<u8> {
     let mut out = LEAF_MAGIC.as_bytes().to_vec();
-    out.extend_from_slice(kind.as_bytes());
-    out.push(b'\n');
-    out.extend_from_slice(key.as_bytes());
-    out.push(b'\n');
-    out.extend_from_slice(body);
+    push_len_bytes(&mut out, kind.as_bytes());
+    push_len_bytes(&mut out, key.as_bytes());
+    push_len_bytes(&mut out, body);
     out
 }
 
+fn push_len_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
+    // `usize` fits in `u64` on every platform this crate targets, so the
+    // length prefix is the exact byte count and cannot alias a shorter field.
+    out.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
+    out.extend_from_slice(bytes);
+}
+
+fn take_len(input: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (len_bytes, rest) = input.split_at_checked(8)?;
+    let mut buf = [0u8; 8];
+    buf.copy_from_slice(len_bytes);
+    let len = usize::try_from(u64::from_be_bytes(buf)).ok()?;
+    let (field, rest) = rest.split_at_checked(len)?;
+    Some((field, rest))
+}
+
 fn leaf_keys(entry: &[u8]) -> Vec<Vec<u8>> {
-    let text = String::from_utf8_lossy(entry);
-    let mut lines = text.lines();
-    let _magic = lines.next();
-    let kind = match lines.next() {
-        Some(line) => line,
-        None => "unknown",
+    let unknown = || vec![b"kind=unknown".to_vec(), b"param=".to_vec()];
+    let Some(rest) = entry.strip_prefix(LEAF_MAGIC.as_bytes()) else {
+        return unknown();
     };
-    let key = match lines.next() {
-        Some(line) => line,
-        None => "",
+    let Some((kind, rest)) = take_len(rest) else {
+        return unknown();
     };
+    let Some((key, _)) = take_len(rest) else {
+        return unknown();
+    };
+    let kind = String::from_utf8_lossy(kind);
+    let key = String::from_utf8_lossy(key);
     vec![
         format!("kind={kind}").into_bytes(),
         format!("param={key}").into_bytes(),
     ]
 }
 
+fn config_field_body(key: &str, field: &ResolvedField) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_len_bytes(&mut out, field.status.name().as_bytes());
+    push_len_bytes(&mut out, field.layer.name().as_bytes());
+    if is_secret_key(key) {
+        push_len_bytes(&mut out, b"redacted");
+        push_len_bytes(&mut out, b"redacted");
+        return out;
+    }
+    out.extend_from_slice(&encode_value(&field.value));
+    out
+}
+
+fn encode_value(value: &ParamValue) -> Vec<u8> {
+    let mut out = Vec::new();
+    match value {
+        ParamValue::Unset => push_len_bytes(&mut out, b"unset"),
+        ParamValue::Bool(bit) => {
+            push_len_bytes(&mut out, b"bool");
+            push_len_bytes(&mut out, if *bit { b"true" } else { b"false" });
+        }
+        ParamValue::Int(number) => {
+            push_len_bytes(&mut out, b"int");
+            push_len_bytes(&mut out, number.to_string().as_bytes());
+        }
+        ParamValue::Uint(number) => {
+            push_len_bytes(&mut out, b"uint");
+            push_len_bytes(&mut out, number.to_string().as_bytes());
+        }
+        ParamValue::Float(number) => {
+            push_len_bytes(&mut out, b"float");
+            push_len_bytes(&mut out, canonical_f64(*number).as_bytes());
+        }
+        ParamValue::Text(text) => {
+            push_len_bytes(&mut out, b"text");
+            push_len_bytes(&mut out, text.as_bytes());
+        }
+        ParamValue::IntList(items) => {
+            push_len_bytes(&mut out, b"intlist");
+            push_counted(&mut out, items.len());
+            for item in items {
+                push_len_bytes(&mut out, item.to_string().as_bytes());
+            }
+        }
+        ParamValue::FloatList(items) => {
+            push_len_bytes(&mut out, b"floatlist");
+            push_counted(&mut out, items.len());
+            for item in items {
+                push_len_bytes(&mut out, canonical_f64(*item).as_bytes());
+            }
+        }
+        ParamValue::TextList(items) => {
+            push_len_bytes(&mut out, b"textlist");
+            push_counted(&mut out, items.len());
+            for item in items {
+                push_len_bytes(&mut out, item.as_bytes());
+            }
+        }
+    }
+    out
+}
+
+fn push_counted(out: &mut Vec<u8>, count: usize) {
+    push_len_bytes(out, count.to_string().as_bytes());
+}
+
+/// Finite values use IEEE-754 bit hex. `-0.0` collapses to `+0`, and every
+/// NaN payload collapses to `nan`, so Display spelling cannot move the root.
+fn canonical_f64(value: f64) -> String {
+    if value.is_nan() {
+        return "nan".to_string();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-inf".to_string()
+        } else {
+            "inf".to_string()
+        };
+    }
+    let canonical = if value == 0.0 { 0.0 } else { value };
+    format!("0x{:016x}", canonical.to_bits())
+}
+
+fn sbom_body(components: &[Component]) -> Vec<u8> {
+    let mut order: Vec<usize> = (0..components.len()).collect();
+    order.sort_by(|&left, &right| {
+        let a = &components[left];
+        let b = &components[right];
+        (&a.purl, &a.name, &a.version).cmp(&(&b.purl, &b.name, &b.version))
+    });
+    let mut body = Vec::new();
+    for index in order {
+        let component = &components[index];
+        push_len_bytes(&mut body, component.purl.as_bytes());
+        push_len_bytes(&mut body, component.name.as_bytes());
+        push_len_bytes(&mut body, component.version.as_bytes());
+    }
+    body
+}
+
+fn edit_body(edit: &ParamEdit) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_len_bytes(&mut out, edit.key.as_bytes());
+    if is_secret_key(&edit.key) {
+        push_len_bytes(&mut out, b"redacted");
+        push_len_bytes(&mut out, b"redacted");
+    } else {
+        push_len_bytes(&mut out, edit.previous.as_bytes());
+        push_len_bytes(&mut out, edit.next.as_bytes());
+    }
+    push_len_bytes(&mut out, edit.origin.name().as_bytes());
+    for action in &edit.actions {
+        push_len_bytes(&mut out, action.name().as_bytes());
+    }
+    out
+}
+
 fn log_error(err: rfc9162_log::Error) -> Error {
     Error::message(format!("rfc9162 log: {err}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{canonical_f64, record_bytes, sbom_body};
+    use crate::sbom::Component;
+
+    #[test]
+    fn newline_in_kind_or_key_does_not_alias_another_leaf() {
+        let left = record_bytes("config", "a\nb", b"c");
+        let right = record_bytes("config\na", "b", b"c");
+        assert_ne!(left, right);
+        let purl_newline = sbom_body(&[
+            Component {
+                name: "a".into(),
+                version: "1".into(),
+                purl: "pkg:generic/a\nb".into(),
+            },
+            Component {
+                name: "c".into(),
+                version: "1".into(),
+                purl: "pkg:generic/c".into(),
+            },
+        ]);
+        let split = sbom_body(&[
+            Component {
+                name: "a".into(),
+                version: "1".into(),
+                purl: "pkg:generic/a".into(),
+            },
+            Component {
+                name: "b".into(),
+                version: "1".into(),
+                purl: "pkg:generic/c".into(),
+            },
+        ]);
+        assert_ne!(purl_newline, split);
+    }
+
+    #[test]
+    fn negative_zero_and_nan_payloads_share_one_spelling() {
+        assert_eq!(canonical_f64(0.0), canonical_f64(-0.0));
+        assert_eq!(
+            canonical_f64(f64::NAN),
+            canonical_f64(f64::from_bits(0x7ff8_0000_0000_0001))
+        );
+        assert_ne!(canonical_f64(1.0), canonical_f64(-1.0));
+    }
+
+    #[test]
+    fn sbom_component_order_does_not_change_the_leaf() {
+        let forward = sbom_body(&[
+            Component {
+                name: "b".into(),
+                version: "2".into(),
+                purl: "pkg:cargo/b@2".into(),
+            },
+            Component {
+                name: "a".into(),
+                version: "1".into(),
+                purl: "pkg:cargo/a@1".into(),
+            },
+        ]);
+        let backward = sbom_body(&[
+            Component {
+                name: "a".into(),
+                version: "1".into(),
+                purl: "pkg:cargo/a@1".into(),
+            },
+            Component {
+                name: "b".into(),
+                version: "2".into(),
+                purl: "pkg:cargo/b@2".into(),
+            },
+        ]);
+        assert_eq!(forward, backward);
+    }
 }

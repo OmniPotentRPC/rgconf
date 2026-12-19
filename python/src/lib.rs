@@ -8,7 +8,20 @@ fn abi_version() -> u32 {
     rgconf::ABI_VERSION
 }
 
+fn no_nul<'a>(what: &str, value: &'a str) -> PyResult<&'a str> {
+    if value.as_bytes().contains(&0) {
+        Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "{what} contains an interior NUL byte"
+        )))
+    } else {
+        Ok(value)
+    }
+}
+
 fn resolution(profile: &str, text: &str, path: &str) -> PyResult<rgconf::Resolution> {
+    let profile = no_nul("profile", profile)?;
+    let text = no_nul("text", text)?;
+    let path = no_nul("path", path)?;
     let profile = Profile::parse(profile)
         .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
     let mut resolver = Resolver::new(profile);
@@ -24,6 +37,9 @@ fn resolution(profile: &str, text: &str, path: &str) -> PyResult<rgconf::Resolut
 }
 
 fn resolution_toml(profile: &str, text: &str, path: &str) -> PyResult<rgconf::Resolution> {
+    let profile = no_nul("profile", profile)?;
+    let text = no_nul("text", text)?;
+    let path = no_nul("path", path)?;
     let profile = Profile::parse(profile)
         .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
     let mut resolver = Resolver::new(profile);
@@ -78,6 +94,12 @@ fn resolve_toml_with_cli_json(
     argv: Vec<String>,
     path: &str,
 ) -> PyResult<String> {
+    let profile = no_nul("profile", profile)?;
+    let text = no_nul("text", text)?;
+    let path = no_nul("path", path)?;
+    for arg in &argv {
+        no_nul("argv", arg)?;
+    }
     let profile = Profile::parse(profile)
         .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
     let mut resolver = Resolver::new(profile);
@@ -99,6 +121,9 @@ fn resolve_toml_with_cli_json(
 
 #[pyfunction]
 fn resolve_json_fields_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    let profile = no_nul("profile", profile)?;
+    let text = no_nul("text", text)?;
+    let path = no_nul("path", path)?;
     let profile = Profile::parse(profile)
         .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
     let mut resolver = Resolver::new(profile);
@@ -122,6 +147,7 @@ fn catalog_json() -> PyResult<String> {
 
 #[pyfunction]
 fn profile_defaults_json(profile: &str) -> PyResult<String> {
+    let profile = no_nul("profile", profile)?;
     let profile = Profile::parse(profile)
         .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
     let res = Resolver::new(profile)
@@ -132,6 +158,9 @@ fn profile_defaults_json(profile: &str) -> PyResult<String> {
 
 #[pyfunction]
 fn resolve_lineb_ini_fields_json(profile: &str, text: &str, path: &str) -> PyResult<String> {
+    let profile = no_nul("profile", profile)?;
+    let text = no_nul("text", text)?;
+    let path = no_nul("path", path)?;
     let resolve = || -> Result<rgconf::Resolution, rgconf::Error> {
         let mut resolver = Resolver::new(Profile::parse(profile)?);
         resolver.merge_assignments(

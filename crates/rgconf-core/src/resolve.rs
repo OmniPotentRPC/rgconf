@@ -267,12 +267,17 @@ impl Resolver {
     }
 
     pub fn apply_assignment(resolution: &mut Resolution, hit: &Assignment) -> Result<(), Error> {
-        let backup = resolution.fields.get(&hit.key).cloned();
-        apply_user(&mut resolution.fields, ConfigLayer::LiveRuntimeEdit, hit)?;
-        if let Err(err) = validate::validate_for_profile(&resolution.fields, resolution.profile) {
-            if let Some(previous) = backup {
-                resolution.fields.insert(hit.key.clone(), previous);
-            }
+        let backup = resolution.fields.clone();
+        if let Err(err) = apply_user(&mut resolution.fields, ConfigLayer::LiveRuntimeEdit, hit) {
+            resolution.fields = backup;
+            return Err(err);
+        }
+        // Live edits must refresh derived fields before validation, then restore
+        // every field if the new state is rejected.
+        if let Err(err) = apply_formulas(&mut resolution.fields, resolution.profile)
+            .and_then(|()| validate::validate_for_profile(&resolution.fields, resolution.profile))
+        {
+            resolution.fields = backup;
             return Err(err);
         }
         Ok(())
@@ -376,6 +381,11 @@ fn apply_user(
     let field = fields
         .get_mut(&hit.key)
         .ok_or_else(|| Error::message(format!("missing field {}", hit.key)))?;
+    // Refine aliases are applied after direct assignments. A later, lower
+    // layer must not clobber a value a higher layer already won.
+    if is_user(field.status) && layer < field.layer {
+        return Ok(());
+    }
     if field.layer == layer && is_user(field.status) && layer != ConfigLayer::LiveRuntimeEdit {
         if !field.value.agrees(&hit.value) {
             return Err(Error::message(format!(
@@ -706,7 +716,8 @@ fn formula(
         }
         _ if key == "potential.plugin.pluginName" && profile == Profile::EonLegacyIni => {
             let arm = fields.get("potential.arm")?;
-            if arm.value == ParamValue::Text("plugin".into()) && arm.via == "[Potential] potential"
+            if arm.value == ParamValue::Text("plugin".into())
+                && via_lists(&arm.via, "[Potential] potential")
             {
                 Some((
                     ParamValue::Text("nwchemc".into()),
@@ -805,6 +816,10 @@ fn number_of(fields: &BTreeMap<String, ResolvedField>, key: &str) -> Option<f64>
         ParamValue::Uint(number) => Some(number as f64),
         _ => None,
     }
+}
+
+fn via_lists(via: &str, token: &str) -> bool {
+    via.split(',').any(|part| part.trim() == token)
 }
 
 fn sibling_key(key: &str, from: &str, to: &str) -> Option<String> {

@@ -3,6 +3,7 @@
   "@type": "SoftwareSourceCode",
   "name": "rgconf",
   "version": "0.6.0",
+  "datePublished": "2026-12-18",
   "description": "Single-source Cap'n Proto configuration schema (15 bundled schemas, 1,602 parameters across 41 domains), 8-layer deterministic parameter resolver with 6 compatibility profiles and CODATA 2018 units, and RFC 9162 provenance logging for Rust, C11 ABI 0.2.0, Python, Meson, and CLI.",
   "license": "https://spdx.org/licenses/MIT",
   "codeRepository": "https://github.com/OmniPotentRPC/rgconf",

@@ -32,6 +32,24 @@ impl Located {
 
 impl fmt::Display for Located {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if crate::redact::is_secret_key(&self.key) {
+            return write!(
+                f,
+                "{}:{}:{}: {}: redacted",
+                self.path, self.line, self.column, self.key
+            );
+        }
+        if crate::redact::text_names_secret(&self.message) {
+            return write!(
+                f,
+                "{}:{}:{}: {}: {}",
+                self.path,
+                self.line,
+                self.column,
+                self.key,
+                crate::redact::redact_secret_text(&self.message)
+            );
+        }
         write!(
             f,
             "{}:{}:{}: {}: {}",
@@ -76,7 +94,13 @@ impl fmt::Display for Error {
             Self::UpstreamPatch { function, detail } => {
                 write!(f, "upstream patch needed for `{function}`: {detail}")
             }
-            Self::Message(text) => write!(f, "{text}"),
+            Self::Message(text) => {
+                if crate::redact::text_names_secret(text) {
+                    write!(f, "{}", crate::redact::redact_secret_text(text))
+                } else {
+                    write!(f, "{text}")
+                }
+            }
         }
     }
 }

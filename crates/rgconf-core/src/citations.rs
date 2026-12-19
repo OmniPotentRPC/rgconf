@@ -38,7 +38,7 @@ pub const ENTRIES: [CitationEntry; 2] = [
         label: "rgconf",
         doi: "",
         citation: "Goswami, rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance (https://rgconf.rgoswami.me)",
-        bibtex: "@software{goswami_rgconf,\n  author = {Goswami, Rohit},\n  title  = {rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},\n  year   = {2026},\n  url    = {https://github.com/OmniPotentRPC/rgconf}\n}",
+        bibtex: "@software{goswami_rgconf_2026,\n  author       = {Goswami, Rohit},\n  title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},\n  version      = {0.6.0},\n  year         = {2026},\n  month        = dec,\n  license      = {MIT},\n  url          = {https://rgconf.rgoswami.me},\n  repository   = {https://github.com/OmniPotentRPC/rgconf}\n}",
         own: true,
         always: true,
     },

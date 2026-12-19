@@ -52,6 +52,24 @@ def _load_c_abi():
     return None
 
 
+def _encode_c_str(value: str, what: str) -> bytes:
+    if not isinstance(value, str):
+        raise TypeError(f"{what} must be a str")
+    raw = value.encode("utf-8")
+    if b"\0" in raw:
+        raise ValueError(f"{what} contains an interior NUL byte")
+    return raw
+
+
+def _raise_abi_error(lib, out, fallback: str) -> None:
+    lib.rgconf_last_error.restype = ctypes.c_char_p
+    err = lib.rgconf_last_error()
+    message = err.decode() if err else fallback
+    if out:
+        lib.rgconf_free(out)
+    raise ValueError(message)
+
+
 def abi_version() -> int:
     try:
         from rgconf._core import abi_version as native
@@ -106,7 +124,10 @@ def resolve_toml_with_cli(
 ) -> dict:
     """Return detailed TOML resolution layered with CLI flag overrides."""
     cite("rgconf_software")
+    if isinstance(argv, (str, bytes)):
+        raise TypeError("argv must be a list or tuple of str")
     args_list = list(argv)
+    encoded_args = [_encode_c_str(arg, "argv") for arg in args_list]
     try:
         from rgconf import _core
     except ImportError:
@@ -116,8 +137,8 @@ def resolve_toml_with_cli(
     lib = _load_c_abi()
     if lib is None:
         raise RuntimeError("neither rgconf._core nor librgconf_c_abi is available")
-    c_argv_type = ctypes.c_char_p * len(args_list)
-    c_argv = c_argv_type(*(arg.encode() for arg in args_list))
+    c_argv_type = ctypes.c_char_p * len(encoded_args)
+    c_argv = c_argv_type(*encoded_args)
     lib.rgconf_resolve_toml_with_cli_json.argtypes = [
         ctypes.c_char_p,
         ctypes.c_char_p,
@@ -130,19 +151,17 @@ def resolve_toml_with_cli(
     lib.rgconf_free.argtypes = [ctypes.c_char_p]
     out = ctypes.c_char_p()
     code = lib.rgconf_resolve_toml_with_cli_json(
-        profile.encode(),
-        text.encode(),
-        path.encode(),
-        len(args_list),
-        c_argv if args_list else None,
+        _encode_c_str(profile, "profile"),
+        _encode_c_str(text, "text"),
+        _encode_c_str(path, "path"),
+        len(encoded_args),
+        c_argv if encoded_args else None,
         ctypes.byref(out),
     )
-    if code != 0:
-        lib.rgconf_last_error.restype = ctypes.c_char_p
-        err = lib.rgconf_last_error()
-        raise RuntimeError(err.decode() if err else "resolve_toml_with_cli failed")
+    if code != 0 or not out:
+        _raise_abi_error(lib, out, "resolve_toml_with_cli failed")
     try:
-        return json.loads(out.value.decode() if out.value is not None else "{}")
+        return json.loads(out.value.decode())
     finally:
         if out:
             lib.rgconf_free(out)
@@ -169,12 +188,10 @@ def catalog() -> dict:
     lib.rgconf_free.argtypes = [ctypes.c_char_p]
     out = ctypes.c_char_p()
     code = lib.rgconf_catalog_json(ctypes.byref(out))
-    if code != 0:
-        lib.rgconf_last_error.restype = ctypes.c_char_p
-        err = lib.rgconf_last_error()
-        raise RuntimeError(err.decode() if err else "catalog failed")
+    if code != 0 or not out:
+        _raise_abi_error(lib, out, "catalog failed")
     try:
-        return json.loads(out.value.decode() if out.value is not None else "{}")
+        return json.loads(out.value.decode())
     finally:
         if out:
             lib.rgconf_free(out)
@@ -198,13 +215,11 @@ def profile_defaults(profile: str) -> dict:
     lib.rgconf_profile_defaults_json.restype = ctypes.c_int
     lib.rgconf_free.argtypes = [ctypes.c_char_p]
     out = ctypes.c_char_p()
-    code = lib.rgconf_profile_defaults_json(profile.encode(), ctypes.byref(out))
-    if code != 0:
-        lib.rgconf_last_error.restype = ctypes.c_char_p
-        err = lib.rgconf_last_error()
-        raise RuntimeError(err.decode() if err else "profile defaults failed")
+    code = lib.rgconf_profile_defaults_json(_encode_c_str(profile, "profile"), ctypes.byref(out))
+    if code != 0 or not out:
+        _raise_abi_error(lib, out, "profile defaults failed")
     try:
-        return json.loads(out.value.decode() if out.value is not None else "{}")
+        return json.loads(out.value.decode())
     finally:
         if out:
             lib.rgconf_free(out)
@@ -237,18 +252,15 @@ def _resolve(function, profile, text, path):
     lib.rgconf_free.argtypes = [ctypes.c_char_p]
     out = ctypes.c_char_p()
     code = native(
-        profile.encode(),
-        text.encode(),
-        path.encode(),
+        _encode_c_str(profile, "profile"),
+        _encode_c_str(text, "text"),
+        _encode_c_str(path, "path"),
         ctypes.byref(out),
     )
-    if code != 0:
-        lib.rgconf_last_error.restype = ctypes.c_char_p
-        err = lib.rgconf_last_error()
-        message = err.decode() if err else "resolve failed"
-        raise RuntimeError(message)
+    if code != 0 or not out:
+        _raise_abi_error(lib, out, "resolve failed")
     try:
-        return out.value.decode() if out.value is not None else ""
+        return out.value.decode()
     finally:
         if out:
             lib.rgconf_free(out)

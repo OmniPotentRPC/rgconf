@@ -11,36 +11,72 @@ pub struct Component {
 }
 
 /// Read a CycloneDX JSON document. Every component with a purl is kept,
-/// including cargo and generic purls.
+/// including cargo and generic purls, the metadata root, and nested components.
 pub fn parse_cyclonedx(text: &str) -> Result<Vec<Component>, Error> {
     let value: Value =
         serde_json::from_str(text).map_err(|err| Error::message(format!("cyclonedx: {err}")))?;
-    let Some(components) = value.get("components").and_then(Value::as_array) else {
-        return Ok(Vec::new());
-    };
+    let mut stack: Vec<&Value> = Vec::new();
+    if let Some(components) = value.get("components").and_then(Value::as_array) {
+        stack.extend(components.iter().rev());
+    }
+    if let Some(component) = value.pointer("/metadata/component") {
+        stack.push(component);
+    }
     let mut out = Vec::new();
-    for component in components {
+    while let Some(component) = stack.pop() {
+        if let Some(children) = component.get("components").and_then(Value::as_array) {
+            stack.extend(children.iter().rev());
+        }
         let Some(purl) = component.get("purl").and_then(Value::as_str) else {
             continue;
         };
         if purl.is_empty() {
             continue;
         }
-        let name = component
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let version = component
-            .get("version")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
         out.push(Component {
-            name,
-            version,
+            name: json_text(component.get("name")),
+            version: json_text(component.get("version")),
             purl: purl.to_string(),
         });
     }
     Ok(out)
+}
+
+fn json_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(number)) => number.to_string(),
+        _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_cyclonedx;
+
+    #[test]
+    fn nested_metadata_and_numeric_versions_are_kept() {
+        let text = r#"{
+            "metadata": {"component": {
+                "name": "app",
+                "version": 1,
+                "purl": "pkg:generic/app@1",
+                "components": [
+                    {"name": "inner", "version": "2", "purl": "pkg:cargo/inner@2"}
+                ]
+            }},
+            "components": [
+                {"name": "top", "version": "3", "purl": "pkg:pypi/top@3"},
+                {"name": "skip", "version": "9"}
+            ]
+        }"#;
+        let got = parse_cyclonedx(text).expect("cyclonedx");
+        let purls: Vec<_> = got.iter().map(|item| item.purl.as_str()).collect();
+        assert_eq!(
+            purls,
+            vec!["pkg:generic/app@1", "pkg:cargo/inner@2", "pkg:pypi/top@3"]
+        );
+        assert_eq!(got[0].version, "1");
+        assert_eq!(got[0].name, "app");
+    }
 }

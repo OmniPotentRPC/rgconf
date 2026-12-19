@@ -73,6 +73,7 @@ struct ConvergenceConfig {
     aliases = [
       (format = "ini", section = "Optimizer", key = "max_iterations"),
       (format = "ini", section = "Nudged Elastic Band", key = "max_iterations"),
+      (format = "ini", section = "Saddle Search", key = "max_iterations"),
       (format = "toml", section = "band", key = "max_iterations"),
       (format = "toml", section = "run", key = "max_iterations")
     ],

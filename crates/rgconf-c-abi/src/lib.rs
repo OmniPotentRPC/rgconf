@@ -17,6 +17,8 @@ fn unreachable_empty() -> CString {
     CString::new("").expect("empty C string")
 }
 
+const MAX_CLI_ARGS: usize = 4096;
+
 fn set_error(text: &str) {
     let cleaned = text.replace('\0', " ");
     let value = match CString::new(cleaned) {
@@ -58,7 +60,13 @@ pub extern "C" fn rgconf_abi_version() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn rgconf_last_error() -> *const c_char {
-    LAST_ERROR.with(|slot| slot.borrow().as_ptr())
+    let caught = catch_unwind(AssertUnwindSafe(|| {
+        LAST_ERROR.with(|slot| slot.borrow().as_ptr())
+    }));
+    match caught {
+        Ok(ptr) => ptr,
+        Err(_) => std::ptr::null(),
+    }
 }
 
 #[no_mangle]
@@ -186,15 +194,17 @@ pub extern "C" fn rgconf_resolve_toml_with_cli_json(
         if argc < 0 {
             return Err("argc must be non-negative".to_string());
         }
-        let mut args = Vec::with_capacity(argc as usize);
-        if argc > 0 {
-            if argv.is_null() {
-                return Err("argv is null".to_string());
-            }
-            for i in 0..(argc as usize) {
-                let ptr = unsafe { *argv.add(i) };
-                args.push(c_str(ptr, "argv[i]")?.to_string());
-            }
+        let count = argc as usize;
+        if count > MAX_CLI_ARGS {
+            return Err(format!("argc exceeds {MAX_CLI_ARGS}"));
+        }
+        if count > 0 && argv.is_null() {
+            return Err("argv is null".to_string());
+        }
+        let mut args = Vec::with_capacity(count);
+        for i in 0..count {
+            let ptr = unsafe { *argv.add(i) };
+            args.push(c_str(ptr, "argv[i]")?.to_string());
         }
         let mut resolver = Resolver::new(profile);
         if !text.is_empty() {
@@ -355,30 +365,37 @@ fn resolve_ini_output(
     export_result(result, out_text)
 }
 
+fn fail_export(out_text: *mut *mut c_char, message: &str) -> c_int {
+    if !out_text.is_null() {
+        unsafe {
+            *out_text = std::ptr::null_mut();
+        }
+    }
+    set_error(message);
+    1
+}
+
 fn export_result(
     result: Result<Result<String, String>, Box<dyn std::any::Any + Send>>,
     out_text: *mut *mut c_char,
 ) -> c_int {
     match result {
         Ok(Ok(body)) => {
-            clear_error();
-            unsafe {
-                *out_text = export_text(body);
+            if out_text.is_null() {
+                return fail_export(out_text, "out_text is null");
             }
-            if unsafe { *out_text }.is_null() {
-                set_error("export failed");
-                return 1;
+            clear_error();
+            let exported = export_text(body);
+            if exported.is_null() {
+                return fail_export(out_text, "export failed");
+            }
+            unsafe {
+                *out_text = exported;
             }
             0
         }
-        Ok(Err(err)) => {
-            set_error(&err);
-            1
-        }
-        Err(_) => {
-            set_error("rgconf panicked");
-            1
-        }
+        Ok(Err(err)) => fail_export(out_text, &err),
+        Err(_) => fail_export(out_text, "rgconf panicked"),
     }
 }
 
@@ -401,30 +418,21 @@ pub extern "C" fn rgconf_apply_edit(
         let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
         let key = c_str(key, "key")?;
         let value = c_str(value, "value")?;
+        let origin = match checkpoint {
+            0 => EditOrigin::LiveCall,
+            1 => EditOrigin::CheckpointRestart,
+            _ => return Err("checkpoint must be 0 or 1".to_string()),
+        };
         let mut resolution = Resolver::new(profile)
             .resolve()
             .map_err(|err| err.to_string())?;
-        let parsed = if value == "true" || value == "false" {
-            ParamValue::Bool(value == "true")
-        } else {
-            match value.parse::<i64>() {
-                Ok(number) if number >= 0 && !value.contains('.') => {
-                    ParamValue::Uint(number as u64)
-                }
-                Ok(number) => ParamValue::Int(number),
-                Err(_) => match value.parse::<f64>() {
-                    Ok(number) => ParamValue::Float(number),
-                    Err(_) => ParamValue::Text(value.to_string()),
-                },
-            }
-        };
-        let origin = if checkpoint == 0 {
-            EditOrigin::LiveCall
-        } else {
-            EditOrigin::CheckpointRestart
-        };
-        let edit =
-            apply_edit(&mut resolution, key, parsed, origin).map_err(|err| err.to_string())?;
+        let edit = apply_edit(
+            &mut resolution,
+            key,
+            ParamValue::Text(value.to_string()),
+            origin,
+        )
+        .map_err(|err| err.to_string())?;
         let actions = edit
             .actions
             .iter()
@@ -433,23 +441,7 @@ pub extern "C" fn rgconf_apply_edit(
             .join(",");
         Ok(format!("{} {} {}", edit.key, edit.next, actions))
     }));
-    match result {
-        Ok(Ok(body)) => {
-            clear_error();
-            unsafe {
-                *out_text = export_text(body);
-            }
-            0
-        }
-        Ok(Err(err)) => {
-            set_error(&err);
-            1
-        }
-        Err(_) => {
-            set_error("rgconf panicked");
-            1
-        }
-    }
+    export_result(result, out_text)
 }
 
 #[cfg(test)]
@@ -558,5 +550,128 @@ mod tests {
         rgconf_free(def_out);
         let def_json: serde_json::Value = serde_json::from_str(&def_body).unwrap();
         assert_eq!(def_json["band.convergence.maxIterations"], 200);
+    }
+
+    fn last_error() -> String {
+        unsafe { CStr::from_ptr(rgconf_last_error()) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn failure_nulls_out_and_success_clears_last_error() {
+        let text = c("[Optimizer]\nconverged_force = 0.03\n");
+        let path = c("client.ini");
+        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
+        let code = rgconf_resolve_ini(std::ptr::null(), text.as_ptr(), path.as_ptr(), &mut out);
+        assert_eq!(code, 1);
+        assert!(out.is_null());
+        assert!(last_error().contains("null"), "{}", last_error());
+
+        let profile = c("eonLegacyIni");
+        let code = rgconf_resolve_ini(profile.as_ptr(), text.as_ptr(), path.as_ptr(), &mut out);
+        assert_eq!(code, 0, "{}", last_error());
+        assert!(!out.is_null());
+        assert_eq!(last_error(), "");
+        rgconf_free(out);
+        rgconf_free(std::ptr::null_mut());
+        assert_eq!(last_error(), "");
+    }
+
+    #[test]
+    fn cli_argc_is_bounded_and_null_argv_is_rejected() {
+        let profile = c("gpridgeLegacyToml");
+        let toml = c("");
+        let path = c("gpr.toml");
+        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
+        let code = rgconf_resolve_toml_with_cli_json(
+            profile.as_ptr(),
+            toml.as_ptr(),
+            path.as_ptr(),
+            -1,
+            std::ptr::null(),
+            &mut out,
+        );
+        assert_eq!(code, 1);
+        assert!(out.is_null());
+        assert!(last_error().contains("non-negative"), "{}", last_error());
+
+        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
+        let code = rgconf_resolve_toml_with_cli_json(
+            profile.as_ptr(),
+            toml.as_ptr(),
+            path.as_ptr(),
+            1,
+            std::ptr::null(),
+            &mut out,
+        );
+        assert_eq!(code, 1);
+        assert!(out.is_null());
+        assert!(last_error().contains("argv is null"), "{}", last_error());
+
+        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
+        let code = rgconf_resolve_toml_with_cli_json(
+            profile.as_ptr(),
+            toml.as_ptr(),
+            path.as_ptr(),
+            (MAX_CLI_ARGS as c_int) + 1,
+            std::ptr::null(),
+            &mut out,
+        );
+        assert_eq!(code, 1);
+        assert!(out.is_null());
+        assert!(last_error().contains("4096"), "{}", last_error());
+
+        let code = rgconf_resolve_toml_with_cli_json(
+            profile.as_ptr(),
+            toml.as_ptr(),
+            path.as_ptr(),
+            0,
+            std::ptr::null(),
+            &mut out,
+        );
+        assert_eq!(code, 0, "{}", last_error());
+        assert_eq!(last_error(), "");
+        rgconf_free(out);
+    }
+
+    #[test]
+    fn checkpoint_is_only_zero_or_one_and_text_tokens_stay_literal() {
+        let profile = c("rgconfCanonical");
+        let job = c("runtime.job");
+        let saddle = c("saddleSearch");
+        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
+        let code = rgconf_apply_edit(profile.as_ptr(), job.as_ptr(), saddle.as_ptr(), 2, &mut out);
+        assert_eq!(code, 1);
+        assert!(out.is_null());
+        assert!(last_error().contains("checkpoint"), "{}", last_error());
+
+        let code = rgconf_apply_edit(profile.as_ptr(), job.as_ptr(), saddle.as_ptr(), 1, &mut out);
+        assert_eq!(code, 0, "{}", last_error());
+        let body = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        assert!(body.contains("runtime.job saddleSearch"), "{body}");
+        rgconf_free(out);
+        assert_eq!(last_error(), "");
+
+        let key = c("runtime.cellText");
+        let value = c("0005");
+        let code = rgconf_apply_edit(profile.as_ptr(), key.as_ptr(), value.as_ptr(), 1, &mut out);
+        assert_eq!(code, 0, "{}", last_error());
+        let body = unsafe { CStr::from_ptr(out) }
+            .to_string_lossy()
+            .into_owned();
+        assert!(body.contains("runtime.cellText 0005 "), "{body}");
+        rgconf_free(out);
+    }
+
+    #[test]
+    fn export_failure_is_not_success() {
+        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
+        let code = export_result(Ok(Ok("has\0nul".to_string())), &mut out);
+        assert_eq!(code, 1);
+        assert!(out.is_null());
+        assert!(last_error().contains("export failed"), "{}", last_error());
     }
 }

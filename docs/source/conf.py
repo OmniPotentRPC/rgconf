@@ -337,6 +337,31 @@ def _first_paragraph(doctree) -> str:
     return ""
 
 
+def _software_jsonld() -> str:
+    payload = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "rgconf",
+        "version": release,
+        "codeRepository": "https://github.com/OmniPotentRPC/rgconf",
+        "url": "https://rgconf.rgoswami.me",
+        "license": "https://opensource.org/licenses/MIT",
+        "programmingLanguage": ["Rust", "C", "C++", "Python", "Cap'n Proto"],
+        "author": {
+            "@type": "Person",
+            "@id": "https://research.rgoswami.me/#person",
+            "name": "Rohit Goswami",
+            "url": "https://research.rgoswami.me/",
+            "sameAs": [
+                "https://orcid.org/0000-0002-2393-8056",
+                "https://github.com/HaoZeke",
+                "https://rgoswami.me/",
+            ],
+        },
+    }
+    return json.dumps(payload, ensure_ascii=True).replace("<", "\\u003c")
+
+
 def _faq_jsonld() -> str:
     payload = {
         "@context": "https://schema.org",
@@ -364,8 +389,10 @@ def _inject_seo_context(app, pagename, templatename, context, doctree) -> None:
         meta = {}
         context["meta"] = meta
     meta["description"] = description
+    context["pageurl"] = canonical
     context["rgconf_description"] = description
     context["rgconf_canonical_url"] = canonical
+    context["rgconf_software_jsonld"] = _software_jsonld()
     if pagename in {"index", "explanation/architecture"}:
         context["rgconf_faq_jsonld"] = _faq_jsonld()
 

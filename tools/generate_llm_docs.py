@@ -1,9 +1,10 @@
 # Copyright 2023--present rgconf developers
 """Write llms.txt, llms-full.txt, and AGENTS.md from docs/orgmode."""
 
-import csv
 import re
 from pathlib import Path
+
+from fetch_sources import read_tsv
 
 ROOT = Path(__file__).resolve().parents[1]
 ORG = ROOT / "docs" / "orgmode"
@@ -77,18 +78,17 @@ def parameter_reference() -> str:
         "(``none`` when eOn has no counterpart).",
         "",
     ]
-    with PARAMETER_MAP.open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream, delimiter="\t"):
-            default = row["default"] or "(no source default)"
-            section = f"; section {row['section']}" if row["section"] else ""
-            mapping = ""
-            if row["rgconf"]:
-                mapping = f"; rgconf ``{row['rgconf']}``; eOn ``{row['eon']}``. {row['note']}"
-            lines.append(
-                f"* ``{row['repo']}:{row['struct']}.{row['field']}`` -- "
-                f"``{row['type']}``, default ``{default}``; "
-                f"``{row['relpath']}:{row['line']}``{section}{mapping}"
-            )
+    for row in read_tsv(PARAMETER_MAP):
+        default = row["default"] or "(no source default)"
+        section = f"; section {row['section']}" if row["section"] else ""
+        mapping = ""
+        if row["rgconf"]:
+            mapping = f"; rgconf ``{row['rgconf']}``; eOn ``{row['eon']}``. {row['note']}"
+        lines.append(
+            f"* ``{row['repo']}:{row['struct']}.{row['field']}`` -- "
+            f"``{row['type']}``, default ``{default}``; "
+            f"``{row['relpath']}:{row['line']}``{section}{mapping}"
+        )
     return "\n".join(lines) + "\n"
 
 

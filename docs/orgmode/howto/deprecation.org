@@ -9,11 +9,11 @@ compatibility profiles.
 * Alias deprecation lifecycle
 
 A removed or unconsumed key stays registered as a deprecated =SourceAlias=
-(=deprecated = true=, =deprecationNote = "..."=). The resolver still accepts
+(~deprecated = true~, ~deprecationNote = "..."~). The resolver still accepts
 it so historical job files do not fail immediately, and tags the resolved
 field with =ValueStatus::DeprecatedAlias=.
 
-Current deprecated aliases in v0.4.0 (=gpridge.capnp= =GpridgeDeprecated=):
+Current deprecated aliases in v0.6.0 (=gpridge.capnp= =GpridgeDeprecated=):
 
 | Legacy key | Sections / CLI | Status | Note |
 |------------+----------------+--------+------|
@@ -45,7 +45,7 @@ The eOn INI sections (=Main=, =Optimizer=, =Refine=, =Nudged Elastic Band=,
 potentials schema, replacing =OmniPotentRPC/potentials-schema= and its
 per-repo diffs. =rgpot=, =cpmdc=, =lammpc=, =nwchemc=, =orcac=, and =qmcpackc=
 consume =potential.capnp= and =common.capnp= via the =rgconf-schema= Meson
-subproject (=schema_only=true=).
+subproject (~schema_only=true~).
 
 The active union arm on =PotentialConfig= selects the backend; there is no
 parallel =kind= field. New backends append a new union arm at the next free

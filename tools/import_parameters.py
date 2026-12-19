@@ -10,12 +10,11 @@ publishes Control::default.
 from __future__ import annotations
 
 import argparse
-import csv
 import re
 import subprocess
 from pathlib import Path
 
-from fetch_sources import PINS, read_pins
+from fetch_sources import PINS, read_pins, read_tsv
 
 ROOT = Path(__file__).resolve().parents[1]
 ANNOTATIONS = Path(__file__).resolve().parent / "parameter_annotations.tsv"
@@ -154,19 +153,24 @@ def parse_capnp(text: str, repo: str, rel: str) -> list[tuple]:
 
 def load_annotations(path: Path = ANNOTATIONS) -> dict[tuple[str, str, str], tuple[str, str, str]]:
     notes = {}
-    with path.open(newline="") as stream:
-        for row in csv.DictReader(stream, delimiter="\t"):
-            key = (row["repo"], row["struct"], row["field"])
-            if key in notes:
-                raise SystemExit(f"duplicate annotation for {key}")
-            notes[key] = (row["rgconf"], row["eon"], row["note"])
+    for row in read_tsv(path):
+        key = (row["repo"], row["struct"], row["field"])
+        if key in notes:
+            raise SystemExit(f"duplicate annotation for {key}")
+        notes[key] = (row["rgconf"], row["eon"], row["note"])
     return notes
 
 
 def check_pins(layout: dict[str, Path], pins: dict[str, dict[str, str]]) -> None:
     for root in layout.values():
         head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         ).stdout.strip()
         pin = pins[root.name]["commit"]
         if head != pin:
@@ -182,7 +186,7 @@ def build_rows(layout: dict[str, Path], annotations: dict) -> list[tuple]:
         if not root.is_dir():
             raise SystemExit(f"missing source tree {root}")
         for path in iter_sources(root, repo):
-            text = path.read_text(errors="replace")
+            text = path.read_text(encoding="utf-8", errors="replace")
             rel = str(path.relative_to(root))
             if path.suffix == ".capnp":
                 rows.extend(parse_capnp(text, repo, rel))
@@ -218,8 +222,11 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     lines = ["\t".join(HEADER)]
     for row in rows:
+        for cell in row:
+            if any(ch in cell for ch in "\t\r\n"):
+                raise SystemExit("refusing TSV field that contains a tab or newline")
         lines.append("\t".join(row))
-    args.out.write_text("\n".join(lines) + "\n")
+    args.out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {len(rows)} rows to {args.out}")
 
 

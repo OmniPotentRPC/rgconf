@@ -46,6 +46,13 @@ jobs:
           cargo build -p rgconf-c-abi
           gcc -Iinclude tests/c/abi_smoke.c -Ltarget/debug -lrgconf_c_abi -Wl,-rpath,target/debug -o target/abi_smoke
           ./target/abi_smoke
+      - name: meson out of tree
+        run: |
+          meson setup "$RUNNER_TEMP/rgconf-meson" . --buildtype=debug
+          meson compile -C "$RUNNER_TEMP/rgconf-meson"
+          meson test -C "$RUNNER_TEMP/rgconf-meson" --print-errorlogs
+          meson setup "$RUNNER_TEMP/rgconf-schema" . -Dschema_only=true
+          meson compile -C "$RUNNER_TEMP/rgconf-schema"
       - name: upstream sources
         run: |
           python3 tools/fetch_sources.py "$RUNNER_TEMP/sources"
@@ -74,15 +81,16 @@ jobs:
           sphinx-build -b html -W -n docs/source docs/build
           git diff --exit-code -- docs/llms.txt docs/llms-full.txt AGENTS.md docs/source/reference/source-parameter-map.rst
       - name: Stage the tagged manual and Rust API
-        if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: cp -R target/doc docs/build/api
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
-        if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         with:
           path: docs/build
 
   publish:
-    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+    # The github-pages environment rejects tag deployments. Docs publish from main.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     concurrency: rgconf-release-pages

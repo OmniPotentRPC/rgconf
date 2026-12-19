@@ -5,7 +5,7 @@ project(
     'c',
     version: '0.6.0',
     meson_version: '>=1.3.0',
-    default_options: ['warning_level=3'],
+    default_options: ['warning_level=3', 'c_std=c11'],
     license: 'MIT',
 )
 
@@ -75,13 +75,32 @@ if not get_option('schema_only')
         endforeach
     endif
 
-    so_name = host_machine.system() == 'darwin' ? 'librgconf_c_abi.dylib' : 'librgconf_c_abi.so'
+    dylib_id = '-'
+    if host_machine.system() == 'darwin'
+        so_name = 'librgconf_c_abi.dylib'
+        static_name = 'librgconf_c_abi.a'
+        link_style = 'macho'
+        dylib_id = '@rpath/' + so_name
+    elif host_machine.system() == 'windows'
+        link_style = 'pe'
+        if cc.get_argument_syntax() == 'msvc'
+            so_name = 'rgconf_c_abi.dll'
+            static_name = 'rgconf_c_abi.lib'
+        else
+            so_name = 'rgconf_c_abi.dll'
+            static_name = 'librgconf_c_abi.a'
+        endif
+    else
+        so_name = 'librgconf_c_abi.so'
+        static_name = 'librgconf_c_abi.a'
+        link_style = 'elf'
+    endif
     profile = get_option('buildtype') == 'debug' ? 'debug' : 'release'
 
     rgconf_cargo = custom_target(
         'rgconf-cargo',
         input: files('Cargo.toml', 'crates/rgconf-c-abi/src/lib.rs', 'include/rgconf.h'),
-        output: [so_name, 'librgconf_c_abi.a'],
+        output: [so_name, static_name],
         command: [
             py,
             files('scripts/meson_cargo_build.py'),
@@ -90,17 +109,31 @@ if not get_option('schema_only')
             meson.current_build_dir() / 'cargo-target',
             profile,
             so_name,
-            'librgconf_c_abi.a',
+            static_name,
             '@OUTPUT0@',
             '@OUTPUT1@',
             linker_key,
             linker,
+            link_style,
+            dylib_id,
         ],
         install: true,
         install_dir: get_option('libdir'),
         build_by_default: true,
         build_always_stale: true,
     )
+
+    header_sync = run_command(
+        py,
+        '-c',
+        'import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1]).read_bytes()==pathlib.Path(sys.argv[2]).read_bytes() else 1)',
+        meson.current_source_dir() / 'include/rgconf.h',
+        meson.current_source_dir() / 'crates/rgconf-c-abi/include/rgconf.h',
+        check: false,
+    )
+    if header_sync.returncode() != 0
+        error('include/rgconf.h and crates/rgconf-c-abi/include/rgconf.h differ')
+    endif
 
     install_headers('include/rgconf.h')
 
@@ -113,11 +146,26 @@ if not get_option('schema_only')
     )
     meson.override_dependency('rgconf', rgconf_dep)
 
+    datadir_opt = get_option('datadir')
+    if fs.is_absolute(datadir_opt)
+        pc_schemadir = datadir_opt + '/rgconf/schema'
+    else
+        pc_schemadir = '${prefix}/' + datadir_opt + '/rgconf/schema'
+    endif
+    pc_libs = ['-L${libdir}', '-lrgconf_c_abi']
+    pc_private = []
+    if host_machine.system() == 'darwin'
+        pc_libs += ['-Wl,-rpath,${libdir}']
+    elif host_machine.system() == 'linux'
+        pc_private = ['-pthread', '-ldl', '-lm']
+    endif
     import('pkgconfig').generate(
         name: 'rgconf',
         description: 'Shared parameter resolver C ABI',
-        libraries: ['-L${libdir}', '-lrgconf_c_abi'],
-        variables: ['schemadir=${datadir}/rgconf/schema'],
+        libraries: pc_libs,
+        libraries_private: pc_private,
+        extra_cflags: ['-I${includedir}'],
+        variables: ['schemadir=' + pc_schemadir],
         version: meson.project_version(),
     )
 

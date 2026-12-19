@@ -9,7 +9,8 @@ from rgconf import resolve_ini
 from rgconf._citations import cite, format_bibtex, get_citations, reset_citations, write_bibtex
 
 REPO = Path(__file__).resolve().parents[2]
-BINARY = REPO / "target" / "debug" / "rgconf"
+TARGET_DIR = Path(os.environ.get("CARGO_TARGET_DIR", str(REPO / "target")))
+BINARY = TARGET_DIR / "debug" / "rgconf"
 
 
 def _clean_env() -> dict[str, str]:

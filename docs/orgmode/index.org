@@ -127,8 +127,7 @@ question:
       :link-type: doc
 
       Native PyO3 ``rgconf._core`` extension with automatic ``ctypes`` fallback
-      and the ``rgconf`` CLI (``resolve``, ``explain``, ``validate``,
-      ``describe``).
+      to ``librgconf_c_abi``. CLI subcommands are in the quickstart tutorial.
 
    .. grid-item-card:: 6. Companion Extensions
       :link: howto/extend-schema
@@ -161,17 +160,22 @@ question:
 
          use rgconf::{ConfigLayer, Profile, Resolver};
 
-         let mut resolver = Resolver::new(Profile::EonLegacyIni);
-         resolver.merge_ini(
-             ConfigLayer::JobConfigFile,
-             "[Optimizer]\nconverged_force = 0.03\n",
-             "client.ini",
-         )?;
-         let res = resolver.resolve()?;
-         assert_eq!(
-             res.require("band.convergence.forceToleranceEvPerAngstrom")?.value.to_string(),
-             "0.03"
-         );
+         fn main() -> Result<(), rgconf::Error> {
+             let mut resolver = Resolver::new(Profile::EonLegacyIni);
+             resolver.merge_ini(
+                 ConfigLayer::JobConfigFile,
+                 "[Optimizer]\nconverged_force = 0.03\n",
+                 "client.ini",
+             )?;
+             let res = resolver.resolve()?;
+             assert_eq!(
+                 res.require("band.convergence.forceToleranceEvPerAngstrom")?
+                     .value
+                     .to_string(),
+                 "0.03"
+             );
+             Ok(())
+         }
 
    .. tab-item:: Python
 

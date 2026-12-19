@@ -14,8 +14,10 @@ Cargo-free =schema_only= mode).
 python -m pip install "rgconf==0.6.0"
 #+END_SRC
 
-When building from a local checkout, =maturin develop --manifest-path python/Cargo.toml=
-installs the native PyO3 =_core= extension beside =python/rgconf/__init__.py=.
+When building from a local checkout, run
+=maturin develop --manifest-path python/Cargo.toml=.
+That installs the native PyO3 =_core= extension beside
+=python/rgconf/__init__.py=.
 If =_core= is not compiled, the package falls back to =librgconf_c_abi.so=
 (searched via =RGCONF_C_ABI=, then =target/debug= and =target/release=). A
 nanobind module in =bind/ext.cpp= also wraps the C ABI for C++ Python builds.
@@ -158,6 +160,8 @@ potential_capnp = rgconf_schema.get_variable('potential_schema')
 common_capnp = rgconf_schema.get_variable('common_schema')
 #+END_SRC
 
-For the full list of all 16 C11 functions and 12 Python exports, see
-@@rst::doc:`/reference/parameters`@@. For multi-repo integration recipes, see
+C prototypes are declared in =include/rgconf.h=. Python exports are the
+=__all__= list in =python/rgconf/__init__.py= (15 callables, including
+=cite=, =get_citations=, and =write_bibtex=). Parameter definitions:
+@@rst::doc:`/reference/parameters`@@. Multi-repo recipes:
 @@rst::doc:`/howto/ecosystem-integration`@@.

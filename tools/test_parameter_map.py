@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import generate_llm_docs
 import import_parameters
 from fetch_sources import read_pins
 
@@ -51,7 +52,7 @@ EXPECTED = [
 
 
 def rows():
-    lines = MAP.read_text().splitlines()
+    lines = MAP.read_text(encoding="utf-8").splitlines()
     assert lines[0].split("\t") == COLUMNS
     for line in lines[1:]:
         fields = line.split("\t")
@@ -63,6 +64,14 @@ def test_expected_rows_are_present():
     have = {tuple(row[name] for name in ("repo", "relpath", "line", "struct", "field", "default")) for row in rows()}
     for item in EXPECTED:
         assert item in have, item
+
+
+def test_llm_reference_keeps_quoted_defaults():
+    rendered = generate_llm_docs.parameter_reference()
+    quoted = [row["default"] for row in rows() if '"' in row["default"]]
+    assert quoted, "parameter map should keep quoted source defaults"
+    for default in quoted:
+        assert f"default ``{default}``" in rendered, default
 
 
 def test_every_upstream_is_pinned():
@@ -82,7 +91,7 @@ def schema_has(path):
     schema = SCHEMA / f"{parts[0]}.capnp"
     if not schema.is_file():
         return False
-    text = schema.read_text()
+    text = schema.read_text(encoding="utf-8")
     start = re.search(rf"^struct {re.escape(parts[1])} \{{$", text, re.M)
     if not start:
         return False
@@ -112,14 +121,33 @@ def test_new_fields_carry_an_rgconf_and_eon_mapping():
     assert seen == ANNOTATED_STRUCTS
 
 
+def _under(base: Path, relative: str) -> Path:
+    rel = Path(relative)
+    if rel.is_absolute() or any(part in {"", ".", ".."} for part in rel.parts):
+        raise AssertionError(f"unsafe relative path {relative!r}")
+    root = base.resolve()
+    candidate = root.joinpath(*rel.parts).resolve()
+    if not candidate.is_relative_to(root):
+        raise AssertionError(f"{relative} escapes {root}")
+    return candidate
+
+
 def source_root():
     value = os.environ.get(SOURCES_ENV)
     if not value or not Path(value).is_dir():
         pytest.skip(f"set {SOURCES_ENV} to a directory fetched by tools/fetch_sources.py")
     root = Path(value)
     for name, pin in read_pins().items():
+        if name in {".", ".."} or Path(name).name != name:
+            raise AssertionError(f"unsafe pin name {name!r}")
         head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root / name, capture_output=True, text=True, check=False
+            ["git", "rev-parse", "HEAD"],
+            cwd=_under(root, name),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         ).stdout.strip()
         assert head == pin["commit"], f"{name} is at {head or 'no commit'}, not the pinned commit"
     return root
@@ -131,10 +159,10 @@ def test_rows_quote_the_source_line():
     stale = []
     for row in rows():
         repo, rel, line, struct, field = (row[name] for name in ("repo", "relpath", "line", "struct", "field"))
-        path = root / REPOS[repo] / rel
+        path = _under(root / REPOS[repo], rel)
         if path not in cache:
             assert path.is_file(), f"missing source file {path}"
-            cache[path] = path.read_text(errors="replace").splitlines()
+            cache[path] = path.read_text(encoding="utf-8", errors="replace").splitlines()
         lines = cache[path]
         number = int(line)
         if number < 1 or number > len(lines):

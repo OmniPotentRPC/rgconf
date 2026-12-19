@@ -12,12 +12,13 @@ overlays for Rust solver crates.
 
 | Repository group | Repositories | Integration surface | Profile / schema |
 |------------------+--------------+---------------------+------------------|
-| SSoT | =rgconf= | Workspace crates, CLI, C11 ABI, Python, 15 =.capnp= | All 6 profiles |
-| Engine shims | =rgpot=, =cpmdc=, =lammpc=, =nwchemc=, =orcac=, =qmcpackc= | Meson =schema_only=true= wrap (=rgconf-schema=) | =potential.capnp=, =common.capnp= (protocol minor 7) |
-| Surrogate driver | =gpridge= | C11 ABI 0.2.0 / Python + =gpridge.capnp= | =gpridgeLegacyToml=, =gpridgePaper= |
+| SSoT | =rgconf= | Workspace crates, CLI, C11 ABI 0.2.0, Python, 15 =.capnp= | All 6 profiles |
+| Engine shims | =cpmdc=, =lammpc=, =nwchemc=, =orcac=, =qmcpackc= | Meson =rgconf-schema= overlay (=schema_only=true= on new wraps) | =potential.capnp=, =common.capnp= (protocol minor 7) |
+| Surrogate driver | =gpridge= / =gpr_optim= | C11 ABI 0.2.0 / Python + =gpridge.capnp= | =gpridgeLegacyToml=, =gpridgePaper= |
 | AKMC / NEB host | =eOn= | C11 ABI 0.2.0 / Python + =eon.capnp= | =eonLegacyIni=, =eonServerYaml= |
 | Descriptor crate | =rgdesc= | Rust =capnp-wire= (=rgdesc-conf=) | =descriptor.capnp= (=RgDescConfig=) |
-| Rust solvers | =rgmin=, =rgsaddle=, =rgflux= | Rust =capnp-wire= presence-aware =*Patch= overlays | =optimizer.capnp=, =band.capnp=, =minmode.capnp=, =rate.capnp= |
+| Rust solvers | =rgmin=, =rgsaddle=, =rgflux=, =amsel=, =spectral-instanton=, =anneal= | Feature =conf= (=rgconf= 0.6.0 =capnp-wire= / text overlay) | =optimizer.capnp=, =band.capnp=, =minmode.capnp=, =rate.capnp=, =dynamics.capnp=, =descriptor.capnp= |
+| Python tooling | =rginstanton=, =rgpycrumbs=, =chemparseplot=, =pychum= | Optional Python dependency =rgconf>=0.6.0= | =eonLegacyIni=, =gpridgeLegacyToml= |
 
 * 1. Engine shims via Cargo-free Meson wraps
 
@@ -31,9 +32,9 @@ Point a Meson wrap file at a pinned =rgconf= commit or release archive, pass
 #+BEGIN_SRC ini
 # subprojects/rgconf.wrap
 [wrap-file]
-directory = rgconf-0.4.0
-source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.4.0.tar.gz
-source_filename = rgconf-0.4.0.tar.gz
+directory = rgconf-0.6.0
+source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.6.0.tar.gz
+source_filename = rgconf-0.6.0.tar.gz
 source_hash = <sha256-of-release-tarball>
 
 [provide]
@@ -78,6 +79,9 @@ duplicate resolution logic:
   - =bool_to_torch_determinism=
   - =negative_as_unset= (converts negative sentinel integers into explicit
     =Unset=)
+  - =bool_to_mmf_mode= (=[band.mmf] use_mmf=, added in v0.6.0)
+  - =auto_as_unset= (=[band] convergence_force_norm = "auto"=, added in v0.6.0)
+- *Legacy TOML enum tokens*: v0.6.0 normalizes legacy enum tokens in =value.rs=.
 - *Exact CODATA 2018 paper tolerance*: =gpridgePaper= computes
   =(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0= from CODATA 2018 constants
   rather than hardcoding a rounded =0.0514221= literal.
@@ -110,10 +114,10 @@ unaffected:
 
 #+BEGIN_SRC toml
 [features]
-rgconf = ["dep:rgconf", "dep:capnp"]
+conf = ["dep:rgconf", "dep:capnp"]
 
 [dependencies]
-rgconf = { version = "0.4", features = ["capnp-wire"], optional = true }
+rgconf = { version = "0.6", features = ["capnp-wire"], optional = true }
 capnp = { version = "0.20", optional = true }
 #+END_SRC
 

@@ -137,8 +137,12 @@ struct LanczosPatch {
 }
 
 struct DavidsonConfig {
-  tolerance @0 :Float64 = 0.001 $Common.mutability(mutableLive);
-  maxIterations @1 :UInt32 = 32 $Common.mutability(mutableLive);
+  tolerance @0 :Float64 = 0.001 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Davidson", key = "tolerance")]
+  );
+  maxIterations @1 :UInt32 = 32 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Davidson", key = "max_iterations")]
+  );
   maxSubspace @2 :UInt32 = 12 $Common.mutability(betweenStepsWithHook);
   numLowestModes @3 :UInt16 = 1 $Common.mutability(betweenStepsWithHook);
   preconCutoffAngstrom @4 :Float64 = 4.0 $Common.mutability(betweenStepsWithHook) $Common.meta(dimension = length, unit = angstrom);
@@ -155,7 +159,11 @@ struct DavidsonPatch {
 }
 
 struct ArtnConfig {
-  pushStepSizeAngstrom @0 :Float64 = 0.2 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
+  pushStepSizeAngstrom @0 :Float64 = 0.2 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "ARTn", key = "push_step_size")]
+  );
   eigenvalueThreshold @1 :Float64 = -0.5 $Common.mutability(mutableLive) $Common.meta(dimension = forceConstant, unit = evPerAngstrom2);
   maxPerpRelaxIters @2 :UInt32 = 5 $Common.mutability(mutableLive);
   ninitPushSteps @3 :UInt32 = 3 $Common.mutability(mutableLive);
@@ -459,26 +467,64 @@ struct SaddleSearchConfig {
   # Single authority for single-ended saddle refinement (handoff, PRFO, and saddle index check).
   refine @3 :Refine.SaddleRefineConfig;
   displacement @4 :DisplacementConfig;
-  maxEnergyEv @5 :Float64 = 20.0 $Common.mutability(mutableLive) $Common.meta(dimension = energy, unit = ev);
-  maxSingleDisplaceAngstrom @6 :Float64 = 10.0 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
+  maxEnergyEv @5 :Float64 = 20.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = energy,
+    unit = ev,
+    aliases = [(format = "ini", section = "Saddle Search", key = "max_energy")]
+  );
+  maxSingleDisplaceAngstrom @6 :Float64 = 10.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Saddle Search", key = "max_single_displace")]
+  );
   minModeIterations @7 :UInt32 = 1000 $Common.mutability(mutableLive);
   usePositiveStepScale @8 :Bool = true $Common.mutability(mutableLive);
   positiveStepScale @9 :Float64 = 0.5 $Common.mutability(mutableLive);
   maxPositiveStepAngstrom @10 :Float64 = 0.2 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  zeroModeAbortCurvature @11 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(dimension = forceConstant, unit = evPerAngstrom2);
-  confinePositive @12 :Bool = false $Common.mutability(mutableLive);
+  zeroModeAbortCurvature @11 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = forceConstant,
+    unit = evPerAngstrom2,
+    aliases = [(format = "ini", section = "Saddle Search", key = "zero_mode_abort_curvature")]
+  );
+  confinePositive @12 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "confine_positive")]
+  );
   confinePositiveMinForce @13 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(dimension = force, unit = evPerAngstrom);
-  confinePositiveScaleRatio @14 :Float64 = 0.5 $Common.mutability(mutableLive);
-  confinePositiveBoost @15 :Float64 = 10.0 $Common.mutability(mutableLive);
-  confinePositiveMinActive @16 :UInt32 = 30 $Common.mutability(mutableLive);
-  bowlBreakout @17 :Bool = false $Common.mutability(mutableLive);
-  bowlActiveAtoms @18 :UInt32 = 20 $Common.mutability(mutableLive);
-  nonlocalCountAbort @19 :UInt32 = 0 $Common.mutability(mutableLive);
-  nonlocalDistanceAbortAngstrom @20 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(dimension = length, unit = angstrom);
-  removeRotation @21 :Bool = false $Common.mutability(betweenStepsWithHook);
-  dynamicsLinearInterpolation @22 :Bool = true $Common.mutability(restartOnly);
+  confinePositiveScaleRatio @14 :Float64 = 0.5 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "confine_positive_scale_ratio")]
+  );
+  confinePositiveBoost @15 :Float64 = 10.0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "confine_positive_boost")]
+  );
+  confinePositiveMinActive @16 :UInt32 = 30 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "confine_positive_min_active")]
+  );
+  bowlBreakout @17 :Bool = false $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "bowl_breakout")]
+  );
+  bowlActiveAtoms @18 :UInt32 = 20 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "bowl_active_atoms")]
+  );
+  nonlocalCountAbort @19 :UInt32 = 0 $Common.mutability(mutableLive) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "nonlocal_count_abort")]
+  );
+  nonlocalDistanceAbortAngstrom @20 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = length,
+    unit = angstrom,
+    aliases = [(format = "ini", section = "Saddle Search", key = "nonlocal_distance_abort")]
+  );
+  removeRotation @21 :Bool = false $Common.mutability(betweenStepsWithHook) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "remove_rotation")]
+  );
+  dynamicsLinearInterpolation @22 :Bool = true $Common.mutability(restartOnly) $Common.meta(
+    aliases = [(format = "ini", section = "Saddle Search", key = "dynamics_linear_interpolation")]
+  );
   dynamicsStateOutput @23 :Bool = true $Common.mutability(mutableLive);
-  dynamicsTemperatureK @24 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(dimension = temperature, unit = kelvin);
+  dynamicsTemperatureK @24 :Float64 = 0.0 $Common.mutability(mutableLive) $Common.meta(
+    dimension = temperature,
+    unit = kelvin,
+    aliases = [(format = "ini", section = "Saddle Search", key = "dynamics_temperature")]
+  );
   dimer @25 :DimerConfig;
   lanczos @26 :LanczosConfig;
   davidson @27 :DavidsonConfig;
