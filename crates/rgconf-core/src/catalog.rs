@@ -145,7 +145,7 @@ impl Catalog {
 
     pub fn env_name(canonical: &str) -> String {
         let chars: Vec<char> = canonical.chars().collect();
-        let mut out = String::from("RGCONF");
+        let mut out = String::from("RGCONF_");
         for (index, symbol) in chars.iter().enumerate() {
             if *symbol == '.' {
                 out.push('_');
@@ -313,7 +313,7 @@ type AliasIndex = HashMap<(String, String, String), Vec<String>>;
 type RefineIndex = Vec<(Alias, String)>;
 
 fn index_aliases(params: &[ParamSpec]) -> (AliasIndex, RefineIndex) {
-    let mut grouped: HashMap<(String, String, String), Vec<(String, Alias)>> = HashMap::new();
+    let mut grouped: BTreeMap<(String, String, String), Vec<(String, Alias)>> = BTreeMap::new();
     for spec in params {
         for alias in &spec.aliases {
             grouped
@@ -339,7 +339,11 @@ fn index_aliases(params: &[ParamSpec]) -> (AliasIndex, RefineIndex) {
                     path.clone()
                 };
                 if refine.iter().any(|(have, have_suffix): &(Alias, String)| {
-                    have.key == alias.key && have_suffix == &suffix
+                    have.format == alias.format
+                        && have.section == alias.section
+                        && have.key == alias.key
+                        && have.transform == alias.transform
+                        && have_suffix == &suffix
                 }) {
                     continue;
                 }
@@ -367,6 +371,9 @@ fn select_alias_targets(section: &str, hits: &[(String, Alias)]) -> Vec<String> 
             .collect();
         if !matched.is_empty() {
             return matched;
+        }
+        if owner != "band" {
+            return Vec::new();
         }
     }
     hits.iter()
@@ -405,7 +412,7 @@ fn section_owner(section: &str) -> Option<&'static str> {
         "output" => "output",
         "Serve" => "serve",
         "run" => "run",
-        "Refine" => "refine",
+        "Refine" | "refine" => "refine",
         "con" | "conIo" => "conIo",
         "Parallel Replica" => "parallelReplica",
         "Basin Hopping" => "basinHopping",
@@ -446,13 +453,17 @@ fn section_owner(section: &str) -> Option<&'static str> {
 fn path_matches_owner(path: &str, owner: &str) -> bool {
     match owner {
         "run" => {
-            path.starts_with("band.")
+            path == "run"
+                || path.starts_with("run.")
+                || path.starts_with("band.")
                 || path.starts_with("runtime.")
                 || path.starts_with("conIo.")
                 || path.starts_with("gpridge.run.")
         }
         "surrogate" => {
-            path.starts_with("surrogateGp.")
+            path == "surrogate"
+                || path.starts_with("surrogate.")
+                || path.starts_with("surrogateGp.")
                 || path.starts_with("uncertainty.")
                 || path.starts_with("acquisition.")
                 || path.starts_with("trust.")
@@ -460,7 +471,12 @@ fn path_matches_owner(path: &str, owner: &str) -> bool {
                 || path.starts_with("runtime.")
                 || path.starts_with("gpridge.")
         }
-        "output" => path.starts_with("gpridge.output.") || path.starts_with("debug."),
+        "output" => {
+            path == "output"
+                || path.starts_with("output.")
+                || path.starts_with("gpridge.output.")
+                || path.starts_with("debug.")
+        }
         "potential" => path.starts_with("potential.") || path.starts_with("eonLegacy."),
         other => path == other || path.starts_with(&format!("{other}.")),
     }
@@ -627,7 +643,10 @@ fn parse_default(kind: &ScalarKind, text: Option<&str>) -> ParamValue {
     };
     let unquoted = unquote(text);
     match kind {
-        ScalarKind::Bool => ParamValue::Bool(matches!(unquoted.as_str(), "true" | "yes")),
+        ScalarKind::Bool => {
+            let token = unquoted.to_ascii_lowercase();
+            ParamValue::Bool(matches!(token.as_str(), "true" | "yes"))
+        }
         ScalarKind::Enum(_) | ScalarKind::Text => ParamValue::Text(unquoted),
         ScalarKind::Int | ScalarKind::Uint | ScalarKind::Float => {
             match parse_loose_number(&unquoted).and_then(|parsed| kind.coerce(&parsed)) {
@@ -641,7 +660,7 @@ fn parse_default(kind: &ScalarKind, text: Option<&str>) -> ParamValue {
     }
 }
 
-fn list_elements(text: &str) -> Vec<&str> {
+fn list_elements(text: &str) -> Vec<String> {
     let inner = match text
         .trim()
         .strip_prefix('[')
@@ -650,9 +669,9 @@ fn list_elements(text: &str) -> Vec<&str> {
         Some(body) => body,
         None => text.trim(),
     };
-    inner
-        .split(',')
-        .map(str::trim)
+    split_top(inner, b',')
+        .into_iter()
+        .map(|item| item.trim().to_string())
         .filter(|item| !item.is_empty())
         .collect()
 }
@@ -660,7 +679,7 @@ fn list_elements(text: &str) -> Vec<&str> {
 fn parse_int_list(text: &str) -> ParamValue {
     let mut values = Vec::new();
     for item in list_elements(text) {
-        if let Ok(number) = item.parse::<i64>() {
+        if let Ok(number) = unquote(&item).parse::<i64>() {
             values.push(number);
         }
     }
@@ -670,7 +689,7 @@ fn parse_int_list(text: &str) -> ParamValue {
 fn parse_float_list(text: &str) -> ParamValue {
     let mut values = Vec::new();
     for item in list_elements(text) {
-        if let Ok(number) = item.parse::<f64>() {
+        if let Ok(number) = unquote(&item).parse::<f64>() {
             values.push(number);
         }
     }
@@ -678,7 +697,10 @@ fn parse_float_list(text: &str) -> ParamValue {
 }
 
 fn parse_text_list(text: &str) -> ParamValue {
-    let values = list_elements(text).into_iter().map(unquote).collect();
+    let values = list_elements(text)
+        .into_iter()
+        .map(|item| unquote(&item))
+        .collect();
     ParamValue::TextList(values)
 }
 
@@ -879,7 +901,8 @@ fn scalar_kind(local: &str) -> Option<ScalarKind> {
         "UInt8" | "UInt16" | "UInt32" | "UInt64" => ScalarKind::Uint,
         "Float32" | "Float64" => ScalarKind::Float,
         "Text" => ScalarKind::Text,
-        "List(Int32)" | "List(Int64)" | "List(UInt32)" => ScalarKind::IntList,
+        "List(Int8)" | "List(Int16)" | "List(Int32)" | "List(Int64)" | "List(UInt8)"
+        | "List(UInt16)" | "List(UInt32)" => ScalarKind::IntList,
         "List(Float32)" | "List(Float64)" => ScalarKind::FloatList,
         "List(Text)" => ScalarKind::TextList,
         _ => return None,
@@ -1020,6 +1043,9 @@ impl Scan<'_> {
             if byte == b'{' || byte == b'(' || byte == b'[' {
                 depth += 1;
             } else if byte == b'}' || byte == b')' || byte == b']' {
+                if depth == 0 {
+                    return;
+                }
                 depth -= 1;
             } else if byte == b';' && depth == 0 {
                 self.bump();
@@ -1076,11 +1102,7 @@ impl Scan<'_> {
             }
             if let Some(name) = self.ident() {
                 names.push(name);
-                let _ = self.eat(b'@');
-                while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
-                    self.bump();
-                }
-                let _ = self.eat(b';');
+                self.skip_statement();
             } else {
                 self.bump();
             }
@@ -1234,30 +1256,40 @@ impl Scan<'_> {
     }
 
     fn read_tail(&mut self) -> String {
-        let start = self.i;
+        let mut out = Vec::new();
         let mut depth = 0i32;
         let mut in_string = false;
         while self.i < self.s.len() {
             let byte = self.s[self.i];
             if in_string {
                 if byte == b'\\' {
+                    out.push(byte);
                     self.bump();
-                    self.bump();
+                    if self.i < self.s.len() {
+                        out.push(self.s[self.i]);
+                        self.bump();
+                    }
                     continue;
                 }
                 if byte == b'"' {
                     in_string = false;
                 }
+                out.push(byte);
                 self.bump();
                 continue;
             }
             if byte == b'"' {
                 in_string = true;
+                out.push(byte);
                 self.bump();
                 continue;
             }
             if byte == b'#' {
                 while self.i < self.s.len() && self.s[self.i] != b'\n' {
+                    self.bump();
+                }
+                if self.i < self.s.len() && self.s[self.i] == b'\n' {
+                    out.push(b'\n');
                     self.bump();
                 }
                 continue;
@@ -1270,13 +1302,13 @@ impl Scan<'_> {
                 }
                 depth -= 1;
             } else if byte == b';' && depth == 0 {
-                let text = String::from_utf8_lossy(&self.s[start..self.i]).into_owned();
                 self.bump();
-                return text;
+                return String::from_utf8_lossy(&out).into_owned();
             }
+            out.push(byte);
             self.bump();
         }
-        String::from_utf8_lossy(&self.s[start..self.i]).into_owned()
+        String::from_utf8_lossy(&out).into_owned()
     }
 }
 
@@ -1706,5 +1738,43 @@ mod tests {
             .expect("oracle torchDeterminism");
         assert_eq!(oracle.kind, torch.kind);
         assert_eq!(oracle.default_value, torch.default_value);
+    }
+
+    #[test]
+    fn env_name_includes_rgconf_underscore_prefix() {
+        assert_eq!(
+            super::Catalog::env_name("band.imageCount"),
+            "RGCONF_BAND_IMAGE_COUNT"
+        );
+        assert_eq!(
+            super::Catalog::env_name("potential.widthEv"),
+            "RGCONF_POTENTIAL_WIDTH_EV"
+        );
+    }
+
+    #[test]
+    fn inline_comment_before_annotation_and_enum_annotation_are_parsed() {
+        let rows = specs(
+            r#"
+            enum Mode {
+              fast @0 $meta(doc = "quick");
+              exact @1;
+            }
+            struct Root {
+              step @0 :Float64 = 0.1 # angstrom with $sign
+                $mutability(restartOnly);
+              mode @1 :Mode = fast;
+            }
+            "#,
+            "Root",
+        );
+        let step = spec(&rows, "step");
+        assert_eq!(step.default_value, ParamValue::Float(0.1));
+        assert_eq!(step.mutability, super::Mutability::RestartOnly);
+        let mode = spec(&rows, "mode");
+        assert_eq!(
+            mode.kind,
+            ScalarKind::Enum(vec!["fast".into(), "exact".into()])
+        );
     }
 }

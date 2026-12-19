@@ -232,6 +232,40 @@ images = 7\n\
 }
 
 #[test]
+fn env_var_overrides_job_file_and_loses_to_cli() {
+    let mut env_wins = Resolver::new(Profile::RgconfCanonical);
+    env_wins
+        .merge_toml(
+            ConfigLayer::JobConfigFile,
+            "[band]\nimageCount = 7\n",
+            "job.toml",
+        )
+        .unwrap();
+    env_wins
+        .merge_env([("RGCONF_BAND_IMAGE_COUNT", "11")])
+        .unwrap();
+    let res = env_wins.resolve().unwrap();
+    assert_eq!(field(&res, "band.imageCount").value, ParamValue::Uint(11));
+    assert_eq!(
+        field(&res, "band.imageCount").layer,
+        ConfigLayer::EnvironmentVar
+    );
+
+    env_wins
+        .merge_args(&["--set".into(), "band.imageCount=13".into()])
+        .unwrap();
+    let res_cli = env_wins.resolve().unwrap();
+    assert_eq!(
+        field(&res_cli, "band.imageCount").value,
+        ParamValue::Uint(13)
+    );
+    assert_eq!(
+        field(&res_cli, "band.imageCount").layer,
+        ConfigLayer::CliFlag
+    );
+}
+
+#[test]
 fn cli_image_transform_adds_two_and_env_loses_to_cli() {
     let mut resolver = Resolver::new(Profile::RgconfCanonical);
     resolver
