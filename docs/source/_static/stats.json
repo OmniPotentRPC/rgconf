@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-18T06:12:54Z",
+  "updated_utc": "2026-12-21T14:04:45Z",
   "project": {
     "name": "rgconf",
     "slug": "rgconf",
@@ -10,47 +10,47 @@
   "crates": {
     "rgconf": {
       "name": "rgconf",
-      "latest_version": "0.4.0",
-      "downloads": 456,
-      "recent_downloads": 456,
-      "versions": 4,
+      "latest_version": "0.6.0",
+      "downloads": 1844,
+      "recent_downloads": 1844,
+      "versions": 6,
       "url": "https://crates.io/crates/rgconf",
       "status": "ok",
-      "fetched_at": "2026-12-18T06:12:54Z"
+      "fetched_at": "2026-12-21T14:04:45Z"
     },
     "rgconf-cli": {
       "name": "rgconf-cli",
-      "latest_version": "0.4.0",
-      "downloads": 9,
-      "recent_downloads": 9,
-      "versions": 4,
+      "latest_version": "0.6.0",
+      "downloads": 16,
+      "recent_downloads": 16,
+      "versions": 6,
       "url": "https://crates.io/crates/rgconf-cli",
       "status": "ok",
-      "fetched_at": "2026-12-18T06:12:54Z"
+      "fetched_at": "2026-12-21T14:04:45Z"
     },
     "rgconf-c-abi": {
       "name": "rgconf-c-abi",
-      "latest_version": "0.4.0",
-      "downloads": 10,
-      "recent_downloads": 10,
-      "versions": 4,
+      "latest_version": "0.6.0",
+      "downloads": 18,
+      "recent_downloads": 18,
+      "versions": 6,
       "url": "https://crates.io/crates/rgconf-c-abi",
       "status": "ok",
-      "fetched_at": "2026-12-18T06:12:54Z"
+      "fetched_at": "2026-12-21T14:04:45Z"
     }
   },
   "pypi": {
     "rgconf": {
       "name": "rgconf",
       "url": "https://pypi.org/project/rgconf/",
-      "latest_version": "0.4.1",
-      "releases": 4,
-      "last_day": 666,
-      "last_week": 887,
-      "last_month": 2606,
-      "downloads": 2606,
+      "latest_version": "0.6.0",
+      "releases": 6,
+      "last_day": 433,
+      "last_week": 4392,
+      "last_month": 6198,
+      "downloads": 6198,
       "status": "ok",
-      "fetched_at": "2026-12-18T06:12:54Z"
+      "fetched_at": "2026-12-21T14:04:45Z"
     }
   },
   "conda_forge": {},
@@ -68,7 +68,7 @@
     "release_downloads": 0,
     "contributors": 1,
     "status": "ok",
-    "fetched_at": "2026-12-18T06:12:54Z"
+    "fetched_at": "2026-12-21T14:04:45Z"
   },
   "scholarly": {
     "works": [],
@@ -77,7 +77,7 @@
     "zenodo_downloads": 0,
     "zenodo_views": 0,
     "status": "ok",
-    "fetched_at": "2026-12-18T06:12:54Z"
+    "fetched_at": "2026-12-21T14:04:45Z"
   },
   "antics": {
     "mode": "share",
@@ -86,18 +86,18 @@
     "domain": "rgconf.rgoswami.me",
     "dashboard_url": "https://antics.turtletech.us/share/5ac462bf-08f2-4287-a936-c76936fe96a6",
     "title": "rgconf documentation",
-    "visitor_days": 29,
-    "pageviews": 48,
+    "visitor_days": 65,
+    "pageviews": 179,
     "top_pages": [
       {
-        "label": "/",
-        "visitors": 16,
-        "pageviews": 30
+        "label": "Crawler",
+        "visitors": 33,
+        "pageviews": 133
       },
       {
-        "label": "Crawler",
-        "visitors": 8,
-        "pageviews": 16
+        "label": "/",
+        "visitors": 21,
+        "pageviews": 44
       },
       {
         "label": "/home.html",
@@ -108,30 +108,35 @@
     "top_sources": [
       {
         "label": "Direct",
-        "visitors": 29,
-        "pageviews": 53
+        "visitors": 63,
+        "pageviews": 167
+      },
+      {
+        "label": "bing.com",
+        "visitors": 3,
+        "pageviews": 34
       }
     ],
     "top_countries": [
       {
         "label": "US",
-        "visitors": 17,
-        "pageviews": 31
+        "visitors": 51,
+        "pageviews": 156
+      },
+      {
+        "label": "CN",
+        "visitors": 3,
+        "pageviews": 16
+      },
+      {
+        "label": "NL",
+        "visitors": 3,
+        "pageviews": 14
       },
       {
         "label": "SG",
         "visitors": 6,
         "pageviews": 12
-      },
-      {
-        "label": "NL",
-        "visitors": 2,
-        "pageviews": 4
-      },
-      {
-        "label": "CN",
-        "visitors": 2,
-        "pageviews": 3
       },
       {
         "label": "FR",
@@ -140,13 +145,13 @@
       }
     ],
     "status": "ok",
-    "fetched_at": "2026-12-18T06:12:54Z"
+    "fetched_at": "2026-12-21T14:04:45Z"
   },
   "ecosystems": [],
   "totals": {
-    "all_downloads": 3081,
-    "crates_downloads": 475,
-    "pypi_downloads": 2606,
+    "all_downloads": 8076,
+    "crates_downloads": 1878,
+    "pypi_downloads": 6198,
     "conda_forge_downloads": 0,
     "github_release_downloads": 0,
     "zenodo_downloads": 0,
@@ -164,6 +169,18 @@
       "citations": 0,
       "antics_visitor_days": 29,
       "antics_pageviews": 48
+    },
+    {
+      "date": "2026-12-21",
+      "all_downloads": 8076,
+      "crates_downloads": 1878,
+      "pypi_downloads": 6198,
+      "conda_forge_downloads": 0,
+      "github_releases": 0,
+      "github_stars": 0,
+      "citations": 0,
+      "antics_visitor_days": 65,
+      "antics_pageviews": 179
     }
   ]
 }
