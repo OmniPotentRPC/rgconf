@@ -98,6 +98,7 @@ pub const ABI_VERSION: u32 = 0x00_02_00;
 
 pub mod canonical;
 pub mod catalog;
+pub mod change;
 pub mod citations;
 pub mod config;
 pub mod edit;
@@ -111,6 +112,7 @@ pub mod units;
 pub mod validate;
 pub mod value;
 
+pub use change::{apply_change, Edit};
 pub use config::{
     BandConfig, ClimbingImageConfig, ConvergenceConfig, FireConfig, HandoffConfig, LbfgsConfig,
     OptimizerConfig, RgConf, RuntimeConfig, SpringConfig, UnitSystem,

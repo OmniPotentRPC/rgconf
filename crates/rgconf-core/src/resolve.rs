@@ -89,12 +89,35 @@ pub struct ResolvedField {
     pub line: u32,
     pub via: String,
     pub history: Vec<String>,
+    /// Every value the field has had, the default first, with where it came from.
+    pub layers: Vec<LayerValue>,
     pub doc: String,
     pub unit: String,
     pub mutability: Mutability,
     pub deprecated: bool,
     pub deprecation_note: String,
     pub type_name: String,
+}
+
+impl ResolvedField {
+    /// Notes the value that the field has now, given by `layer`.
+    fn note(&mut self, layer: ConfigLayer, value: &ParamValue) {
+        self.history
+            .push(format!("{} {} {}", layer.name(), self.via, value));
+        self.layers.push(LayerValue {
+            layer,
+            origin: self.origin.clone(),
+            value: value.clone(),
+        });
+    }
+}
+
+/// A value that a layer gave a field.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerValue {
+    pub layer: ConfigLayer,
+    pub origin: String,
+    pub value: ParamValue,
 }
 
 #[derive(Debug, Clone)]
@@ -255,10 +278,11 @@ impl Resolver {
                         }
                         continue;
                     }
-                    return Err(Error::message(format!(
-                        "contradictory values for `{}`: `{}` from {} and `{}` from {}",
-                        item.key, previous.value, previous.via, item.value, item.via
-                    )));
+                    return Err(contradiction(
+                        &item.key,
+                        (&previous.value, &previous.via),
+                        (&item.value, &item.via),
+                    ));
                 }
             }
             bucket.push(item);
@@ -267,20 +291,27 @@ impl Resolver {
     }
 
     pub fn apply_assignment(resolution: &mut Resolution, hit: &Assignment) -> Result<(), Error> {
+        Self::apply_assignments(resolution, std::slice::from_ref(hit)).map(|_| ())
+    }
+
+    /// Applies live edits together. Gives the fields as they were before.
+    pub(crate) fn apply_assignments(
+        resolution: &mut Resolution,
+        hits: &[Assignment],
+    ) -> Result<BTreeMap<String, ResolvedField>, Error> {
         let backup = resolution.fields.clone();
-        if let Err(err) = apply_user(&mut resolution.fields, ConfigLayer::LiveRuntimeEdit, hit) {
-            resolution.fields = backup;
-            return Err(err);
-        }
         // Live edits must refresh derived fields before validation, then restore
         // every field if the new state is rejected.
-        if let Err(err) = apply_formulas(&mut resolution.fields, resolution.profile)
-            .and_then(|()| validate::validate_for_profile(&resolution.fields, resolution.profile))
-        {
+        let applied = hits
+            .iter()
+            .try_for_each(|hit| apply_live(&mut resolution.fields, hit))
+            .and_then(|()| apply_formulas(&mut resolution.fields, resolution.profile))
+            .and_then(|()| validate::validate_for_profile(&resolution.fields, resolution.profile));
+        if let Err(err) = applied {
             resolution.fields = backup;
             return Err(err);
         }
-        Ok(())
+        Ok(backup)
     }
 
     pub fn resolve(&self) -> Result<Resolution, Error> {
@@ -358,6 +389,11 @@ fn field_from_spec(spec: &ParamSpec) -> ResolvedField {
         line: spec.source_line,
         via: "schema default".to_string(),
         history: vec![format!("schemaDefault schema {}", spec.default_value)],
+        layers: vec![LayerValue {
+            layer: ConfigLayer::SchemaDefault,
+            origin: format!("schema:{}", spec.source_line),
+            value: spec.default_value.clone(),
+        }],
         doc: spec.doc.clone(),
         unit: spec.unit.clone(),
         mutability: spec.mutability,
@@ -365,6 +401,51 @@ fn field_from_spec(spec: &ParamSpec) -> ResolvedField {
         deprecation_note: spec.deprecation_reason.clone(),
         type_name: spec.type_name.clone(),
     }
+}
+
+/// The refusal of a second value for one parameter: each value with where it stands.
+pub(crate) fn contradiction(
+    key: &str,
+    first: (&ParamValue, &str),
+    second: (&ParamValue, &str),
+) -> Error {
+    Error::message(format!(
+        "contradictory values for `{key}`: `{}` from {} and `{}` from {}",
+        first.0, first.1, second.0, second.1
+    ))
+}
+
+/// Applies one edit of a run. `Unset` takes the field back to its default, from
+/// where the formulas find its value again.
+fn apply_live(fields: &mut BTreeMap<String, ResolvedField>, hit: &Assignment) -> Result<(), Error> {
+    let layer = ConfigLayer::LiveRuntimeEdit;
+    if hit.value != ParamValue::Unset {
+        apply_user(fields, layer, hit)?;
+        if let Some(field) = fields.get_mut(&hit.key) {
+            field.status = ValueStatus::MutatedMidRun;
+        }
+        return Ok(());
+    }
+    let (Some(field), Some(spec)) = (fields.get_mut(&hit.key), catalog()?.get(&hit.key)) else {
+        fields.remove(&hit.key);
+        return Ok(());
+    };
+    let (history, layers) = (
+        std::mem::take(&mut field.history),
+        std::mem::take(&mut field.layers),
+    );
+    *field = field_from_spec(spec);
+    field.history = history;
+    field.layers = layers;
+    field
+        .history
+        .push(format!("{} {} unset", layer.name(), hit.via));
+    field.layers.push(LayerValue {
+        layer,
+        origin: hit.origin.clone(),
+        value: ParamValue::Unset,
+    });
+    Ok(())
 }
 
 fn apply_user(
@@ -388,14 +469,20 @@ fn apply_user(
     }
     if field.layer == layer && is_user(field.status) && layer != ConfigLayer::LiveRuntimeEdit {
         if !field.value.agrees(&hit.value) {
-            return Err(Error::message(format!(
-                "contradictory values for `{}`: `{}` from {} and `{}` from {}",
-                hit.key, field.value, field.via, hit.value, hit.via
-            )));
+            return Err(contradiction(
+                &hit.key,
+                (&field.value, &field.via),
+                (&hit.value, &hit.via),
+            ));
         }
         field
             .history
             .push(format!("{} {} {}", layer.name(), hit.via, hit.value));
+        field.layers.push(LayerValue {
+            layer,
+            origin: hit.origin.clone(),
+            value: hit.value.clone(),
+        });
         field.via = format!("{}, {}", field.via, hit.via);
         if hit.deprecated {
             field.status = ValueStatus::DeprecatedAlias;
@@ -423,9 +510,7 @@ fn apply_user(
             field.deprecation_note = hit.deprecation_note.clone();
         }
     }
-    field
-        .history
-        .push(format!("{} {} {}", layer.name(), hit.via, hit.value));
+    field.note(layer, &hit.value);
     Ok(())
 }
 
@@ -439,6 +524,7 @@ fn extension_field(hit: &Assignment) -> ResolvedField {
         line: hit.line,
         via: hit.via.clone(),
         history: Vec::new(),
+        layers: Vec::new(),
         doc: "third party extension".to_string(),
         unit: String::new(),
         mutability: Mutability::MutableLive,
@@ -523,10 +609,9 @@ fn apply_formulas(
                     ConfigLayer::SchemaDefault
                 };
                 field.origin = origin.clone();
-                field.via = origin.clone();
-                field
-                    .history
-                    .push(format!("{} {} {}", field.layer.name(), origin, field.value));
+                field.via = origin;
+                let (layer, value) = (field.layer, field.value.clone());
+                field.note(layer, &value);
                 changed = true;
             }
         }

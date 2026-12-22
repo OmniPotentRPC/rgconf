@@ -1,15 +1,41 @@
 // Copyright 2023--present rgconf developers
 
 use crate::catalog::Mutability;
+use crate::change::{apply_change, Edit};
 use crate::error::Error;
-use crate::input::{Assignment, ConfigLayer};
-use crate::resolve::{is_user, Resolution, ValueStatus};
+use crate::input;
+use crate::resolve::Resolution;
 use crate::value::ParamValue;
 
+/// Who changes a parameter of a run. Every origin but `CheckpointRestart` is a
+/// change during the run, which a `restartOnly` parameter refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EditOrigin {
+    /// [`apply_edit`] called by the running program.
     LiveCall,
+    /// A restart from a checkpoint with other parameters.
     CheckpointRestart,
+    /// A setter of the Python interface of the running program.
+    PythonApi,
+    /// `RuntimeControl.applyPatch` over the socket of the run.
+    RpcControl,
+    /// A hook that the program calls between two steps.
+    BetweenStepHook,
+    /// The switch from the first to the second optimizer.
+    RefineHandoff,
+    /// The climbing image that starts to climb.
+    ClimbingImageArm,
+    /// The band that is redistributed onto the window around its peak.
+    ZoomRedistribute,
+    /// The start of a minimum-mode phase of a band.
+    OciNebEnter,
+    /// The end of a minimum-mode phase of a band.
+    OciNebExit,
+    /// The push off a saddle point of a higher order.
+    SaddlePushOff,
+    /// The controller of a trust radius.
+    TrustRadiusAdapt,
 }
 
 impl EditOrigin {
@@ -17,6 +43,16 @@ impl EditOrigin {
         match self {
             Self::LiveCall => "liveCall",
             Self::CheckpointRestart => "checkpointRestart",
+            Self::PythonApi => "userPythonApi",
+            Self::RpcControl => "userRpcControl",
+            Self::BetweenStepHook => "betweenStepHook",
+            Self::RefineHandoff => "internalRefineHandoff",
+            Self::ClimbingImageArm => "internalClimbingImageArm",
+            Self::ZoomRedistribute => "internalZoomRedistribute",
+            Self::OciNebEnter => "internalOciNebEnter",
+            Self::OciNebExit => "internalOciNebExit",
+            Self::SaddlePushOff => "internalSaddlePushOff",
+            Self::TrustRadiusAdapt => "internalTrustRadiusAdapt",
         }
     }
 }
@@ -65,54 +101,25 @@ pub struct ParamEdit {
     pub actions: Vec<EditAction>,
 }
 
+/// Gives one parameter another value during a run or at a restart. The value goes
+/// through the type and range checks of a value in a file. See [`apply_change`] for
+/// several parameters at once and for the values that follow from them.
 pub fn apply_edit(
     resolution: &mut Resolution,
     key: &str,
     value: ParamValue,
     origin: EditOrigin,
 ) -> Result<ParamEdit, Error> {
-    let field = resolution
-        .fields
-        .get(key)
-        .ok_or_else(|| Error::message(format!("unknown parameter `{key}`")))?;
-    if field.mutability == Mutability::RestartOnly && origin != EditOrigin::CheckpointRestart {
-        return Err(Error::message(format!(
-            "`{key}` is restartOnly and cannot change during a live run"
-        )));
-    }
-    let previous = field.value.to_string();
-    let actions = actions_for(key, field.mutability);
-    let assignment = Assignment {
-        key: key.to_string(),
-        value,
-        origin: format!("edit:{}", origin.name()),
-        line: 0,
-        column: 1,
-        via: format!("ParamEdit {}", origin.name()),
-        deprecated: false,
-        deprecation_note: String::new(),
-        refine_suffix: None,
-    };
-    crate::resolve::Resolver::apply_assignment(resolution, &assignment)?;
-    if let Some(field) = resolution.fields.get_mut(key) {
-        if is_user(field.status) || field.status == ValueStatus::MutatedMidRun {
-            field.status = ValueStatus::MutatedMidRun;
-            field.layer = ConfigLayer::LiveRuntimeEdit;
-        }
-    }
-    let next = resolution.require(key)?.value.to_string();
-    let edit = ParamEdit {
-        key: key.to_string(),
-        previous,
-        next,
-        origin,
-        actions,
-    };
-    resolution.edits.push(edit.clone());
-    Ok(edit)
+    resolution.require(key)?;
+    let assignment = input::assign_edit(key, value, origin.name())?;
+    let edits = apply_change(resolution, &[assignment], origin)?;
+    edits
+        .first()
+        .map(Edit::record)
+        .ok_or_else(|| Error::message(format!("missing field {key}")))
 }
 
-fn actions_for(key: &str, mutability: Mutability) -> Vec<EditAction> {
+pub(crate) fn actions_for(key: &str, mutability: Mutability) -> Vec<EditAction> {
     if mutability == Mutability::MutableLive {
         return vec![EditAction::None];
     }

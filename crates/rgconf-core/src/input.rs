@@ -478,6 +478,70 @@ fn assign_canonical(
     Err(Error::located("CLI", 1, 1, key, "unknown parameter"))
 }
 
+/// The assignment of a value to a canonical key, with the checks and the messages
+/// that the value gets in a file. `path` and `line` say where it stands. `Unset`
+/// has no type to check. [`crate::apply_change`] takes the assignments.
+pub fn assign_key(
+    key: &str,
+    value: ParamValue,
+    path: &str,
+    line: u32,
+) -> Result<Assignment, Error> {
+    let cat = catalog()?;
+    let via = match key.rsplit_once('.') {
+        Some((section, name)) => format!("[{section}] {name}"),
+        None => format!("[] {key}"),
+    };
+    let known = cat.get(key).is_some() || is_extension_key(key);
+    if !known {
+        return Err(Error::located(path, line, 1, via, "unknown parameter"));
+    }
+    let origin = format!("{path}:{line}");
+    if value == ParamValue::Unset {
+        return Ok(edit_assignment(key, value, origin, line, via));
+    }
+    let mut hits = Vec::new();
+    assign_at(cat, key, value, &origin, line, &via, &mut hits)?;
+    hits.pop()
+        .ok_or_else(|| Error::message(format!("missing spec {key}")))
+}
+
+/// The assignment that [`crate::apply_edit`] makes for `origin`.
+pub(crate) fn assign_edit(key: &str, value: ParamValue, origin: &str) -> Result<Assignment, Error> {
+    let path = format!("edit:{origin}");
+    let value = match catalog()?.get(key) {
+        Some(spec) if value != ParamValue::Unset => coerce_for(spec, &value, &path, 0, key)?,
+        _ => value,
+    };
+    Ok(edit_assignment(
+        key,
+        value,
+        path,
+        0,
+        format!("ParamEdit {origin}"),
+    ))
+}
+
+fn edit_assignment(
+    key: &str,
+    value: ParamValue,
+    origin: String,
+    line: u32,
+    via: String,
+) -> Assignment {
+    Assignment {
+        key: key.to_string(),
+        value,
+        origin,
+        line,
+        column: 1,
+        via,
+        deprecated: false,
+        deprecation_note: String::new(),
+        refine_suffix: None,
+    }
+}
+
 fn assign_at(
     cat: &Catalog,
     key: &str,
@@ -542,7 +606,7 @@ fn extension_key(section: &str, key: &str) -> Option<String> {
     None
 }
 
-fn is_extension_key(key: &str) -> bool {
+pub(crate) fn is_extension_key(key: &str) -> bool {
     let mut parts = key.split('.');
     parts.next() == Some("ext")
         && parts.next().is_some_and(|ns| !ns.is_empty())
