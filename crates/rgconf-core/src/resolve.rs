@@ -937,6 +937,20 @@ pub(crate) fn is_selected(
     })
 }
 
+/// The value of a field, or [`ParamValue::Unset`] for an optional parameter that
+/// nothing gave a value: `value` is then only the zero of its kind.
+pub(crate) fn value_or_unset(cat: &Catalog, field: &ResolvedField) -> ParamValue {
+    let unset = field.status == ValueStatus::DefaultValue
+        && cat
+            .get(&field.key)
+            .is_some_and(|spec| spec.unset_by_default);
+    if unset {
+        ParamValue::Unset
+    } else {
+        field.value.clone()
+    }
+}
+
 pub fn is_user(status: ValueStatus) -> bool {
     matches!(
         status,

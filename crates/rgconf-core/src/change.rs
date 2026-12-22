@@ -6,11 +6,11 @@
 //! formula, and rules hold between them. A change is therefore a set of
 //! assignments. It is applied as a whole, or the resolution stays as it was.
 
-use crate::catalog::Mutability;
+use crate::catalog::{catalog, Mutability};
 use crate::edit::{actions_for, EditAction, EditOrigin, ParamEdit};
 use crate::error::Error;
 use crate::input::{is_extension_key, Assignment};
-use crate::resolve::{contradiction, Resolution, ResolvedField, Resolver};
+use crate::resolve::{contradiction, value_or_unset, Resolution, ResolvedField, Resolver};
 use crate::value::ParamValue;
 
 /// One parameter that has another value after a change.
@@ -77,6 +77,10 @@ pub fn apply_change(
             }
         }
     }
+    let cat = catalog()?;
+    let value_of = |field: Option<&ResolvedField>| {
+        field.map_or(ParamValue::Unset, |field| value_or_unset(cat, field))
+    };
     let before = Resolver::apply_assignments(resolution, assignments)?;
     let edit_of = |key: &str, derived_from: Option<String>| {
         let after = resolution.fields.get(key);
@@ -99,7 +103,7 @@ pub fn apply_change(
     }
     let assigned = edits.len();
     for (key, field) in &resolution.fields {
-        let same = before.get(key).is_some_and(|old| old.value == field.value);
+        let same = value_of(before.get(key)) == value_or_unset(cat, field);
         if same || edits[..assigned].iter().any(|edit| edit.key == *key) {
             continue;
         }
@@ -117,10 +121,6 @@ pub fn apply_change(
         .edits
         .extend(edits[..assigned].iter().map(Edit::record));
     Ok(edits)
-}
-
-fn value_of(field: Option<&ResolvedField>) -> ParamValue {
-    field.map_or(ParamValue::Unset, |field| field.value.clone())
 }
 
 #[cfg(test)]
@@ -266,6 +266,22 @@ mod tests {
         );
         assert_eq!(run.fields[OFFSET].status, ValueStatus::DerivedFromUnset);
         assert_eq!(run.fields[TOLERANCE].status, ValueStatus::ProfileDefault);
+    }
+
+    #[test]
+    fn an_optional_parameter_without_a_value_is_unset_and_not_zero() {
+        let mut run = resolution("");
+        let key = "uncertainty.acceptTauRelative";
+        assert_eq!(run.fields[key].status, ValueStatus::DefaultValue);
+        let set = assign(&[(key, ParamValue::Float(0.25))]);
+        let edits = apply_change(&mut run, &set, EditOrigin::RpcControl).expect("set");
+        assert_eq!(edits[0].previous, ParamValue::Unset);
+        assert_eq!(edits[0].next, ParamValue::Float(0.25));
+        let clear = assign(&[(key, ParamValue::Unset)]);
+        let edits = apply_change(&mut run, &clear, EditOrigin::RpcControl).expect("clear");
+        assert_eq!(edits[0].previous, ParamValue::Float(0.25));
+        assert_eq!(edits[0].next, ParamValue::Unset);
+        assert_eq!(edits[0].record().next, "unset");
     }
 
     #[test]

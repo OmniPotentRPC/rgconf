@@ -8,7 +8,7 @@ use crate::change::apply_change;
 use crate::edit::EditOrigin;
 use crate::input::ConfigLayer;
 use crate::provenance_capnp::param_value;
-use crate::resolve::{Profile, Resolution, Resolver, ValueStatus};
+use crate::resolve::{value_or_unset, Profile, Resolution, Resolver, ValueStatus};
 use crate::rgconf_capnp::{rg_conf, rg_conf_patch};
 use crate::value::{ParamValue, ScalarKind};
 use capnp::introspect::{Introspect, Type, TypeVariant};
@@ -56,16 +56,6 @@ fn arms_of(cat: &Catalog, key: &str) -> Vec<(String, ParamValue)> {
             }
         })
         .collect()
-}
-
-/// What a message has for a parameter of a run.
-fn value_in(run: &Resolution, spec: &ParamSpec) -> ParamValue {
-    let field = &run.fields[&spec.key];
-    if spec.unset_by_default && field.status == ValueStatus::DefaultValue {
-        ParamValue::Unset
-    } else {
-        field.value.clone()
-    }
 }
 
 #[test]
@@ -228,10 +218,8 @@ sampleSteps = 9000
             ParamValue::Uint(u64::from(job == PAFI))
         );
         for (key, value) in &values {
-            match cat.get(key) {
-                Some(_) if key == "activeProfile" || key == "rateSchema" => {}
-                Some(spec) => assert_eq!(*value, value_in(&run, spec), "{key}"),
-                None => assert_eq!(*value, run.fields[key].value, "{key}"),
+            if key != "activeProfile" && key != "rateSchema" {
+                assert_eq!(*value, value_or_unset(cat, &run.fields[key]), "{key}");
             }
         }
         // What the message lacks is said to be missing, or lies in a union member
