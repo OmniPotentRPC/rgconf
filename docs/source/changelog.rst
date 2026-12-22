@@ -12,7 +12,7 @@ the Python package ``rgconf``).
 Added
 ~~~~~
 
-- Appended ``[GPR Dimer]`` INI aliases and fields (``@28``..``@37``: ``rotationOptMethod``, ``translationOptMethod``, ``ratioAtLimit``, ``nogpInitialRotations``, ``hasManyIterations``, ``relaxationConvergedAngleRad``, ``esDistMetric``, ``esThreshold``, ``usePrune``, ``scgLambdaInit``) on ``GprDimerConfig``/``GprDimerPatch`` in ``minmode.capnp`` and ``[GPR Dimer]`` INI aliases on ``GpConfig`` in ``surrogate.capnp``, scoped strictly to ``saddleSearch.gprDimer.gp.*``.
+- Appended ``[GPR Dimer]`` INI aliases and fields (``@28..@37``: ``rotationOptMethod``, ``translationOptMethod``, ``ratioAtLimit``, ``nogpInitialRotations``, ``hasManyIterations``, ``relaxationConvergedAngleRad``, ``esDistMetric``, ``esThreshold``, ``usePrune``, ``scgLambdaInit``) on ``GprDimerConfig=/=GprDimerPatch`` in ``minmode.capnp`` and ``[GPR Dimer]`` INI aliases on ``GpConfig`` in ``surrogate.capnp``, scoped strictly to ``saddleSearch.gprDimer.gp.*``.
 
 - Appended ``LinebConfig.images`` / ``LinebPatch.images`` (``@25``, INI ``[Lineb] images``) in ``dynamics.capnp`` and added ``[SocketNWChemPot] unix_socket_path`` alias in ``eon.capnp``.
 
@@ -26,7 +26,7 @@ Added
 
 - Wired Meerkat runtime citation registries from ``citations.toml`` into Rust (``rgconf::citations``), Python (``rgconf.cite``, ``rgconf.get_citations``, ``rgconf.write_bibtex``), and the CLI (``rgconf cite --bibtex``, ``rgconf cite --list``, ``--no-cite``, and ``RGCONF_NO_CITE`` / ``RG_NO_CITE`` / ``NO_CITE`` opt-outs), recording ``rgconf_software`` and ``rfc9162_ct`` on ``explain`` and ``--provenance-out``.
 
-- Added Meerkat public adoption statistics (``meerkat.toml``, ``docs/orgmode/stats.org``, ``docs/source/_static/stats.json``, weekly ``update_stats.yml`` workflow), Snapper semantic line-break toggle (``sembr.js`` + ``.snapperrc.toml``), Antics error reporting (``data-errors``"true"=), local footer badges, and the 15-site ecosystem navigation menu.
+- Added Meerkat public adoption statistics (``meerkat.toml``, ``docs/orgmode/stats.org``, ``docs/source/_static/stats.json``, weekly ``update_stats.yml`` workflow), Snapper semantic line-break toggle (``sembr.js`` + ``.snapperrc.toml``), Antics error reporting (``data-errors="true"``), local footer badges, and the 15-site ecosystem navigation menu.
 
 0.4.1 (2026-12-17)
 ------------------

@@ -23,6 +23,9 @@ BibTeX
       repository   = {https://github.com/OmniPotentRPC/rgconf}
     }
 
+``rgconf cite --bibtex`` prints this ``goswami_rgconf_2026`` entry and the
+``rfc9162_ct`` entry stored in ``citations.toml``.
+
 Packages and repositories
 -------------------------
 
@@ -70,3 +73,18 @@ and leaves stdout unchanged. Hide that notice with ``--no-cite``, or with
 From Python, ``rgconf.cite``, ``rgconf.get_citations``, and
 ``rgconf.write_bibtex`` expose the same registry. ``RGCONF_NO_CITE=1``
 suppresses the process-exit notice.
+
+References for an eOn calculation
+----------------------------------
+
+The registry above covers the configuration and its provenance. For a
+saddle search, also cite the method that moved the atoms. Match the
+estimator in the resolved settings to the paper in the
+`eOn bibliography <https://ookcite.turtletech.us/shared/vHUlEf95XzN2>`_.
+The `ethane example <https://chemparseplot.rgoswami.me/tutorials/eon/saddle.html>`_
+shows how a saved configuration and its trajectory go together.
+
+.. raw:: html
+
+   <iframe class="method-references" loading="lazy" title="Search eOn methods and export BibTeX"
+     src="https://ookcite-api.turtletech.us/api/v1/shared/vHUlEf95XzN2/embed?theme=auto&amp;group=year&amp;search=true&amp;bibtex=true&amp;export=true"></iframe>
