@@ -35,8 +35,12 @@ impl fmt::Display for Located {
         if crate::redact::is_secret_key(&self.key) {
             return write!(
                 f,
-                "{}:{}:{}: {}: redacted",
-                self.path, self.line, self.column, self.key
+                "{}:{}:{}: {}: {}",
+                self.path,
+                self.line,
+                self.column,
+                self.key,
+                crate::redact::REDACTED
             );
         }
         if crate::redact::text_names_secret(&self.message) {

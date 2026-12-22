@@ -1,6 +1,17 @@
 // Copyright 2023--present rgconf developers
 
-const SECRET_SEGMENTS: &[&str] = &["TOKEN", "SECRET", "PASSWORD"];
+/// What stands for the value of a secret wherever a value is shown or stored.
+pub(crate) const REDACTED: &str = "redacted";
+
+const SECRET_SEGMENTS: &[&str] = &[
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "PASSPHRASE",
+    "CREDENTIAL",
+    "APIKEY",
+];
 const KEY_QUALIFIERS: &[&str] = &[
     "API",
     "ACCESS",
@@ -38,7 +49,7 @@ where
             continue;
         }
         let stored = if is_secret_key(key) {
-            "redacted".to_string()
+            REDACTED.to_string()
         } else {
             value.as_ref().to_string()
         };
@@ -47,43 +58,60 @@ where
     out
 }
 
-/// A credential name, matched on whole segments so `SECRETARY` and `MONKEY`
-/// are not secrets, while `api_key`, `db.password`, and `TOKEN_FILE` are.
-/// A bare trailing `key` is a secret for underscore names (`RGCONF_KEY`) and
-/// not for dotted parameters (`nwchem.set.key`).
+/// A credential name, matched on whole words so `SECRETARY` and `MONKEY` are
+/// not secrets, while `api_key`, `db.password`, `authToken`, and `TOKEN_FILE`
+/// are. A bare trailing `key` is a secret for underscore names (`RGCONF_KEY`)
+/// and not for dotted parameters (`nwchem.set.key`) or in camel case
+/// (`orbitalKey`).
 pub fn is_secret_key(key: &str) -> bool {
-    let folded = key.to_ascii_uppercase();
-    if folded == "MLFLOW_TRACKING_TOKEN" {
-        return true;
-    }
-    let segments: Vec<&str> = folded
+    let segments: Vec<&str> = key
         .split(|ch: char| !ch.is_ascii_alphanumeric())
         .filter(|segment| !segment.is_empty())
         .collect();
-    if segments
+    let words: Vec<String> = segments
         .iter()
-        .any(|segment| SECRET_SEGMENTS.contains(segment))
+        .flat_map(|segment| camel_words(segment))
+        .map(str::to_ascii_uppercase)
+        .collect();
+    if words
+        .iter()
+        .any(|word| SECRET_SEGMENTS.contains(&word.as_str()))
     {
         return true;
     }
-    let underscore_name = !key.is_empty()
-        && !key.contains(['.', '/', '-'])
-        && key
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-    segments.iter().enumerate().any(|(index, segment)| {
-        if *segment != "KEY" {
-            return false;
+    let qualified = |at: Option<usize>| {
+        at.and_then(|at| words.get(at))
+            .is_some_and(|word| KEY_QUALIFIERS.contains(&word.as_str()))
+    };
+    let names_a_key = words.iter().enumerate().any(|(index, word)| {
+        word == "KEY" && (qualified(index.checked_sub(1)) || qualified(Some(index + 1)))
+    });
+    let underscore_name = key
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+    names_a_key
+        || (underscore_name || segments.len() == 1)
+            && segments
+                .last()
+                .is_some_and(|segment| segment.eq_ignore_ascii_case("KEY"))
+}
+
+/// The words of a camel-case name: `apiKey` has `api` and `Key`, and `HTTPToken`
+/// has `HTTP` and `Token`. The name has ASCII letters and digits only.
+fn camel_words(name: &str) -> Vec<&str> {
+    let bytes = name.as_bytes();
+    let mut out = Vec::new();
+    let mut start = 0;
+    for at in 1..bytes.len() {
+        let ends_a_word = !bytes[at - 1].is_ascii_uppercase();
+        let starts_a_word = bytes.get(at + 1).is_some_and(u8::is_ascii_lowercase);
+        if bytes[at].is_ascii_uppercase() && (ends_a_word || starts_a_word) {
+            out.push(&name[start..at]);
+            start = at;
         }
-        let qualified =
-            |neighbor: Option<&&str>| neighbor.is_some_and(|word| KEY_QUALIFIERS.contains(word));
-        if qualified(index.checked_sub(1).and_then(|at| segments.get(at)))
-            || qualified(segments.get(index + 1))
-        {
-            return true;
-        }
-        index + 1 == segments.len() && (underscore_name || segments.len() == 1)
-    })
+    }
+    out.push(&name[start..]);
+    out
 }
 
 /// True when a backtick-delimited span is itself a secret key. Callers use
@@ -115,7 +143,7 @@ pub fn redact_secret_text(text: &str) -> String {
         if is_secret_key(inside) {
             out.push_str(inside);
         } else {
-            out.push_str("redacted");
+            out.push_str(REDACTED);
         }
         out.push('`');
         if let Some(outside) = parts.next() {
@@ -135,7 +163,7 @@ fn kept(key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::redact_env;
+    use super::{camel_words, is_secret_key, redact_env};
 
     #[test]
     fn case_nested_and_inner_segments_are_redacted() {
@@ -175,5 +203,46 @@ mod tests {
         assert!(super::is_secret_key("Rgconf_Key"));
         assert!(!super::is_secret_key("potential.nwchem.set.key"));
         assert!(!super::is_secret_key("orbitalKey"));
+    }
+
+    #[test]
+    fn a_secret_is_known_by_its_words_in_camel_case_too() {
+        assert_eq!(camel_words("apiKey"), ["api", "Key"]);
+        assert_eq!(camel_words("HTTPToken"), ["HTTP", "Token"]);
+        assert_eq!(camel_words("s3Secret"), ["s3", "Secret"]);
+        assert_eq!(camel_words("TOKEN"), ["TOKEN"]);
+        for name in [
+            "ext.acme.apiKey",
+            "ext.acme.APIKey",
+            "ext.acme.authToken",
+            "ext.acme.dbPassword",
+            "ext.acme.secretAccessKey",
+            "ext.acme.sshKeyFile",
+            "ext.acme.apikey",
+            "db.passwd",
+            "--api-key",
+            "key",
+            "KEY",
+        ] {
+            assert!(is_secret_key(name), "{name}");
+        }
+        for name in [
+            "",
+            "ext.acme.monkeyBars",
+            "ext.acme.secretaryName",
+            "ext.acme.tokenizer",
+            "ext.acme.sortKey",
+            "orbital-key",
+        ] {
+            assert!(!is_secret_key(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn no_parameter_of_the_catalog_is_taken_for_a_secret() {
+        let catalog = crate::catalog::catalog().expect("catalog");
+        for spec in &catalog.params {
+            assert!(!is_secret_key(&spec.key), "{}", spec.key);
+        }
     }
 }

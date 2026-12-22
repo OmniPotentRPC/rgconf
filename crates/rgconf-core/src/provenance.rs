@@ -16,7 +16,7 @@
 use crate::canonical::canonicalize;
 use crate::edit::ParamEdit;
 use crate::error::Error;
-use crate::redact::is_secret_key;
+use crate::redact::{is_secret_key, REDACTED};
 use crate::resolve::{Resolution, ResolvedField};
 use crate::sbom::Component;
 use crate::value::ParamValue;
@@ -434,8 +434,8 @@ fn config_field_body(key: &str, field: &ResolvedField) -> Vec<u8> {
     push_len_bytes(&mut out, field.status.name().as_bytes());
     push_len_bytes(&mut out, field.layer.name().as_bytes());
     if is_secret_key(key) {
-        push_len_bytes(&mut out, b"redacted");
-        push_len_bytes(&mut out, b"redacted");
+        push_len_bytes(&mut out, REDACTED.as_bytes());
+        push_len_bytes(&mut out, REDACTED.as_bytes());
         return out;
     }
     out.extend_from_slice(&encode_value(&field.value));
@@ -533,8 +533,8 @@ fn edit_body(edit: &ParamEdit) -> Vec<u8> {
     let mut out = Vec::new();
     push_len_bytes(&mut out, edit.key.as_bytes());
     if is_secret_key(&edit.key) {
-        push_len_bytes(&mut out, b"redacted");
-        push_len_bytes(&mut out, b"redacted");
+        push_len_bytes(&mut out, REDACTED.as_bytes());
+        push_len_bytes(&mut out, REDACTED.as_bytes());
     } else {
         push_len_bytes(&mut out, edit.previous.as_bytes());
         push_len_bytes(&mut out, edit.next.as_bytes());
