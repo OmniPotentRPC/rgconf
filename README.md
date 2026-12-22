@@ -11,7 +11,7 @@
 `rgconf` is the single-source Cap'n Proto configuration schema, 8-layer
 deterministic parameter resolver, and RFC 9162 provenance library for the
 OmniPotentRPC and TheochemUI ecosystem. It bundles 15 `.capnp` schemas covering
-1,602 canonical parameters across 41 domains, folds defaults, compatibility
+1,623 canonical parameters across 41 domains, folds defaults, compatibility
 profiles, INI/TOML/JSON files, environment variables, CLI flags, and runtime
 edits into one validated configuration, and audits snapshots and edits in an
 RFC 9162 transparency log.

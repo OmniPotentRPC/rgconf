@@ -100,7 +100,7 @@ than raising a same-layer conflict error.
 Ask for an RFC 9162 inclusion proof
 -----------------------------------
 
-Run ``rgconf explain`` to emit all 1,602 resolved fields (including untouched
+Run ``rgconf explain`` to emit all 1,623 resolved fields (including untouched
 ``defaultValue`` entries), append them to an in-memory ``rfc9162_log::Store``,
 and verify the Merkle inclusion proof of the first leaf:
 
@@ -112,10 +112,10 @@ The final line confirms the cryptographic audit:
 
 .. code:: text
 
-    provenance leaves 1603 inclusion ok
+    provenance leaves 1624 inclusion ok
 
 Leaf 0 records the active profile header (``profile eonLegacyIni``), followed
-by one leaf per canonical parameter (1,603 leaves = 1 header + 1,602
+by one leaf per canonical parameter (1,624 leaves = 1 header + 1,623
 parameters). The command fails with a non-zero exit
 code if ``log.root_matches_rfc9162()`` or ``rfc9162::verify_inclusion`` fails.
 

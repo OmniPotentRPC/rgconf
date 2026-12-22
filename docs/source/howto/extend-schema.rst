@@ -89,4 +89,4 @@ Cap'n Proto wire compatibility relies on strict ordinal discipline:
   makes invalid unset-with-value wire states unrepresentable.
 
 - **Bump the schema protocol minor** whenever additive wire fields change
-  negotiated capabilities (for example, ``potential.capnp`` protocol minor 7).
+  negotiated capabilities (for example, ``potential.capnp`` protocol minor 8).

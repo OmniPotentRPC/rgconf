@@ -109,7 +109,7 @@ CLI subcommands (rgconf-cli)
     +=================================================================================+==========================================================================================================================================================================================================================================================+
     | ``rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Resolves layered inputs and prints every field whose status is not ``defaultValue``.                                                                                                                                                                     |
     +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies ``inclusion_ok(0)``.                                                                                                                                                     |
+    | ``rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Prints all 1,623 resolved fields, appends them to an RFC 9162 log, and verifies ``inclusion_ok(0)``.                                                                                                                                                     |
     +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
     | ``rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]`` | Runs full resolution and bounds validation, exiting non-zero on any error.                                                                                                                                                                               |
     +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
@@ -171,7 +171,7 @@ Compile-time contract: ``RGCONF_ABI_VERSION_MAJOR=0``,
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
     | ``rgconf_resolve_json_fields_json(profile, text, path, out_text)``               | Resolves JSON into a flat canonical JSON object.                            |
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
-    | ``rgconf_catalog_json(out_text)``                                                | Exports the schema-derived 1,602-parameter catalog as JSON.                 |
+    | ``rgconf_catalog_json(out_text)``                                                | Exports the schema-derived 1,623-parameter catalog as JSON.                 |
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
     | ``rgconf_profile_defaults_json(profile, out_text)``                              | Exports resolved defaults for a named compatibility profile as JSON.        |
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
@@ -260,6 +260,41 @@ multiples of kT (not energies). ``akmc.confidenceScheme`` defaults to ``old`` an
 (``confidenceScheme``, ``superbasinScheme``, ``amsel.onError``,
 ``amsel.stateConfidence``, ``amsel.displacement``, ``amsel.activeAtoms``) pass
 through for eOn's own validation.
+
+Gaussian-process potential
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``arm = gpr`` of ``[potential]`` takes one of two forms:
+
+.. table::
+
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+    | Form                     | Set                                  | Fields                                                                                                  |
+    +==========================+======================================+=========================================================================================================+
+    | Learning surrogate       | ``potential.gpr.oracle.*``           | ``sigmaLoFactor``, ``sigmaHiFactor``, ``certifyBelowForce``, ``refitTrainingRevisions``, ``enginePath`` |
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+    | Fixed model, restored    | ``potential.gpr.model.modelPath``    | ``libraryPath``, ``posteriorSolver``, ``jitterVariance``, ``answerOutsideSupport``, ``predictVariance`` |
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+    | Fixed model, fitted once | ``potential.gpr.model.trainingPath`` | the fields of a restored model, and ``process`` to ``useRigidNullDeflation``                            |
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+
+.. code:: toml
+
+    [potential]
+    arm = "gpr"
+
+    [potential.gpr.model]
+    trainingPath = "rows.npz"
+    priorMean = "zbl"
+    answerOutsideSupport = false
+
+A field of another form is refused when its value differs from the default, so
+no setting is dropped in silence. The resolver also refuses an arm without an
+oracle or a model, ``sigmaLoFactor`` above ``sigmaHiFactor``, a ``studentT`` process
+with random features, rigid-motion deflation or the ``marginalLikelihood``
+objective, ``studentTShape`` and ``studentTScale`` for a ``gaussian`` process, and
+``rffForceToleranceFraction`` without ``rffFeatures = autoSelect``. The defaults
+are those of ``gpr_model_config_defaults()`` in gpridge 1.5.
 
 gpridge TOML transforms
 ~~~~~~~~~~~~~~~~~~~~~~~

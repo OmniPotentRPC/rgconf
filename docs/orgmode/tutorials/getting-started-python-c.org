@@ -77,7 +77,7 @@ from_json = resolve_json_fields(
 assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
 cat = catalog()
-assert cat["paramCount"] == 1602
+assert cat["paramCount"] == 1623
 defaults = profile_defaults("gpridgeLegacyToml")
 assert defaults["band.convergence.maxIterations"] == 200
 #+END_SRC

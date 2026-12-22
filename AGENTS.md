@@ -134,7 +134,7 @@ than raising a same-layer conflict error.
 
 * Ask for an RFC 9162 inclusion proof
 
-Run =rgconf explain= to emit all 1,602 resolved fields (including untouched
+Run =rgconf explain= to emit all 1,623 resolved fields (including untouched
 =defaultValue= entries), append them to an in-memory =rfc9162_log::Store=,
 and verify the Merkle inclusion proof of the first leaf:
 
@@ -145,11 +145,11 @@ rgconf explain --profile eonLegacyIni --ini client.ini
 The final line confirms the cryptographic audit:
 
 ```text
-provenance leaves 1603 inclusion ok
+provenance leaves 1624 inclusion ok
 ```
 
 Leaf 0 records the active profile header (=profile eonLegacyIni=), followed
-by one leaf per canonical parameter (1,603 leaves = 1 header + 1,602
+by one leaf per canonical parameter (1,624 leaves = 1 header + 1,623
 parameters). The command fails with a non-zero exit
 code if =log.root_matches_rfc9162()= or =rfc9162::verify_inclusion= fails.
 
@@ -418,7 +418,7 @@ from_json = resolve_json_fields(
 assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
 cat = catalog()
-assert cat["paramCount"] == 1602
+assert cat["paramCount"] == 1623
 defaults = profile_defaults("gpridgeLegacyToml")
 assert defaults["band.convergence.maxIterations"] == 200
 ```
@@ -839,7 +839,7 @@ Cap'n Proto wire compatibility relies on strict ordinal discipline:
   =hasFoo :Bool= flags on new patch structs; =union { unset @0 :Void; value @1 :T; }=
   makes invalid unset-with-value wire states unrepresentable.
 - *Bump the schema protocol minor* whenever additive wire fields change
-  negotiated capabilities (for example, =potential.capnp= protocol minor 7).
+  negotiated capabilities (for example, =potential.capnp= protocol minor 8).
 
 # howto/deprecation.org
 
@@ -896,7 +896,7 @@ The active union arm on =PotentialConfig= selects the backend; there is no
 parallel =kind= field. New backends append a new union arm at the next free
 ordinal.
 
-** Protocol minor evolution (minors 3 through 7)
+** Protocol minor evolution (minors 3 through 8)
 
 | Protocol minor | Release | Additive wire changes |
 |----------------+---------+-----------------------|
@@ -905,6 +905,7 @@ ordinal.
 | Minor 5 | 0.2.0 | =PotentialConfig.orca= (@31), =PotentialConfig.qmcpack= (@32); =PotentialResult.energyUncertainty= (@33), =energySamples= (@34), =forcesValid= (@35); =Capabilities.energyStochastic= (@20). |
 | Minor 6 | 0.3.0 | =Capabilities.periodic= (@21, =PeriodicSupport=, default =unknown=). Missing field and explicit =unknown= decode identically. |
 | Minor 7 | 0.4.0 | =PotentialConfig.eamTable= (@33, =EamTableParams=), =PluginPotentialParams.paramsPath=, and =LammpcMdPatch=. |
+| Minor 8 | after 0.6.0 | =GprParams.enginePath= (@5) and =GprParams.model= (@6, =GprModelParams=); =GprParams.oracle= may stay unset when =model= is set. |
 
 ** One-time 0.1.0 -> 0.2.0 ordinal alignment
 
@@ -943,8 +944,8 @@ matching =LJConfig.switch_width=, =LJClusterConfig.switch_width=,
 ## Bundled Cap'n Proto schemas
 
 
-=rgconf= v0.6.0 bundles 15 Cap'n Proto schemas under
-=crates/rgconf-core/schema/=. Together they define 1,602 canonical parameters
+=rgconf= bundles 15 Cap'n Proto schemas under
+=crates/rgconf-core/schema/=. Together they define 1,623 canonical parameters
 across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
 
 * All 15 bundled schema files
@@ -960,21 +961,21 @@ across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
 | =gpridge.capnp= | =@0xdb9dd5c47d0cf5a1= | 5 | 4 | Companion =GpridgeConfig=: =GpridgeBandExtensions=, =VibrationalStencil=, =GpridgeRunConfig=, =LegacyDimerWireExtras=, =GpridgeDeprecated= (=gpridge=). |
 | =minmode.capnp= | =@0xd782940f9a21b306= | 25 | 5 | Minimum-mode following, dimer, Lanczos, GPR dimer, ARTn, growing string, IRC, saddle search (=rgsaddle=, =gpridge=, =eOn=). |
 | =optimizer.capnp= | =@0xd782940f9a21b303= | 41 | 12 | L-BFGS, FIRE/FIRE2, CG, QuickMin, SD, ODE12r, RTR, SAMM, preconditioners, line searches, handoff (=rgmin=, =rgsaddle=, =eOn=). |
-| =potential.capnp= | =@0xbd1f89fa17369103= | 132 | 27 | Authoritative potentials RPC & config schema (protocol minor 7): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (=rgpot=, 5 shims). |
+| =potential.capnp= | =@0xbd1f89fa17369103= | 133 | 27 | Authoritative potentials RPC & config schema (protocol minor 8): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (=rgpot=, 5 shims). |
 | =provenance.capnp= | =@0xd782940f9a21b309= | 18 | 9 | =ConfigLayer=, =ValueStatus=, provenance records, RFC 9162 log and archive metadata, =ThirdPartyExtension=. |
 | =rate.capnp= | =@0xd782940f9a21b30c= | 94 | 9 | Flux and rate calculators: =PafiConfig=, =BennettChandlerConfig=, =OhTstConfig=, =HyperplaneTiConfig=, =FfsConfig= and patches (=rgflux=). |
 | =refine.capnp= | =@0xd782940f9a21b304= | 13 | 3 | Handoff and refinement triggers: OCI-NEB, MMF/dimer refinement, saddle refinement (=rgsaddle=, =gpridge=, =eOn=). |
 | =rgconf.capnp= | =@0xd782940f9a21b30a= | 14 | 3 | Root =RgConf= and presence-aware =RgConfPatch=, =JobKind= (32 jobs), =RuntimeConfig=, =extensions= (@39), =eonLegacy= (@46). |
 | =surrogate.capnp= | =@0xd782940f9a21b30b= | 24 | 10 | GP surrogate kernels, SCG/Adam/prior controls, uncertainty, acquisition, trust region, linear algebra, CUTLASS plugin (=gpridge=). |
 
-* Catalog domain distribution (1,602 parameters across 41 domains)
+* Catalog domain distribution (1,623 parameters across 41 domains)
 
 Top 15 domains by canonical parameter count (inspected directly from
-=rgconf_catalog_json()= in v0.6.0):
+=rgconf_catalog_json()=):
 
 | Domain prefix | Parameter count | Primary schema |
 |---------------+-----------------+----------------|
-| =potential= | 357 | =potential.capnp= |
+| =potential= | 378 | =potential.capnp= |
 | =saddleSearch= | 330 | =minmode.capnp= |
 | =band= | 242 | =band.capnp= |
 | =instanton= | 119 | =dynamics.capnp= |
@@ -1101,7 +1102,7 @@ by exact CODATA 2018 conversion constants (~BOHR_IN_ANGSTROM = 0.529177210903~,
 | Command | Behavior |
 |---------+----------|
 | =rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Resolves layered inputs and prints every field whose status is not =defaultValue=. |
-| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
+| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,623 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
 | =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain= records =rgconf_software= and =rfc9162_ct=. |
@@ -1139,7 +1140,7 @@ Compile-time contract: ~RGCONF_ABI_VERSION_MAJOR=0~,
 | =rgconf_resolve_toml_detailed_json(profile, text, path, out_text)= | Resolves TOML into a detailed JSON envelope with provenance. |
 | =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= | Layers CLI flag overrides on top of TOML into a detailed JSON envelope. |
 | =rgconf_resolve_json_fields_json(profile, text, path, out_text)= | Resolves JSON into a flat canonical JSON object. |
-| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,602-parameter catalog as JSON. |
+| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,623-parameter catalog as JSON. |
 | =rgconf_profile_defaults_json(profile, out_text)= | Exports resolved defaults for a named compatibility profile as JSON. |
 | =rgconf_resolve_lineb_sections_json(profile, text, path, out_text)= | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields. |
 | =rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)= | Resolves scoped LI-NEB fields from a host INI file. |
@@ -1201,6 +1202,34 @@ multiples of kT (not energies). =akmc.confidenceScheme= defaults to =old= and
 (=confidenceScheme=, =superbasinScheme=, =amsel.onError=,
 =amsel.stateConfidence=, =amsel.displacement=, =amsel.activeAtoms=) pass
 through for eOn's own validation.
+
+** Gaussian-process potential
+
+~arm = gpr~ of =[potential]= takes one of two forms:
+
+| Form | Set | Fields |
+|------+-----+--------|
+| Learning surrogate | =potential.gpr.oracle.*= | =sigmaLoFactor=, =sigmaHiFactor=, =certifyBelowForce=, =refitTrainingRevisions=, =enginePath= |
+| Fixed model, restored | =potential.gpr.model.modelPath= | =libraryPath=, =posteriorSolver=, =jitterVariance=, =answerOutsideSupport=, =predictVariance= |
+| Fixed model, fitted once | =potential.gpr.model.trainingPath= | the fields of a restored model, and =process= to =useRigidNullDeflation= |
+
+```toml
+[potential]
+arm = "gpr"
+
+[potential.gpr.model]
+trainingPath = "rows.npz"
+priorMean = "zbl"
+answerOutsideSupport = false
+```
+
+A field of another form is refused when its value differs from the default, so
+no setting is dropped in silence. The resolver also refuses an arm without an
+oracle or a model, =sigmaLoFactor= above =sigmaHiFactor=, a =studentT= process
+with random features, rigid-motion deflation or the =marginalLikelihood=
+objective, =studentTShape= and =studentTScale= for a =gaussian= process, and
+=rffForceToleranceFraction= without ~rffFeatures = autoSelect~. The defaults
+are those of =gpr_model_config_defaults()= in gpridge 1.5.
 
 ** gpridge TOML transforms
 
@@ -1307,7 +1336,7 @@ and write a field onto their native config struct only when the patch arm is
 Prior to v0.2.0--v0.4.0, =OmniPotentRPC/potentials-schema= and =eon-schema=
 existed as separate repositories with manual diffs across consumers:
 
-- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 7) absorbed
+- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 8) absorbed
   =potentials-schema= completely, keeping all wire ordinals intact while
   adding ORCA, QMCPACK, periodic capability classification, and EAM tables.
 - =eon.capnp= (=@0x9e0a4c71d28f5b31=, =RgConf.eonLegacy= @46) plus catalog

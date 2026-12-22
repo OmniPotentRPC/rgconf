@@ -1,5 +1,7 @@
 // Copyright 2023--present rgconf developers
 
+mod gpr;
+
 use crate::catalog::{catalog, Bounds, ParamSpec};
 use crate::error::Error;
 use crate::resolve::{Profile, ResolvedField, ValueStatus};
@@ -32,7 +34,7 @@ pub fn validate_for_profile(
         }
         check_spec(spec, field)?;
     }
-    Ok(())
+    gpr::check(fields, cat)
 }
 
 /// Numerical constraints shared by the eOn job and the LI-NEB solver.

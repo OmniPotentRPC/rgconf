@@ -232,7 +232,7 @@ _RGCONF_FAQ = (
         "Why use one Cap'n Proto schema instead of per-repo configuration files?",
         "Maintaining parallel INI, TOML, and Cap'n Proto tables across solvers "
         "causes silent default drift and conflicting unit conventions. rgconf "
-        "bundles 15 Cap'n Proto schemas covering 1,602 parameters across 41 "
+        "bundles 15 Cap'n Proto schemas covering 1,623 parameters across 41 "
         "domains, folding 8 layers with 6 compatibility profiles and recording "
         "every resolved field and runtime edit in an RFC 9162 transparency log.",
     ),
@@ -252,7 +252,7 @@ _RGCONF_FAQ = (
     (
         "What happened to potentials-schema and eon-schema?",
         "OmniPotentRPC/potentials-schema is consolidated into potential.capnp and "
-        "common.capnp at protocol minor 7, and eon-schema is retired into eon.capnp "
+        "common.capnp at protocol minor 8, and eon-schema is retired into eon.capnp "
         "plus INI aliases on RgConf. Existing INI and TOML job files keep loading "
         "through compatibility profiles with explicit deprecation reporting.",
     ),

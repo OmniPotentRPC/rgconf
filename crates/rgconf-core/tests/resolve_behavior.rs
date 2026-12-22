@@ -1547,7 +1547,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("neighbors", 11),
     ];
     assert_eq!(capabilities_operation_ordinals(schema), expected);
-    assert!(schema.contains("const protocolMinor :UInt16 = 7;"));
+    assert!(schema.contains("const protocolMinor :UInt16 = 8;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
     ));

@@ -3,8 +3,8 @@ Bundled Cap'n Proto schemas
 ===========================
 
 
-``rgconf`` v0.6.0 bundles 15 Cap'n Proto schemas under
-``crates/rgconf-core/schema/``. Together they define 1,602 canonical parameters
+``rgconf`` bundles 15 Cap'n Proto schemas under
+``crates/rgconf-core/schema/``. Together they define 1,623 canonical parameters
 across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
 
 All 15 bundled schema files
@@ -33,7 +33,7 @@ All 15 bundled schema files
     +-----------------------+-------------------------+---------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
     | ``optimizer.capnp``   | ``@0xd782940f9a21b303`` |      41 |    12 | L-BFGS, FIRE/FIRE2, CG, QuickMin, SD, ODE12r, RTR, SAMM, preconditioners, line searches, handoff (``rgmin``, ``rgsaddle``, ``eOn``).                                     |
     +-----------------------+-------------------------+---------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``potential.capnp``   | ``@0xbd1f89fa17369103`` |     132 |    27 | Authoritative potentials RPC & config schema (protocol minor 7): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (``rgpot``, 5 shims). |
+    | ``potential.capnp``   | ``@0xbd1f89fa17369103`` |     133 |    27 | Authoritative potentials RPC & config schema (protocol minor 8): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (``rgpot``, 5 shims). |
     +-----------------------+-------------------------+---------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
     | ``provenance.capnp``  | ``@0xd782940f9a21b309`` |      18 |     9 | ``ConfigLayer``, ``ValueStatus``, provenance records, RFC 9162 log and archive metadata, ``ThirdPartyExtension``.                                                        |
     +-----------------------+-------------------------+---------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
@@ -46,18 +46,18 @@ All 15 bundled schema files
     | ``surrogate.capnp``   | ``@0xd782940f9a21b30b`` |      24 |    10 | GP surrogate kernels, SCG/Adam/prior controls, uncertainty, acquisition, trust region, linear algebra, CUTLASS plugin (``gpridge``).                                     |
     +-----------------------+-------------------------+---------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 
-Catalog domain distribution (1,602 parameters across 41 domains)
+Catalog domain distribution (1,623 parameters across 41 domains)
 ----------------------------------------------------------------
 
 Top 15 domains by canonical parameter count (inspected directly from
-``rgconf_catalog_json()`` in v0.6.0):
+``rgconf_catalog_json()``):
 
 .. table::
 
     +--------------------+-----------------+----------------------+
     | Domain prefix      | Parameter count | Primary schema       |
     +====================+=================+======================+
-    | ``potential``      |             357 | ``potential.capnp``  |
+    | ``potential``      |             378 | ``potential.capnp``  |
     +--------------------+-----------------+----------------------+
     | ``saddleSearch``   |             330 | ``minmode.capnp``    |
     +--------------------+-----------------+----------------------+
