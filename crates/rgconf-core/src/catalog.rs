@@ -1821,8 +1821,16 @@ mod tests {
                 "potential.common.hasCharge",
                 "@brief Mark CommonMethodSpec.charge as explicit, including zero.",
             ),
-            ("serve.controlPort", "Port for Prov.RuntimeControl RPC"),
-            ("serve.controlUnixSocket", ""),
+            (
+                "serve.controlPort",
+                "Has to be 0: Prov.RuntimeControl is served on controlUnixSocket, \
+                 where the user of a caller is known.",
+            ),
+            (
+                "serve.controlUnixSocket",
+                "Path of the Unix socket for Prov.RuntimeControl; empty means that \
+                 the run cannot be steered.",
+            ),
         ] {
             assert_eq!(cat.get(key).expect(key).doc, doc, "{key}");
         }

@@ -224,7 +224,9 @@ struct ServeConfig {
   port @2 :UInt16 = 12345 $Common.mutability(restartOnly) $Common.meta(
     aliases = [(format = "ini", section = "Serve", key = "port")]
   );
-  controlPort @3 :UInt16 = 0 $Common.mutability(restartOnly); # Port for Prov.RuntimeControl RPC
+  # Has to be 0: Prov.RuntimeControl is served on controlUnixSocket, where the user of a caller is known.
+  controlPort @3 :UInt16 = 0 $Common.mutability(restartOnly);
+  # Path of the Unix socket for Prov.RuntimeControl; empty means that the run cannot be steered.
   controlUnixSocket @4 :Text = "" $Common.mutability(restartOnly);
   endpointsSpec @5 :Text = "" $Common.mutability(restartOnly) $Common.meta(
     aliases = [(format = "ini", section = "Serve", key = "endpoints")]
@@ -382,6 +384,12 @@ struct ThirdPartyExtension {
   value @5 :Prov.ParamValue;
 }
 
+# One parameter by its canonical key.
+struct ParamAssignment {
+  canonicalKey @0 :Text;
+  value @1 :Prov.ParamValue;
+}
+
 # Presence-aware input overlay for each ConfigLayer and for live RuntimeControl.applyPatch calls.
 struct RgConfPatch {
   sourceLayer @0 :Prov.ConfigLayer = jobConfigFile;
@@ -416,4 +424,7 @@ struct RgConfPatch {
   hyperplaneTi @29 :Rate.HyperplaneTiPatch;
   rateSchema @30 :Common.OptUInt16;
   eonLegacy @31 :Eon.EonLegacyPatch;
+  # Parameters by canonical key, applied after the members above and in their order. This list
+  # reaches every parameter, also those of a section without a patch member.
+  assignments @32 :List(ParamAssignment);
 }
