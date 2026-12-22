@@ -111,6 +111,8 @@ pub mod sbom;
 pub mod units;
 pub mod validate;
 pub mod value;
+#[cfg(feature = "capnp-wire")]
+pub mod wire;
 
 pub use change::{apply_change, Edit};
 pub use config::{

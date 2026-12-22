@@ -106,3 +106,9 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<capnp::Error> for Error {
+    fn from(err: capnp::Error) -> Self {
+        Self::message(format!("Cap'n Proto message: {err}"))
+    }
+}

@@ -41,11 +41,11 @@ const TRAVERSALS: usize = 4;
 /// implementation. A message that holds a capability has no canonical form.
 pub fn canonicalize(message: &[u8]) -> Result<Vec<u8>, Error> {
     let reader = read(message)?;
-    let root: any_pointer::Reader<'_> = reader.get_root().map_err(message_error)?;
+    let root: any_pointer::Reader<'_> = reader.get_root()?;
     if root.is_null() {
         return Ok(EMPTY_STRUCT.to_vec());
     }
-    let words = reader.canonicalize().map_err(message_error)?;
+    let words = reader.canonicalize()?;
     let bytes = capnp::Word::words_to_bytes(&words);
     if bytes.first().is_none_or(|first| first & POINTER_KIND != 0) {
         return Err(Error::message(
@@ -86,7 +86,7 @@ pub fn framed(segment: &[u8]) -> Result<Vec<u8>, Error> {
 /// Reads one message in the standard stream framing. Bytes behind it are an error.
 pub(crate) fn read(message: &[u8]) -> Result<Reader<OwnedSegments>, Error> {
     let mut rest = message;
-    let reader = read_message(&mut rest, options(message.len())).map_err(message_error)?;
+    let reader = read_message(&mut rest, options(message.len()))?;
     if !rest.is_empty() {
         return Err(Error::message(format!(
             "Cap'n Proto message: {} bytes follow the message",
@@ -106,10 +106,6 @@ fn options(bytes: usize) -> ReaderOptions {
         options.traversal_limit_in_words(Some(limit.max(needed)));
     }
     options
-}
-
-pub(crate) fn message_error(err: capnp::Error) -> Error {
-    Error::message(format!("Cap'n Proto message: {err}"))
 }
 
 #[cfg(test)]
