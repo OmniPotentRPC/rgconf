@@ -241,18 +241,24 @@ mod reference {
     }
 
     /// One random message with a root of the type `T`, in segments of a random size.
+    /// No reader takes a message of 512 segments or more, so the draw is repeated
+    /// when it comes to that many.
     fn message<T: Owned + 'static>(random: &mut TestRng) -> Vec<u8>
     where
         for<'a> T::Builder<'a>: Into<dynamic_value::Builder<'a>>,
     {
-        let allocator = HeapAllocator::new()
-            .first_segment_words(random.gen_range(1..40))
-            .allocation_strategy(AllocationStrategy::FixedSize);
-        let mut builder = Builder::new(allocator);
-        let root: T::Builder<'_> = builder.init_root();
-        let depth = random.gen_range(0..5);
-        fill(random, root.into().downcast(), depth).unwrap();
-        serialize::write_message_to_words(&builder)
+        loop {
+            let allocator = HeapAllocator::new()
+                .first_segment_words(random.gen_range(1..40))
+                .allocation_strategy(AllocationStrategy::FixedSize);
+            let mut builder = Builder::new(allocator);
+            let root: T::Builder<'_> = builder.init_root();
+            let depth = random.gen_range(0..5);
+            fill(random, root.into().downcast(), depth).unwrap();
+            if builder.get_segments_for_output().len() < serialize::SEGMENTS_COUNT_LIMIT {
+                return serialize::write_message_to_words(&builder);
+            }
+        }
     }
 
     #[test]
