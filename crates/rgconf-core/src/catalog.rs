@@ -969,23 +969,49 @@ impl Scan<'_> {
                 self.pending_doc.clear();
             }
             if self.i < self.s.len() && self.s[self.i] == b'#' {
-                self.bump();
-                let start = self.i;
-                while self.i < self.s.len() && self.s[self.i] != b'\n' {
-                    self.bump();
-                }
-                let text = String::from_utf8_lossy(&self.s[start..self.i])
-                    .trim()
-                    .to_string();
-                if !text.is_empty() {
-                    if !self.pending_doc.is_empty() {
-                        self.pending_doc.push(' ');
-                    }
-                    self.pending_doc.push_str(&text);
-                }
+                let text = self.comment();
+                add_comment(&mut self.pending_doc, &text);
                 continue;
             }
             break;
+        }
+    }
+
+    /// The text of the comment that starts here, up to the end of its line.
+    fn comment(&mut self) -> String {
+        self.bump();
+        let start = self.i;
+        while self.i < self.s.len() && self.s[self.i] != b'\n' {
+            self.bump();
+        }
+        String::from_utf8_lossy(&self.s[start..self.i])
+            .trim()
+            .to_string()
+    }
+
+    /// Adds to `doc` the comment behind a field, on the line where the field
+    /// ends, and the lines below it that start in the same column.
+    fn trailing_comment(&mut self, doc: &mut String) {
+        let mut column = None;
+        let mut at = self.i;
+        loop {
+            while matches!(self.s.get(at), Some(b' ' | b'\t')) {
+                at += 1;
+            }
+            if self.s.get(at) != Some(&b'#') {
+                return;
+            }
+            let line = self.s[..at].iter().rposition(|byte| *byte == b'\n');
+            let here = line.map_or(at, |newline| at - newline - 1);
+            if *column.get_or_insert(here) != here {
+                return;
+            }
+            while self.i < at {
+                self.bump();
+            }
+            let text = self.comment();
+            add_comment(doc, &text);
+            at = self.i + 1;
         }
     }
 
@@ -1117,6 +1143,8 @@ impl Scan<'_> {
         if !self.eat(b'{') {
             return;
         }
+        // What stands above the declaration is not about its first field.
+        self.pending_doc.clear();
         let qualified = qualify(scope, &name);
         match keyword {
             "struct" => {
@@ -1154,6 +1182,7 @@ impl Scan<'_> {
             }
             if word == "union" {
                 if self.eat(b'{') {
+                    self.pending_doc.clear();
                     fields.extend(self.parse_union_fields(model, scope));
                 }
                 continue;
@@ -1206,7 +1235,7 @@ impl Scan<'_> {
         let tail = self.read_tail();
         let (default_text, annotation) = split_tail(&tail);
         let (mutability, meta) = parse_annotations(&annotation);
-        Some(RawField {
+        let mut field = RawField {
             name,
             type_name,
             default_text,
@@ -1215,7 +1244,11 @@ impl Scan<'_> {
             doc,
             union_arm,
             source_line: self.line,
-        })
+        };
+        // A comment inside the statement is about nothing that follows it.
+        self.pending_doc.clear();
+        self.trailing_comment(&mut field.doc);
+        Some(field)
     }
 
     fn next_is(&mut self, expected: u8) -> bool {
@@ -1233,6 +1266,7 @@ impl Scan<'_> {
                 break;
             }
         }
+        let mut end = self.i;
         self.skip();
         if self.i < self.s.len() && self.s[self.i] == b'(' {
             let mut depth = 0i32;
@@ -1247,9 +1281,10 @@ impl Scan<'_> {
                     break;
                 }
             }
+            end = self.i;
         }
         Some(
-            String::from_utf8_lossy(&self.s[start..self.i])
+            String::from_utf8_lossy(&self.s[start..end])
                 .into_owned()
                 .replace(char::is_whitespace, ""),
         )
@@ -1310,6 +1345,13 @@ impl Scan<'_> {
         }
         String::from_utf8_lossy(&out).into_owned()
     }
+}
+
+fn add_comment(doc: &mut String, text: &str) {
+    if !doc.is_empty() && !text.is_empty() {
+        doc.push(' ');
+    }
+    doc.push_str(text);
 }
 
 fn is_ident_start(byte: u8) -> bool {
@@ -1702,6 +1744,88 @@ mod tests {
             ParamValue::Int(2)
         );
         assert_eq!(rows.len(), 2);
+    }
+
+    #[test]
+    fn a_comment_is_about_the_field_below_it_or_before_it() {
+        let rows = specs(
+            r##"
+            # About the root.
+            struct Root {
+              # Above the first.
+              first @0 :Bool;  # Behind the first.
+              second @1 :Text = "a # b";  # Behind the second, which goes on
+                                          # in the same column.
+              # Above the third.
+              third @2 :Int32;
+              fourth @3 :Int32;
+
+              # A heading with nothing below it.
+
+              fifth @4 :Float64  # Inside the statement.
+                = 1.0;
+              sixth @5 :Bool;
+              # About the union.
+              union {
+                left @6 :Int32;
+                right @7 :Int32;  # Behind the right one.
+              }
+              # About the nested structure.
+              struct Nested {
+                inner @0 :Bool;
+              }
+              nested @8 :Nested;
+              last @9 :Bool; }  # Behind the root.
+            "##,
+            "Root",
+        );
+        let docs: Vec<(&str, &str)> = rows
+            .iter()
+            .filter(|row| row.key != "arm")
+            .map(|row| (row.key.as_str(), row.doc.as_str()))
+            .collect();
+        assert_eq!(
+            docs,
+            [
+                ("first", "Above the first. Behind the first."),
+                (
+                    "second",
+                    "Behind the second, which goes on in the same column."
+                ),
+                ("third", "Above the third."),
+                ("fourth", ""),
+                ("fifth", ""),
+                ("sixth", ""),
+                ("left", ""),
+                ("right", "Behind the right one."),
+                ("nested.inner", ""),
+                ("last", ""),
+            ]
+        );
+    }
+
+    #[test]
+    fn schema_comments_are_the_docs_of_their_own_fields() {
+        let cat = super::catalog().expect("catalog");
+        for (key, doc) in [
+            (
+                "potential.common.spinMultiplicity",
+                "2S+1; 0 = unset (backend default).",
+            ),
+            (
+                "potential.common.vanDerWaalsS6",
+                "Global dispersion scaling s6; 0 = engine default. \
+                 Lowers to dft:vdw (NWChem) / vdwParams.s6 (CPMD).",
+            ),
+            (
+                "potential.common.hasCharge",
+                "@brief Mark CommonMethodSpec.charge as explicit, including zero.",
+            ),
+            ("serve.controlPort", "Port for Prov.RuntimeControl RPC"),
+            ("serve.controlUnixSocket", ""),
+        ] {
+            assert_eq!(cat.get(key).expect(key).doc, doc, "{key}");
+        }
     }
 
     #[test]
