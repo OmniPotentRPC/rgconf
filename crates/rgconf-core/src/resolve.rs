@@ -1,12 +1,12 @@
 // Copyright 2023--present rgconf developers
 
-use crate::catalog::{catalog, Mutability, ParamSpec};
+use crate::catalog::{catalog, Catalog, Mutability, ParamSpec};
 use crate::edit::ParamEdit;
 use crate::error::Error;
 use crate::input::{self, Assignment, ConfigLayer};
 use crate::units::gpridge_paper_force_ev_per_angstrom;
 use crate::validate;
-use crate::value::ParamValue;
+use crate::value::{ParamValue, ScalarKind};
 use std::collections::BTreeMap;
 
 const EON_DEFAULT_FORCE_EV_PER_ANGSTROM: f64 = 0.01;
@@ -913,6 +913,28 @@ fn sibling_key(key: &str, from: &str, to: &str) -> Option<String> {
         return None;
     }
     Some(format!("{head}.{to}"))
+}
+
+/// Whether every union on the way to `key` has the member selected that the key
+/// lies in. A parameter of another member is not part of the configuration.
+pub(crate) fn is_selected(
+    cat: &Catalog,
+    fields: &BTreeMap<String, ResolvedField>,
+    key: &str,
+) -> bool {
+    key.match_indices('.').all(|(at, _)| {
+        let arm = format!("{}.arm", &key[..at]);
+        let member = key[at + 1..].split('.').next();
+        match (cat.get(&arm).map(|spec| &spec.kind), fields.get(&arm)) {
+            (Some(ScalarKind::Enum(names)), Some(selected)) => {
+                let selected = selected.value.to_string();
+                names
+                    .iter()
+                    .all(|name| Some(name.as_str()) != member || *name == selected)
+            }
+            _ => true,
+        }
+    })
 }
 
 pub fn is_user(status: ValueStatus) -> bool {

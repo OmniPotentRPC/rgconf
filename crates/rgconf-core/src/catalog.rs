@@ -82,6 +82,9 @@ pub struct ParamSpec {
     pub key: String,
     pub kind: ScalarKind,
     pub default_value: ParamValue,
+    /// An optional parameter (`OptFloat64` and its siblings) that is unset unless
+    /// something sets it: `default_value` is the zero of its kind, not a value.
+    pub unset_by_default: bool,
     pub unit: String,
     pub dimension: String,
     pub mutability: Mutability,
@@ -220,6 +223,7 @@ impl Catalog {
                     "typeName": spec.type_name,
                     "enumValues": enum_values,
                     "default": default_json,
+                    "unsetByDefault": spec.unset_by_default,
                     "defaultKind": default_kind,
                     "resolverFunction": spec.resolver_function,
                     "unit": spec.unit,
@@ -554,6 +558,9 @@ fn walk(
                 TypeHit::Struct(qualified) => {
                     let start = out.len();
                     walk(model, &qualified, &key, out, stack)?;
+                    if let Some(text) = &field.default_text {
+                        apply_struct_default(&mut out[start..], &key, &parse_meta_value(text));
+                    }
                     // An alias or CLI flag on a union-valued field names its discriminant.
                     // The walk emits that parameter before the arm payloads.
                     if let Some(arm) = out.get_mut(start) {
@@ -568,15 +575,61 @@ fn walk(
             }
         }
         if let Some(kind) = scalar_kind(local) {
-            push_spec(out, key, kind, field.default_text.clone(), field);
+            let default = if type_name == field.type_name {
+                field.default_text.clone()
+            } else {
+                field.default_text.as_deref().and_then(wrapped_default)
+            };
+            push_spec(out, key, kind, default, field);
             continue;
         }
-        if local.starts_with("List(") || local == "Data" || local == "Void" {
+        if local.starts_with("List(") || matches!(local, "Data" | "Void" | "AnyPointer") {
             continue;
         }
+        return Err(Error::message(format!(
+            "{struct_name}.{}: the type {} is not declared",
+            field.name, field.type_name
+        )));
     }
     stack.pop();
     Ok(())
+}
+
+/// The text of `X` in `(value = X)`, the default of an optional scalar that is
+/// set; `None` for one that is unset.
+fn wrapped_default(text: &str) -> Option<String> {
+    match parse_meta_value(text) {
+        MetaValue::Group(mut members) => match members.remove("value")? {
+            MetaValue::Word(word) => Some(word),
+            MetaValue::List(_) | MetaValue::Group(_) => None,
+        },
+        MetaValue::Word(_) | MetaValue::List(_) => None,
+    }
+}
+
+/// Gives the parameters below `key` the default that a field of a struct type
+/// declares, such as `(value = (tolerance = 1.0e-10))`: a union member that is
+/// named becomes the active arm, and a value that is not named keeps the
+/// default of its own declaration.
+fn apply_struct_default(rows: &mut [ParamSpec], key: &str, value: &MetaValue) {
+    let MetaValue::Group(members) = value else {
+        return;
+    };
+    let arm = join_key(key, "arm");
+    for (name, value) in members {
+        let below = join_key(key, name);
+        for row in rows.iter_mut() {
+            if row.key == arm && matches!(&row.kind, ScalarKind::Enum(arms) if arms.contains(name))
+            {
+                row.default_value = ParamValue::Text(name.clone());
+            } else if row.key == below {
+                if let MetaValue::Word(word) = value {
+                    row.default_value = parse_default(&row.kind, Some(word));
+                }
+            }
+        }
+        apply_struct_default(rows, &below, value);
+    }
 }
 
 fn push_spec(
@@ -590,6 +643,7 @@ fn push_spec(
         return;
     }
     let default_value = parse_default(&kind, default_text.as_deref());
+    let optional = unwrap_optional(&field.type_name) != field.type_name;
     let mutability = match field.mutability.as_deref() {
         Some("betweenStepsWithHook") => Mutability::BetweenStepsWithHook,
         Some("restartOnly") => Mutability::RestartOnly,
@@ -612,6 +666,7 @@ fn push_spec(
         key,
         kind,
         default_value,
+        unset_by_default: optional && default_text.is_none(),
         unit: word_meta(&field.meta, "unit").unwrap_or_else(|| "none".into()),
         dimension: word_meta(&field.meta, "dimension").unwrap_or_else(|| "dimensionless".into()),
         mutability,
@@ -1140,6 +1195,12 @@ impl Scan<'_> {
         let Some(name) = self.ident() else {
             return;
         };
+        if self.eat(b'@') {
+            // An explicit type id, `@0x` and sixteen digits.
+            while self.i < self.s.len() && self.s[self.i].is_ascii_alphanumeric() {
+                self.bump();
+            }
+        }
         if !self.eat(b'{') {
             return;
         }
@@ -1187,7 +1248,7 @@ impl Scan<'_> {
                 }
                 continue;
             }
-            if let Some(field) = self.parse_field(word, false) {
+            if let Some(field) = self.parse_field(model, scope, word, false) {
                 fields.push(field);
             }
         }
@@ -1210,28 +1271,60 @@ impl Scan<'_> {
                 self.take_nested_decl(model, scope, &name);
                 continue;
             }
-            if let Some(field) = self.parse_field(name, true) {
+            if let Some(field) = self.parse_field(model, scope, name, true) {
                 fields.push(field);
             }
         }
         fields
     }
 
-    fn parse_field(&mut self, name: String, union_arm: bool) -> Option<RawField> {
+    fn parse_field(
+        &mut self,
+        model: &mut SchemaModel,
+        scope: &str,
+        name: String,
+        union_arm: bool,
+    ) -> Option<RawField> {
         let doc = self.pending_doc.clone();
         self.pending_doc.clear();
-        if !self.eat(b'@') {
-            self.skip_statement();
-            return None;
-        }
-        while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
+        let numbered = self.eat(b'@');
+        while numbered && self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
             self.bump();
         }
         if !self.eat(b':') {
             self.skip_statement();
             return None;
         }
+        let source_line = self.line;
         let type_name = self.parse_type()?;
+        if matches!(type_name.as_str(), "union" | "group") && self.eat(b'{') {
+            // The members stand under the name of the field, as those of a
+            // struct declared for it would.
+            let qualified = qualify(scope, &name);
+            let fields = if type_name == "union" {
+                self.parse_union_fields(model, &qualified)
+            } else {
+                self.parse_struct_fields(model, &qualified)
+            };
+            model
+                .structs
+                .insert(qualified.clone(), StructDef { fields });
+            self.pending_doc.clear();
+            return Some(RawField {
+                name,
+                type_name: qualified,
+                default_text: None,
+                mutability: None,
+                meta: BTreeMap::new(),
+                doc,
+                union_arm,
+                source_line,
+            });
+        }
+        if !numbered {
+            self.skip_statement();
+            return None;
+        }
         let tail = self.read_tail();
         let (default_text, annotation) = split_tail(&tail);
         let (mutability, meta) = parse_annotations(&annotation);
@@ -1802,6 +1895,248 @@ mod tests {
                 ("last", ""),
             ]
         );
+    }
+
+    #[test]
+    fn named_unions_and_groups_are_walked_under_their_name() {
+        let rows = specs(
+            r##"
+            struct Planes {
+              count @0 :UInt16 = 9;
+            }
+            struct Root {
+              before @0 :Bool;
+              # Where the planes stand.
+              placement :union {
+                unset @1 :Void;
+                # At equal spacing.
+                fixed @2 :Planes;
+                width @3 :Float64 = 0.5;  # Behind the width.
+              }
+              after @4 :Int32 = 3;
+              box :group {
+                low @5 :Float64 = -1.0;
+                high @6 :Float64 = 1.0;
+              }
+              union {
+                round :group {
+                  radius @7 :Float64 = 2.0;
+                }
+                flat @8 :Void;
+              }
+              last @9 :Bool = true;
+            }
+            "##,
+            "Root",
+        );
+        let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "arm",
+                "before",
+                "placement.arm",
+                "placement.fixed.count",
+                "placement.width",
+                "after",
+                "box.low",
+                "box.high",
+                "round.radius",
+                "last",
+            ]
+        );
+        let names = |key: &str| match &spec(&rows, key).kind {
+            ScalarKind::Enum(names) => names.clone(),
+            other => panic!("{key}: {other:?}"),
+        };
+        assert_eq!(names("arm"), ["round", "flat"]);
+        assert_eq!(names("placement.arm"), ["unset", "fixed", "width"]);
+        let arm = spec(&rows, "placement.arm");
+        assert_eq!(arm.default_value, ParamValue::Text("unset".into()));
+        assert_eq!(arm.mutability, super::Mutability::RestartOnly);
+        assert_eq!(
+            spec(&rows, "placement.fixed.count").default_value,
+            ParamValue::Uint(9)
+        );
+        assert_eq!(spec(&rows, "placement.width").doc, "Behind the width.");
+        assert_eq!(spec(&rows, "after").doc, "");
+        assert_eq!(spec(&rows, "after").default_value, ParamValue::Int(3));
+        assert_eq!(
+            spec(&rows, "round.radius").default_value,
+            ParamValue::Float(2.0)
+        );
+        assert_eq!(spec(&rows, "last").default_value, ParamValue::Bool(true));
+    }
+
+    #[test]
+    fn a_declaration_may_carry_its_type_id_and_has_to_exist() {
+        let rows = specs(
+            r#"
+            enum Speed @0xbc2e5aded06814e2 {
+              slow @0;
+              fast @1;
+            }
+            struct Inner @0xcfdd35b9d8a69138 {
+              struct Deep @0xc46a87d8a8f2372f { on @0 :Bool = true; }
+              speed @0 :Speed = fast;
+              deep @1 :Deep;
+            }
+            struct Root @0xf419e22856337d49 {
+              inner @0 :Inner;
+              count @1 :Int32 = 4;
+            }
+            "#,
+            "Root",
+        );
+        let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(keys, ["inner.speed", "inner.deep.on", "count"]);
+        assert_eq!(
+            spec(&rows, "inner.speed").default_value,
+            ParamValue::Text("fast".into())
+        );
+
+        let mut model = SchemaModel {
+            structs: HashMap::new(),
+            enums: HashMap::new(),
+        };
+        parse_file("struct Root { inner @0 :Common.Missing; }", &mut model).expect("schema parses");
+        let refused = walk(&model, "Root", "", &mut Vec::new(), &mut Vec::new());
+        assert_eq!(
+            refused.expect_err("an undeclared type").to_string(),
+            "Root.inner: the type Common.Missing is not declared"
+        );
+    }
+
+    #[test]
+    fn the_default_of_a_struct_field_is_the_default_of_what_it_holds() {
+        let rows = specs(
+            r#"
+            struct OptFloat64 { union { unset @0 :Void; value @1 :Float64; } }
+            struct Reference {
+              step @0 :Float64 = 1.0e-4;
+              tolerance @1 :Float64 = 1.0e-8;
+            }
+            struct OptReference { union { unset @0 :Void; value @1 :Reference; } }
+            struct Basin {
+              width @0 :Float64 = 8.0;
+              control @1 :OptReference = (value = (tolerance = 1.0e-10));
+            }
+            struct OptBasin { union { unset @0 :Void; value @1 :Basin; } }
+            struct Root {
+              basin @0 :OptBasin = (value = ());
+              plain @1 :OptReference;
+              jump @2 :OptFloat64 = (value = 0.4);
+              free @3 :OptFloat64;
+            }
+            "#,
+            "Root",
+        );
+        let found: Vec<(&str, &ParamValue)> = rows
+            .iter()
+            .map(|row| (row.key.as_str(), &row.default_value))
+            .collect();
+        let text = |word: &str| ParamValue::Text(word.into());
+        assert_eq!(
+            found,
+            [
+                ("basin.arm", &text("value")),
+                ("basin.value.width", &ParamValue::Float(8.0)),
+                ("basin.value.control.arm", &text("value")),
+                ("basin.value.control.value.step", &ParamValue::Float(1.0e-4)),
+                (
+                    "basin.value.control.value.tolerance",
+                    &ParamValue::Float(1.0e-10)
+                ),
+                ("plain.arm", &text("unset")),
+                ("plain.value.step", &ParamValue::Float(1.0e-4)),
+                ("plain.value.tolerance", &ParamValue::Float(1.0e-8)),
+                ("jump", &ParamValue::Float(0.4)),
+                ("free", &ParamValue::Float(0.0)),
+            ]
+        );
+        let unset: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.unset_by_default)
+            .map(|row| row.key.as_str())
+            .collect();
+        assert_eq!(unset, ["free"]);
+    }
+
+    #[test]
+    fn the_rate_methods_have_their_union_members_in_the_catalog() {
+        let cat = super::catalog().expect("catalog");
+        for (arm, names, default) in [
+            (
+                "pafi.estimator.arm",
+                vec![
+                    "unset",
+                    "cartesianProjectedGradient",
+                    "massWeightedMultiplier",
+                ],
+                "unset",
+            ),
+            (
+                "pafi.estimator.massWeightedMultiplier.placement.arm",
+                vec!["fixed", "adaptive"],
+                "fixed",
+            ),
+            (
+                "bennettChandler.driver.arm",
+                vec!["unset", "surface", "engine", "recorded"],
+                "unset",
+            ),
+            (
+                "ohTst.sampler.arm",
+                vec!["unset", "analyticLangevin", "lammps"],
+                "unset",
+            ),
+            ("ohTst.basin.arm", vec!["unset", "value"], "value"),
+            (
+                "ohTst.basin.value.control.arm",
+                vec!["unset", "value"],
+                "value",
+            ),
+            (
+                "ohTst.optimizer.metric.arm",
+                vec!["blocks", "harmonic"],
+                "blocks",
+            ),
+            (
+                "hyperplaneTi.operation.arm",
+                vec!["unset", "fixed", "restricted"],
+                "unset",
+            ),
+            (
+                "hyperplaneTi.observable.arm",
+                vec!["builtin", "named"],
+                "builtin",
+            ),
+        ] {
+            let spec = cat.get(arm).unwrap_or_else(|| panic!("missing {arm}"));
+            let names: Vec<String> = names.into_iter().map(String::from).collect();
+            assert_eq!(spec.kind, ScalarKind::Enum(names), "{arm}");
+            assert_eq!(
+                spec.default_value,
+                ParamValue::Text(default.into()),
+                "{arm}"
+            );
+        }
+        for (key, value) in [
+            ("ohTst.optimizer.translate", ParamValue::Bool(true)),
+            ("ohTst.optimizer.maxIterations", ParamValue::Uint(100)),
+            ("hyperplaneTi.nodes", ParamValue::Uint(8)),
+            (
+                "ohTst.basin.value.control.value.tolerance",
+                ParamValue::Float(1.0e-10),
+            ),
+            (
+                "pafi.estimator.cartesianProjectedGradient.maxJump",
+                ParamValue::Float(0.4),
+            ),
+        ] {
+            let spec = cat.get(key).unwrap_or_else(|| panic!("missing {key}"));
+            assert_eq!(spec.default_value, value, "{key}");
+        }
     }
 
     #[test]
