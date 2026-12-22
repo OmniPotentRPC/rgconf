@@ -2,7 +2,7 @@
 
 use proptest::{prop_assert, prop_assert_eq};
 use rgconf::catalog::catalog;
-use rgconf::provenance::{BlobAppend, CanonicalLeaf, MissingCapnpCanonicalization, SharedAppend};
+use rgconf::provenance::{BlobAppend, SharedAppend};
 use rgconf::redact::redact_env;
 use rgconf::sbom::parse_cyclonedx;
 use rgconf::units::{gpridge_paper_force_ev_per_angstrom, Dimension, UNIT_ROUNDTRIP_ABS_TOLERANCE};
@@ -518,7 +518,7 @@ fn repeated_runtime_edits_are_ordered_in_the_edit_log() {
 }
 
 #[test]
-fn provenance_leaves_match_rfc9162_and_stubs_name_the_gap() {
+fn provenance_leaves_match_rfc9162_and_the_gap_has_a_name() {
     let resolution = resolved(Profile::RgconfCanonical);
     let mut log = ProvenanceLog::open().unwrap();
     log.append_config(&resolution).unwrap();
@@ -536,16 +536,13 @@ fn provenance_leaves_match_rfc9162_and_stubs_name_the_gap() {
     assert!(log.root_matches_rfc9162());
     assert!(log.inclusion_ok(0));
     assert!(log.inclusion_ok(2));
-    let err = MissingCapnpCanonicalization
-        .capnp_canonical(b"message")
-        .unwrap_err();
-    assert!(matches!(err, Error::UpstreamPatch { .. }), "{err}");
+    let huge = vec![0u8; 70_000];
+    let index = log.put_blob_and_append(&huge).unwrap();
+    assert_eq!(log.record(index).unwrap(), Some(huge));
+    assert!(log.root_matches_rfc9162());
     let err = log.append_shared(b"shared").unwrap_err();
     assert!(matches!(err, Error::UpstreamPatch { .. }), "{err}");
-    let huge = vec![0u8; 70_000];
-    let err = log.put_blob_and_append(&huge).unwrap_err();
-    assert!(matches!(err, Error::UpstreamPatch { .. }), "{err}");
-    assert!(UPSTREAM_PATCHES.len() >= 4);
+    assert_eq!(UPSTREAM_PATCHES.len(), 2);
 }
 
 #[test]

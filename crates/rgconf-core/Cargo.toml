@@ -15,10 +15,10 @@ categories = ["config", "data-structures"]
 
 [features]
 default = []
-capnp-wire = ["dep:capnp", "dep:capnpc"]
+capnp-wire = ["dep:capnpc"]
 
 [dependencies]
-capnp = { version = "0.20", optional = true }
+capnp = "0.20.6"
 rfc9162 = "0.14.4"
 rfc9162-log = "0.14.4"
 rfc9162-tiles = "0.14.4"
