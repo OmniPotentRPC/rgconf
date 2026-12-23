@@ -32,7 +32,7 @@
   </text>
   <rect x="748" y="15" width="184" height="24" rx="12" fill="#27235c" stroke="#f59e0b" stroke-width="1"/>
   <text x="840" y="31" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" fill="#fde68a">
-    15 SCHEMAS / 1,623 KEYS
+    15 SCHEMAS / 1,803 KEYS
   </text>
 
   <!-- Top SSoT Schema Bar -->
@@ -102,7 +102,7 @@
   <text x="358" y="179" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#e0e7ff">
     Catalog &amp; Policy Normalization
   </text>
-  <text x="358" y="196" font-family="ui-monospace, Menlo, monospace" font-size="9.2" fill="#c7d2fe">- 1,062 INI/TOML/JSON aliases + transforms</text>
+  <text x="358" y="196" font-family="ui-monospace, Menlo, monospace" font-size="9.2" fill="#c7d2fe">- 1,151 INI/TOML/JSON aliases + transforms</text>
   <text x="358" y="211" font-family="ui-monospace, Menlo, monospace" font-size="9.2" fill="#c7d2fe">- Derived formulas (zoom, ewKMin, force)</text>
   <text x="358" y="226" font-family="ui-monospace, Menlo, monospace" font-size="9.2" fill="#c7d2fe">- CODATA 2018 units (33) + FieldBounds</text>
 

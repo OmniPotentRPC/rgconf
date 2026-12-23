@@ -65,7 +65,7 @@ by exact CODATA 2018 conversion constants (~BOHR_IN_ANGSTROM = 0.529177210903~,
 | Command | Behavior |
 |---------+----------|
 | =rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Resolves layered inputs and prints every field whose status is not =defaultValue=. |
-| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,623 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
+| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,803 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
 | =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain= records =rgconf_software= and =rfc9162_ct=. |
@@ -103,7 +103,7 @@ Compile-time contract: ~RGCONF_ABI_VERSION_MAJOR=0~,
 | =rgconf_resolve_toml_detailed_json(profile, text, path, out_text)= | Resolves TOML into a detailed JSON envelope with provenance. |
 | =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= | Layers CLI flag overrides on top of TOML into a detailed JSON envelope. |
 | =rgconf_resolve_json_fields_json(profile, text, path, out_text)= | Resolves JSON into a flat canonical JSON object. |
-| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,623-parameter catalog as JSON. |
+| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,803-parameter catalog as JSON. |
 | =rgconf_profile_defaults_json(profile, out_text)= | Exports resolved defaults for a named compatibility profile as JSON. |
 | =rgconf_resolve_lineb_sections_json(profile, text, path, out_text)= | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields. |
 | =rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)= | Resolves scoped LI-NEB fields from a host INI file. |

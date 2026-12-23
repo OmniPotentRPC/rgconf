@@ -83,7 +83,7 @@ Resolve INI, TOML, JSON, and CLI overlays
     assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
     cat = catalog()
-    assert cat["paramCount"] == 1623
+    assert cat["paramCount"] == 1803
     defaults = profile_defaults("gpridgeLegacyToml")
     assert defaults["band.convergence.maxIterations"] == 200
 

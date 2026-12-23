@@ -232,7 +232,7 @@ _RGCONF_FAQ = (
         "Why use one Cap'n Proto schema instead of per-repo configuration files?",
         "Maintaining parallel INI, TOML, and Cap'n Proto tables across solvers "
         "causes silent default drift and conflicting unit conventions. rgconf "
-        "bundles 15 Cap'n Proto schemas covering 1,623 parameters across 41 "
+        "bundles 15 Cap'n Proto schemas covering 1,803 parameters across 45 "
         "domains, folding 8 layers with 6 compatibility profiles and recording "
         "every resolved field and runtime edit in an RFC 9162 transparency log.",
     ),
