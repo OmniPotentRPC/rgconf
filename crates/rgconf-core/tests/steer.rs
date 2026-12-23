@@ -865,14 +865,19 @@ struct Example {
 
 impl Example {
     fn start(args: &[&str]) -> Self {
-        // Cargo builds the examples with the tests, next to them.
+        // Cargo builds the examples with the tests, into `examples` of the profile. How deep
+        // below the profile a test is depends on the version of Cargo.
         let tests = std::env::current_exe().unwrap();
-        let target = tests.ancestors().nth(2).unwrap();
-        let mut process = Command::new(target.join("examples/steered_minimization"))
+        let example = tests
+            .ancestors()
+            .map(|above| above.join("examples/steered_minimization"))
+            .find(|example| example.is_file())
+            .expect("cargo build --features steer --example steered_minimization comes first");
+        let mut process = Command::new(example)
             .args(args)
             .stdout(Stdio::piped())
             .spawn()
-            .expect("cargo build --features steer --example steered_minimization comes first");
+            .unwrap();
         let lines = BufReader::new(process.stdout.take().unwrap()).lines();
         Self { process, lines }
     }
