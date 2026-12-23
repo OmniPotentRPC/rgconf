@@ -281,7 +281,7 @@ impl Walk<'_> {
 
     fn leaf(&mut self, value: dynamic_value::Reader<'_>, path: &str) -> Result<(), Error> {
         // What is no parameter gets the refusal of an unknown key.
-        let value = tree::leaf(value)?.map_or(ParamValue::Unset, |value| value);
+        let value = tree::leaf(value)?.unwrap_or(ParamValue::Unset);
         self.assign(path, value)
     }
 
