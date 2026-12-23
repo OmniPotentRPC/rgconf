@@ -1,0 +1,43 @@
+# Dependency policy for cargo-deny.
+# Run with: cargo deny check
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# Remove an entry when its crate moves.
+ignore = [
+    { id = "RUSTSEC-2026-0176", reason = "pyo3 0.27: only `nth` and `nth_back` of the iterators over lists and tuples are affected, which the Python binding does not call. The fix is in pyo3 0.29." },
+    { id = "RUSTSEC-2026-0177", reason = "pyo3 0.27: only `PyCFunction::new_closure` is affected, which the Python binding does not call. The fix is in pyo3 0.29." },
+    { id = "RUSTSEC-2025-0143", reason = "capnp 0.20: safe code can only reach it by building a constant or a schema by hand, which no crate here does. The fix is in capnp 0.24." },
+]
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
