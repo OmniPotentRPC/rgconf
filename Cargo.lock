@@ -678,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "rgconf"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "capnp",
  "capnp-rpc",
@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "rgconf-c-abi"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "rgconf",
  "serde_json",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "rgconf-cli"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ed25519-dalek",
  "rgconf",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "rgconf-python"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "pyo3",
  "rgconf",

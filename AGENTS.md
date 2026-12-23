@@ -50,11 +50,11 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 
 * Install the CLI
 
-Install the 0.7.0 binary from crates.io (or from a local checkout with
+Install the 0.8.0 binary from crates.io (or from a local checkout with
 =cargo install --locked --path crates/rgconf-cli=):
 
 ```bash
-cargo install --locked rgconf-cli --version 0.7.0
+cargo install --locked rgconf-cli --version 0.8.0
 ```
 
 * Write an eOn INI client file
@@ -189,7 +189,7 @@ introspection, and provenance:
 
 ```toml
 [dependencies]
-rgconf = "0.7"
+rgconf = "0.8"
 ```
 
 Enable the =capnp-wire= feature when your crate reads or writes framed binary
@@ -198,7 +198,7 @@ at build time):
 
 ```toml
 [dependencies]
-rgconf = { version = "0.7", features = ["capnp-wire"] }
+rgconf = { version = "0.8", features = ["capnp-wire"] }
 capnp = "0.20"
 ```
 
@@ -405,7 +405,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 ```bash
-python -m pip install "rgconf==0.7.0"
+python -m pip install "rgconf==0.8.0"
 ```
 
 When building from a local checkout, run
@@ -703,9 +703,9 @@ Point a Meson wrap file at a pinned =rgconf= commit or release archive, pass
 ```ini
 # subprojects/rgconf.wrap
 [wrap-file]
-directory = rgconf-0.7.0
-source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.7.0.tar.gz
-source_filename = rgconf-0.7.0.tar.gz
+directory = rgconf-0.8.0
+source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.8.0.tar.gz
+source_filename = rgconf-0.8.0.tar.gz
 source_hash = <sha256-of-release-tarball>
 
 [provide]
@@ -788,7 +788,7 @@ unaffected:
 conf = ["dep:rgconf", "dep:capnp"]
 
 [dependencies]
-rgconf = { version = "0.7", features = ["capnp-wire"], optional = true }
+rgconf = { version = "0.8", features = ["capnp-wire"], optional = true }
 capnp = { version = "0.20", optional = true }
 ```
 
@@ -1349,7 +1349,7 @@ A removed or unconsumed key stays registered as a deprecated =SourceAlias=
 it so historical job files do not fail immediately, and tags the resolved
 field with =ValueStatus::DeprecatedAlias=.
 
-Current deprecated aliases in v0.7.0 (=gpridge.capnp= =GpridgeDeprecated=):
+Current deprecated aliases in v0.8.0 (=gpridge.capnp= =GpridgeDeprecated=):
 
 | Legacy key | Sections / CLI | Status | Note |
 |------------+----------------+--------+------|
@@ -1532,7 +1532,7 @@ expose schema paths:
 
 This reference summarizes the compatibility profiles, derived value rules,
 CODATA 2018 unit system, CLI subcommands, Rust crate exports, C11 ABI 0.2.0
-functions, and Python module API in =rgconf= v0.7.0.
+functions, and Python module API in =rgconf= v0.8.0.
 
 * Compatibility profiles
 
@@ -1833,7 +1833,7 @@ struct OptFloat64 {
 
 Because =unset= and =value= are mutually exclusive union arms, the invalid
 state "not set, yet carrying a payload" is unrepresentable on the wire.
-Downstream Rust crates enable ~rgconf = { version = "0.7", features = ["capnp-wire"] }~
+Downstream Rust crates enable ~rgconf = { version = "0.8", features = ["capnp-wire"] }~
 and write a field onto their native config struct only when the patch arm is
 =Value(...)= (gated behind Cargo feature =conf=).
 
@@ -2076,10 +2076,27 @@ Last updated: *2026-12-21T14:04:45Z*.
 All notable releases of =rgconf= (=rgconf=, =rgconf-cli=, =rgconf-c-abi=, and
 the Python package =rgconf=).
 
-* 0.7.0 (2026-12-23)
-
 An entry that begins with *Breaking* can need a change in a program or in a
 configuration file. =CHANGELOG.md= has the full text of each entry.
+
+* 0.8.0 (2026-12-23)
+
+** Added
+
+- =ProvenanceLog::shared= opens a log as one of several writers, in one process
+  or in many, and =SharedAppend::append_shared= appends to it (see
+  :doc:`/tutorials/getting-started-rust`).
+
+** Changed
+
+- *Breaking:* =rfc9162= 0.15.0 instead of 0.14.5. A program that gives
+  =ProvenanceLog= a store, or signs a checkpoint, needs the same version.
+
+** Removed
+
+- *Breaking:* =Error::UpstreamPatch=, which no call returns any more.
+
+* 0.7.0 (2026-12-23)
 
 ** Added
 
@@ -2303,7 +2320,7 @@ the repository.
 @software{goswami_rgconf_2026,
   author       = {Goswami, Rohit},
   title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-  version      = {0.7.0},
+  version      = {0.8.0},
   year         = {2026},
   month        = dec,
   license      = {MIT},

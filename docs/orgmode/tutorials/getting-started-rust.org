@@ -13,7 +13,7 @@ introspection, and provenance:
 
 #+BEGIN_SRC toml
 [dependencies]
-rgconf = "0.7"
+rgconf = "0.8"
 #+END_SRC
 
 Enable the =capnp-wire= feature when your crate reads or writes framed binary
@@ -22,7 +22,7 @@ at build time):
 
 #+BEGIN_SRC toml
 [dependencies]
-rgconf = { version = "0.7", features = ["capnp-wire"] }
+rgconf = { version = "0.8", features = ["capnp-wire"] }
 capnp = "0.20"
 #+END_SRC
 

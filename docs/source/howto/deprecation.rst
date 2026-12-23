@@ -16,7 +16,7 @@ A removed or unconsumed key stays registered as a deprecated ``SourceAlias``
 it so historical job files do not fail immediately, and tags the resolved
 field with ``ValueStatus::DeprecatedAlias``.
 
-Current deprecated aliases in v0.7.0 (``gpridge.capnp`` ``GpridgeDeprecated``):
+Current deprecated aliases in v0.8.0 (``gpridge.capnp`` ``GpridgeDeprecated``):
 
 .. table::
 
