@@ -7,11 +7,14 @@ mod scratch;
 
 use rfc9162_log::AuthenticatedLog as _;
 use rfc9162_tiles::layout::MAX_ENTRY_LEN;
-use rfc9162_tiles::{MemoryStore, PackStore, PosixStore, TileStore};
-use rgconf::provenance::{message_bytes, record_bytes, BlobAppend, BLOB_MAGIC, MESSAGE_MAGIC};
+use rfc9162_tiles::{Checkpoint, MemoryStore, PackStore, PosixStore, SharedStore, TileStore};
+use rgconf::provenance::{
+    message_bytes, record_bytes, BlobAppend, SharedAppend, Signer, BLOB_MAGIC, MESSAGE_MAGIC,
+};
 use rgconf::ProvenanceLog;
 use scratch::Scratch;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 // The three roots come from a separate implementation of the leaf framings and
 // of RFC 9162, section 2.1.1.
@@ -252,4 +255,151 @@ fn a_log_in_a_directory_or_a_pack_is_opened_again() {
     let err = second.map(|_| ()).unwrap_err().to_string();
     assert!(err.contains("lock"), "{err}");
     check(first);
+}
+
+/// Longer than any writer here has a log.
+const WAIT: Duration = Duration::from_secs(120);
+/// For the turns that do not come.
+const SHORT: Duration = Duration::from_millis(50);
+/// What a writer says when its turn does not come.
+const LOCKED: &str = "rfc9162 log: tiles: another writer holds .state/treeState.lock";
+
+type AnyStore = Arc<dyn SharedStore + Send + Sync>;
+
+/// Runs `test` on a log in memory and, where a lock on a file ends with its
+/// process, on one in a directory and on one in a pack. `test` gets a function
+/// that opens the store of the log again.
+fn on_every_shared_store(test: impl Fn(&(dyn Fn() -> AnyStore + Sync))) {
+    let memory = MemoryStore::new();
+    test(&|| Arc::new(memory.clone()));
+    #[cfg(all(unix, not(target_os = "solaris")))]
+    {
+        let scratch = Scratch::new();
+        test(&|| Arc::new(PosixStore::open(scratch.join("log")).unwrap()));
+        test(&|| Arc::new(PackStore::open_shared(scratch.join("pack")).unwrap()));
+    }
+}
+
+#[test]
+fn two_writers_make_the_log_that_one_makes_of_the_same_records() {
+    on_every_shared_store(|open| {
+        let mut first = ProvenanceLog::shared(open(), WAIT).unwrap();
+        let mut second = ProvenanceLog::shared(open(), WAIT).unwrap();
+        append_three_records(&mut first);
+        // `first` stays open, and `second` goes on behind it.
+        let message = second.append_message("edit", "band.imageCount", TYPE_ID, &seven(3));
+        assert_eq!(message.unwrap(), 3);
+        let long = record_bytes("artifact", "log.txt", &[0x5a; 70_000]);
+        assert_eq!(first.append_shared(&long).unwrap(), 4);
+        assert_eq!(first.root_hex(), ROOT_OF_ALL);
+        assert!(first.root_matches_rfc9162());
+        assert_eq!(first.record(4).unwrap(), Some(long));
+        // Between its changes a writer knows the log as the last one left it.
+        assert_eq!(second.len(), 4);
+        assert!(second.root_matches_rfc9162());
+        assert!(second.inclusion_ok(0) && second.inclusion_ok(3));
+    });
+}
+
+#[test]
+fn many_writers_lose_no_record() {
+    const WRITERS: usize = 4;
+    const RECORDS: usize = 20;
+    // Every fifth record is longer than an entry can be.
+    let record = |writer: usize, n: usize| {
+        let length = if n % 5 == 0 { 70_000 } else { 10 };
+        record_bytes("edit", &format!("writer.{writer}"), &vec![n as u8; length])
+    };
+    on_every_shared_store(|open| {
+        let append = |writer: usize| {
+            let mut log = ProvenanceLog::shared(open(), WAIT).unwrap();
+            let append = |n| log.append_shared(&record(writer, n)).unwrap();
+            (0..RECORDS).map(append).collect::<Vec<u64>>()
+        };
+        let told: Vec<Vec<u64>> = std::thread::scope(|scope| {
+            let start = |writer| scope.spawn(move || append(writer));
+            let writers: Vec<_> = (0..WRITERS).map(start).collect();
+            writers.into_iter().map(|w| w.join().unwrap()).collect()
+        });
+        let log = ProvenanceLog::on(open()).unwrap();
+        assert_eq!(log.len(), WRITERS * RECORDS);
+        assert!(log.root_matches_rfc9162());
+        for (writer, told) in told.iter().enumerate() {
+            assert_eq!(&indices(&log, &format!("param=writer.{writer}")), told);
+            for (n, index) in told.iter().enumerate() {
+                assert_eq!(log.record(*index).unwrap(), Some(record(writer, n)));
+            }
+        }
+    });
+}
+
+#[test]
+fn a_seal_and_a_checkpoint_cover_the_records_of_every_writer() {
+    let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+    let signer = Signer::new("example.org/run", key).unwrap();
+    on_every_shared_store(|open| {
+        let mut first = ProvenanceLog::shared(open(), WAIT).unwrap();
+        let mut second = ProvenanceLog::shared(open(), WAIT).unwrap();
+        assert_eq!(first.append_record("edit", "a", b"1").unwrap(), 0);
+        assert_eq!(second.append_record("edit", "b", b"2").unwrap(), 1);
+        assert_eq!(first.seal().unwrap(), Some(2));
+        assert_eq!(indices(&first, "kind=edit"), [0, 1]);
+        // Nothing is left to seal, which `second` learns when it looks.
+        assert_eq!(second.seal().unwrap(), None);
+        assert_eq!(second.append_record("edit", "c", b"3").unwrap(), 3);
+
+        let note = first.checkpoint(&signer).unwrap();
+        let tree = Checkpoint::parse(&note.text).unwrap();
+        // Three records and two runs of keys.
+        assert_eq!(tree.size, 5);
+        assert_eq!(rfc9162::hex(&tree.root), first.root_hex());
+        assert_eq!(indices(&first, "kind=edit"), [0, 1, 3]);
+        assert_eq!(second.checkpoint(&signer).unwrap().text, note.text);
+        assert_eq!(indices(&second, "kind=edit"), [0, 1, 3]);
+        assert!(second.root_matches_rfc9162());
+    });
+}
+
+#[test]
+fn a_log_that_keeps_others_out_is_not_a_shared_one() {
+    on_every_shared_store(|open| {
+        let mut alone = ProvenanceLog::on(open()).unwrap();
+        assert_eq!(
+            alone.append_shared(b"a record").unwrap_err().to_string(),
+            "rfc9162 log: this log keeps other writers out while it is open; \
+             `ProvenanceLog::shared` opens one that does not"
+        );
+        assert!(alone.is_empty());
+        let beside = ProvenanceLog::shared(open(), SHORT);
+        assert_eq!(beside.map(|_| ()).unwrap_err().to_string(), LOCKED);
+        drop(alone);
+
+        let mut shared = ProvenanceLog::shared(open(), SHORT).unwrap();
+        assert_eq!(shared.append_shared(b"a record").unwrap(), 0);
+        // A writer that is open and does nothing keeps nobody out.
+        assert_eq!(ProvenanceLog::on(open()).unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn a_writer_waits_for_its_turn_as_long_as_it_was_told() {
+    let long = vec![0; MAX_ENTRY_LEN + 1];
+    let records = [&b"a record"[..], &long];
+    on_every_shared_store(|open| {
+        let mut log = ProvenanceLog::shared(open(), SHORT).unwrap();
+        let other = open();
+        let turn = other.turn(WAIT).unwrap();
+        let start = Instant::now();
+        for record in records {
+            let err = log.append_shared(record).unwrap_err().to_string();
+            assert_eq!(err, LOCKED);
+        }
+        // A pack that is not told otherwise waits for 30 s.
+        let waited = start.elapsed();
+        assert!(waited < Duration::from_secs(15), "{waited:?}");
+        drop(turn);
+        for (index, record) in records.iter().enumerate() {
+            assert_eq!(log.append_shared(record).unwrap(), index as u64);
+        }
+    });
 }

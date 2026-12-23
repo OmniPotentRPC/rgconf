@@ -10,9 +10,9 @@ artifact.
 
 .. figure:: /_static/rgconf-layer-architecture.svg
    :class: rgconf-figure
-   :alt: rgconf v0.7.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across the ecosystem.
+   :alt: rgconf v0.8.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across the ecosystem.
 
-   End-to-end architecture of ``rgconf`` v0.7.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving the OmniPotentRPC, TheochemUI, and LODE ecosystem.
+   End-to-end architecture of ``rgconf`` v0.8.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving the OmniPotentRPC, TheochemUI, and LODE ecosystem.
 
 .. _why-ssot:
 
@@ -97,7 +97,7 @@ struct whose fields use Cap'n Proto union wrappers (``OptFloat64``, ``OptUInt32`
 
 Because ``unset`` and ``value`` are mutually exclusive union arms, the invalid
 state "not set, yet carrying a payload" is unrepresentable on the wire.
-Downstream Rust crates enable ``rgconf = { version = "0.7", features = ["capnp-wire"] }``
+Downstream Rust crates enable ``rgconf = { version = "0.8", features = ["capnp-wire"] }``
 and write a field onto their native config struct only when the patch arm is
 ``Value(...)`` (gated behind Cargo feature ``conf``).
 
@@ -139,6 +139,10 @@ of three forms:
     +--------------------+---------------------------------------------------------------------------------------------------------------------+
     | ``rgconf-blob/v1`` | Kind and key of a record that is longer than an entry can be, with its SHA-256 and its length.                      |
     +--------------------+---------------------------------------------------------------------------------------------------------------------+
+
+A log has one writer from open to drop (``ProvenanceLog::on``), or several that
+have it for one change at a time (``ProvenanceLog::shared``, see
+:doc:`/tutorials/getting-started-rust`).
 
 With the feature ``capnp-wire``, ``rgconf::archive`` keeps the log of a whole run
 on the disk and signs it (:doc:`/howto/archive-a-run`). With the

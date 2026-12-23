@@ -34,11 +34,11 @@ RFC 9162 inclusion proof and inspecting parameter metadata.
 
 * Install the CLI
 
-Install the 0.7.0 binary from crates.io (or from a local checkout with
+Install the 0.8.0 binary from crates.io (or from a local checkout with
 =cargo install --locked --path crates/rgconf-cli=):
 
 ```bash
-cargo install --locked rgconf-cli --version 0.7.0
+cargo install --locked rgconf-cli --version 0.8.0
 ```
 
 * Write an eOn INI client file
@@ -173,7 +173,7 @@ introspection, and provenance:
 
 ```toml
 [dependencies]
-rgconf = "0.7"
+rgconf = "0.8"
 ```
 
 Enable the =capnp-wire= feature when your crate reads or writes framed binary
@@ -182,7 +182,7 @@ at build time):
 
 ```toml
 [dependencies]
-rgconf = { version = "0.7", features = ["capnp-wire"] }
+rgconf = { version = "0.8", features = ["capnp-wire"] }
 capnp = "0.20"
 ```
 
@@ -275,6 +275,48 @@ log of a run on the disk and sign it, see :doc:`/howto/archive-a-run`.
 To let a user change the parameters from outside, see
 :doc:`/howto/steer-a-run`.
 
+* Write one log from several processes
+
+=ProvenanceLog::on= keeps every other writer out until the log is dropped. When
+several processes record into one log, each of them opens it with
+=ProvenanceLog::shared=. A writer then has the log for one change at a time, and
+its records go behind what the others have written:
+
+```rust
+use rfc9162_tiles::PackStore;
+use rgconf::provenance::{record_bytes, SharedAppend};
+use rgconf::ProvenanceLog;
+use std::time::Duration;
+
+fn record_start(worker: u32) -> Result<u64, Box<dyn std::error::Error>> {
+    let pack = PackStore::open_shared("run.log")?;
+    let mut log = ProvenanceLog::shared(pack, Duration::from_secs(60))?;
+    let key = format!("worker.{worker}");
+    Ok(log.append_shared(&record_bytes("worker", &key, b"started"))?)
+}
+```
+
+=append_shared= gives the index of the entry in the log of all writers. A
+writer that does not get the log within the given time returns an error.
+=ProvenanceLog::seal= and =ProvenanceLog::checkpoint= cover the records of every
+writer.
+
+- The stores are in the crate =rfc9162-tiles=, and its version has to be the one
+  that =rgconf= builds with, 0.15.
+- A pack has to be opened with =PackStore::open_shared=. The writers lock the empty
+  files =run.log.turn= and =run.log.turn.next= beside it, which stay there. A
+  directory is opened with =PosixStore::open=, as for one writer.
+- When a writer is killed, the next one on the same machine goes on behind the
+  last change that was complete.
+- The writers can run on several machines with a common network file system, when
+  its locks work; on one that grants a lock to everyone who asks, records get
+  lost. The locks of a writer that was killed on another machine stay until
+  somebody who knows that it is gone removes them: the one beside a pack with
+  =PackStore::break_lock=, and =.state/treeState.lock= in the log with
+  =TileStore::delete=.
+- Windows and Solaris do not have the lock that this needs. There a shared log in
+  files is an error.
+
 * Convert physical units with CODATA 2018 constants
 
 Use =rgconf::convert= and =rgconf::convert_stress= to translate values across
@@ -347,7 +389,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 ```bash
-python -m pip install "rgconf==0.7.0"
+python -m pip install "rgconf==0.8.0"
 ```
 
 When building from a local checkout, run
@@ -645,9 +687,9 @@ Point a Meson wrap file at a pinned =rgconf= commit or release archive, pass
 ```ini
 # subprojects/rgconf.wrap
 [wrap-file]
-directory = rgconf-0.7.0
-source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.7.0.tar.gz
-source_filename = rgconf-0.7.0.tar.gz
+directory = rgconf-0.8.0
+source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.8.0.tar.gz
+source_filename = rgconf-0.8.0.tar.gz
 source_hash = <sha256-of-release-tarball>
 
 [provide]
@@ -730,7 +772,7 @@ unaffected:
 conf = ["dep:rgconf", "dep:capnp"]
 
 [dependencies]
-rgconf = { version = "0.7", features = ["capnp-wire"], optional = true }
+rgconf = { version = "0.8", features = ["capnp-wire"], optional = true }
 capnp = { version = "0.20", optional = true }
 ```
 
@@ -1291,7 +1333,7 @@ A removed or unconsumed key stays registered as a deprecated =SourceAlias=
 it so historical job files do not fail immediately, and tags the resolved
 field with =ValueStatus::DeprecatedAlias=.
 
-Current deprecated aliases in v0.7.0 (=gpridge.capnp= =GpridgeDeprecated=):
+Current deprecated aliases in v0.8.0 (=gpridge.capnp= =GpridgeDeprecated=):
 
 | Legacy key | Sections / CLI | Status | Note |
 |------------+----------------+--------+------|
@@ -1474,7 +1516,7 @@ expose schema paths:
 
 This reference summarizes the compatibility profiles, derived value rules,
 CODATA 2018 unit system, CLI subcommands, Rust crate exports, C11 ABI 0.2.0
-functions, and Python module API in =rgconf= v0.7.0.
+functions, and Python module API in =rgconf= v0.8.0.
 
 * Compatibility profiles
 
@@ -1775,7 +1817,7 @@ struct OptFloat64 {
 
 Because =unset= and =value= are mutually exclusive union arms, the invalid
 state "not set, yet carrying a payload" is unrepresentable on the wire.
-Downstream Rust crates enable ~rgconf = { version = "0.7", features = ["capnp-wire"] }~
+Downstream Rust crates enable ~rgconf = { version = "0.8", features = ["capnp-wire"] }~
 and write a field onto their native config struct only when the patch arm is
 =Value(...)= (gated behind Cargo feature =conf=).
 
@@ -1806,6 +1848,10 @@ of three forms:
 | =rgconf-leaf/v2= | Kind, key, and the fields of a resolved parameter, CycloneDX SBOM purls, an archive digest or a live =ParamEdit=. |
 | =rgconf-leaf/v3= | Kind, key, the type of a Cap'n Proto message, and the message in its canonical form. |
 | =rgconf-blob/v1= | Kind and key of a record that is longer than an entry can be, with its SHA-256 and its length. |
+
+A log has one writer from open to drop (=ProvenanceLog::on=), or several that
+have it for one change at a time (=ProvenanceLog::shared=, see
+:doc:`/tutorials/getting-started-rust`).
 
 With the feature =capnp-wire=, =rgconf::archive= keeps the log of a whole run
 on the disk and signs it (:doc:`/howto/archive-a-run`). With the
@@ -1922,12 +1968,10 @@ hiding missing upstream features behind ad-hoc shims.
 * What rfc9162 does not have yet
 
 The constant =rgconf::UPSTREAM_PATCHES= lists what =rgconf= needs from
-=stackhands/rfc9162= and release 0.14.5 does not have. A call that needs one of
-these returns =Error::UpstreamPatch= with the text of the list:
+=stackhands/rfc9162= and release 0.15.0 does not have:
 
 | Upstream symbol | Missing capability |
 |-----------------+--------------------|
-| =rfc9162_log::Store::open_concurrent= | =Store= takes the writer lock of a log when it opens and gives it up when it is dropped, so one process at a time can append. =SharedAppend::append_shared= waits for a way to take the lock for one append. |
 | =rfc9162-c-abi= and =rfc9162-py= | C and Python bindings for the transparency log belong in the =rfc9162= repository rather than duplicating a second copy inside =rgconf=. |
 
 * What rgconf does on top of rfc9162
@@ -2016,10 +2060,27 @@ Last updated: *2026-12-21T14:04:45Z*.
 All notable releases of =rgconf= (=rgconf=, =rgconf-cli=, =rgconf-c-abi=, and
 the Python package =rgconf=).
 
-* 0.7.0 (2026-12-23)
-
 An entry that begins with *Breaking* can need a change in a program or in a
 configuration file. =CHANGELOG.md= has the full text of each entry.
+
+* 0.8.0 (2026-12-23)
+
+** Added
+
+- =ProvenanceLog::shared= opens a log as one of several writers, in one process
+  or in many, and =SharedAppend::append_shared= appends to it (see
+  :doc:`/tutorials/getting-started-rust`).
+
+** Changed
+
+- *Breaking:* =rfc9162= 0.15.0 instead of 0.14.5. A program that gives
+  =ProvenanceLog= a store, or signs a checkpoint, needs the same version.
+
+** Removed
+
+- *Breaking:* =Error::UpstreamPatch=, which no call returns any more.
+
+* 0.7.0 (2026-12-23)
 
 ** Added
 
@@ -2243,7 +2304,7 @@ the repository.
 @software{goswami_rgconf_2026,
   author       = {Goswami, Rohit},
   title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-  version      = {0.7.0},
+  version      = {0.8.0},
   year         = {2026},
   month        = dec,
   license      = {MIT},

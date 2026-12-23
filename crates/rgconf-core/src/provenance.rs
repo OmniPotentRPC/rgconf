@@ -23,9 +23,10 @@ use crate::value::ParamValue;
 use rfc9162_log::{AuthenticatedLog, Store};
 use rfc9162_tiles::index::identity;
 use rfc9162_tiles::layout::{Layout, MAX_ENTRY_LEN, TILE_WIDTH};
-use rfc9162_tiles::{Hash, MemoryStore, Reader, TileStore};
+use rfc9162_tiles::{Hash, MemoryStore, Reader, SharedStore, TileStore};
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// A signed checkpoint, the key that signs one and the key that checks one.
 pub use rfc9162_tiles::{Note, Signer, Verifier};
@@ -43,17 +44,11 @@ pub const MESSAGE_MAGIC: &str = "rgconf-leaf/v3\n";
 /// lengths, the SHA-256 of the record, and its length.
 pub const BLOB_MAGIC: &str = "rgconf-blob/v1\n";
 
-/// What rgconf still needs from `stackhands/rfc9162` v0.14.5.
-pub const UPSTREAM_PATCHES: &[(&str, &str)] = &[
-    (
-        "rfc9162_log::Store::open_concurrent",
-        "Store takes its writer lock when it opens and gives it up when it is dropped, so one process at a time can append to a log. Add a way to open a log for several writers, with the lock taken for one append and given up after it.",
-    ),
-    (
-        "rfc9162-c-abi and rfc9162-py",
-        "C and Python bindings for the log belong in the rfc9162 repository. rgconf does not ship a second copy.",
-    ),
-];
+/// What rgconf still needs from `stackhands/rfc9162` v0.15.0.
+pub const UPSTREAM_PATCHES: &[(&str, &str)] = &[(
+    "rfc9162-c-abi and rfc9162-py",
+    "C and Python bindings for the log belong in the rfc9162 repository. rgconf does not ship a second copy.",
+)];
 
 /// The canonical bytes a leaf holds for a Cap'n Proto message.
 pub trait CanonicalLeaf {
@@ -69,8 +64,12 @@ pub trait BlobAppend {
     fn put_blob_and_append(&mut self, bytes: &[u8]) -> Result<u64, Error>;
 }
 
-/// An append that does not hold the writer lock across idle time.
+/// Appending to a log that has other writers.
 pub trait SharedAppend {
+    /// Appends a record of any length behind what the other writers have
+    /// appended, and gives the index of its leaf. The writer has the log for
+    /// this one append and holds nothing afterwards. An error for a log that
+    /// keeps other writers out while it is open.
     fn append_shared(&mut self, bytes: &[u8]) -> Result<u64, Error>;
 }
 
@@ -90,8 +89,23 @@ impl<S: TileStore> ProvenanceLog<S> {
     /// The log in `store`, or a new one when the store is empty. No other writer
     /// can open it until this one is dropped.
     pub fn on(store: S) -> Result<Self, Error> {
-        let store =
-            Store::open(store, Arc::new(|entry: &[u8]| leaf_keys(entry))).map_err(log_error)?;
+        let store = Store::open(store, Arc::new(leaf_keys)).map_err(log_error)?;
+        Ok(Self { store })
+    }
+
+    /// The log in `store` as one of several writers, in this process or in
+    /// others. A change waits up to `wait` for the log, goes behind what the
+    /// other writers did, and gives the log back. Between its changes this
+    /// writer knows the log as its last change left it.
+    ///
+    /// A pack has to come from `PackStore::open_shared`, because one from
+    /// `PackStore::open` is for one process. On Windows and Solaris a log in
+    /// files is an error: they have no lock that ends with its process.
+    pub fn shared(store: S, wait: Duration) -> Result<Self, Error>
+    where
+        S: SharedStore,
+    {
+        let store = Store::open_concurrent(store, Arc::new(leaf_keys), wait).map_err(log_error)?;
         Ok(Self { store })
     }
 
@@ -156,21 +170,32 @@ impl<S: TileStore> ProvenanceLog<S> {
     /// Sorts the keys of the records since the last seal into a run, so that a
     /// lookup does not read these records one by one. The run gets an entry of its
     /// own, whose index comes back; nothing when no record was appended since.
+    /// The records of every writer of a shared log count.
     pub fn seal(&mut self) -> Result<Option<u64>, Error> {
-        let last = self.store.size().checked_sub(1);
-        let mut runs = self.store.live_runs().iter();
-        if last.is_none() || runs.any(|run| run.manifest_index == last) {
-            return Ok(None);
-        }
-        Ok(self.store.seal().map_err(log_error)?.manifest_index)
+        self.in_one_turn(seal_tail)
     }
 
     /// Seals the log and publishes a checkpoint of it that `signer` signs. The name
-    /// of the signer is the origin of the log.
+    /// of the signer is the origin of the log. The checkpoint of a shared log
+    /// covers the records of every writer.
     pub fn checkpoint(&mut self, signer: &Signer) -> Result<Note, Error> {
-        self.seal()?;
-        let log = self.store.writer();
-        log.checkpoint(signer, signer.name()).map_err(tiles_error)
+        self.in_one_turn(|store| {
+            seal_tail(store)?;
+            let log = store.writer();
+            log.checkpoint(signer, signer.name()).map_err(tiles_error)
+        })
+    }
+
+    /// Does `change` while no other writer of a shared log can do anything, on
+    /// the log as all of them left it. A log from [`on`](Self::on) is held anyway.
+    fn in_one_turn<T>(
+        &mut self,
+        change: impl FnOnce(&mut Store<S>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.store.hold().map_err(log_error)?;
+        let done = change(&mut self.store);
+        self.store.release();
+        done
     }
 
     /// Whether the root of the log is the RFC 9162 root of the entries that its
@@ -233,40 +258,44 @@ impl<S: TileStore> ProvenanceLog<S> {
 
     /// Appends records in one write, those that are too long as blobs.
     pub(crate) fn append_records(&mut self, records: Vec<Vec<u8>>) -> Result<Range<u64>, Error> {
-        let mut entries = Vec::with_capacity(records.len());
-        for record in records {
-            // The blob goes first. An append that fails leaves a blob that no
-            // leaf names, and never a leaf without its blob.
-            if record.len() > MAX_ENTRY_LEN {
-                self.put_blob(&record)?;
-            }
-            entries.push(entry_of(record));
+        if records.iter().all(|record| record.len() <= MAX_ENTRY_LEN) {
+            return self.store.append_batch(records).map_err(log_error);
         }
-        self.store.append_batch(entries).map_err(log_error)
+        // Outside of a turn a pack would wait for its blobs as long as it was
+        // opened to, and not as long as this log was.
+        self.in_one_turn(|store| {
+            let mut entries = Vec::with_capacity(records.len());
+            for record in records {
+                // The blob goes first. An append that fails leaves a blob that no
+                // leaf names, and never a leaf without its blob.
+                if record.len() > MAX_ENTRY_LEN {
+                    store.put_blob(&record).map_err(log_error)?;
+                }
+                entries.push(entry_of(record));
+            }
+            store.append_batch(entries).map_err(log_error)
+        })
     }
 
     /// Stores bytes under their SHA-256 next to the log and gives the hash.
     pub fn put_blob(&self, bytes: &[u8]) -> Result<Hash, Error> {
-        let sha256 = identity(bytes);
-        let store = self.store.writer().store();
-        let path = blob_path(&sha256);
-        let intact = |found: Option<Vec<u8>>| found.is_some_and(|found| found == bytes);
-        if intact(store.get(&path).map_err(store_error)?) {
-            return Ok(sha256);
-        }
-        store.put(&path, bytes).map_err(store_error)?;
-        if intact(store.get(&path).map_err(store_error)?) {
-            return Ok(sha256);
-        }
-        Err(Error::message(format!(
-            "rfc9162 log: the store did not give `{path}` back"
-        )))
+        self.store.put_blob(bytes).map_err(log_error)
     }
 
     /// The bytes with this SHA-256, checked against it, when the log has them.
     pub fn blob(&self, sha256: &Hash) -> Result<Option<Vec<u8>>, Error> {
         read_blob(self.store.writer().store(), sha256)
     }
+}
+
+/// Seals the entries since the last seal, when there are any.
+fn seal_tail<S: TileStore>(store: &mut Store<S>) -> Result<Option<u64>, Error> {
+    let last = store.size().checked_sub(1);
+    let mut runs = store.live_runs().iter();
+    if last.is_none() || runs.any(|run| run.manifest_index == last) {
+        return Ok(None);
+    }
+    Ok(store.seal().map_err(log_error)?.manifest_index)
 }
 
 /// The entry of a record: the record, or the leaf that stands for it when it is
@@ -355,11 +384,14 @@ impl<S: TileStore> BlobAppend for ProvenanceLog<S> {
 }
 
 impl<S: TileStore> SharedAppend for ProvenanceLog<S> {
-    fn append_shared(&mut self, _bytes: &[u8]) -> Result<u64, Error> {
-        Err(Error::UpstreamPatch {
-            function: UPSTREAM_PATCHES[0].0,
-            detail: UPSTREAM_PATCHES[0].1,
-        })
+    fn append_shared(&mut self, bytes: &[u8]) -> Result<u64, Error> {
+        // Outside of a change only a log from `on` or `open` is held.
+        if self.store.writer().held() {
+            return Err(Error::message(
+                "rfc9162 log: this log keeps other writers out while it is open; `ProvenanceLog::shared` opens one that does not",
+            ));
+        }
+        self.put_blob_and_append(bytes)
     }
 }
 
@@ -410,7 +442,7 @@ impl BlobPointer {
     }
 }
 
-/// The path of a blob in a tile store, as a sidecar of `rfc9162_log` names it.
+/// The path of a blob in a tile store, where `rfc9162_log::Store::put_blob` writes it.
 fn blob_path(sha256: &Hash) -> String {
     format!("blob/{}", rfc9162::hex(sha256))
 }

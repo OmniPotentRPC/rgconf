@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/OmniPotentRPC/rgconf"
 url: "https://rgconf.rgoswami.me"
 license: MIT
-version: "0.7.0"
+version: "0.8.0"
 date-released: "2026-12-23"
 keywords:
   - configuration

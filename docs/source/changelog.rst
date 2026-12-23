@@ -6,11 +6,32 @@ Changelog
 All notable releases of ``rgconf`` (``rgconf``, ``rgconf-cli``, ``rgconf-c-abi``, and
 the Python package ``rgconf``).
 
-0.7.0 (2026-12-23)
-------------------
-
 An entry that begins with **Breaking** can need a change in a program or in a
 configuration file. ``CHANGELOG.md`` has the full text of each entry.
+
+0.8.0 (2026-12-23)
+------------------
+
+Added
+~~~~~
+
+- ``ProvenanceLog::shared`` opens a log as one of several writers, in one process
+  or in many, and ``SharedAppend::append_shared`` appends to it (see
+  :doc:`/tutorials/getting-started-rust`).
+
+Changed
+~~~~~~~
+
+- **Breaking:** ``rfc9162`` 0.15.0 instead of 0.14.5. A program that gives
+  ``ProvenanceLog`` a store, or signs a checkpoint, needs the same version.
+
+Removed
+~~~~~~~
+
+- **Breaking:** ``Error::UpstreamPatch``, which no call returns any more.
+
+0.7.0 (2026-12-23)
+------------------
 
 Added
 ~~~~~

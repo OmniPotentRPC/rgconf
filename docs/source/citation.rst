@@ -15,7 +15,7 @@ BibTeX
     @software{goswami_rgconf_2026,
       author       = {Goswami, Rohit},
       title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-      version      = {0.7.0},
+      version      = {0.8.0},
       year         = {2026},
       month        = dec,
       license      = {MIT},

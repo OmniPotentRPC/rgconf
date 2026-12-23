@@ -17,7 +17,7 @@ introspection, and provenance:
 .. code:: toml
 
     [dependencies]
-    rgconf = "0.7"
+    rgconf = "0.8"
 
 Enable the ``capnp-wire`` feature when your crate reads or writes framed binary
 Cap'n Proto messages against the bundled schemas (requires ``capnp`` on ``PATH``
@@ -26,7 +26,7 @@ at build time):
 .. code:: toml
 
     [dependencies]
-    rgconf = { version = "0.7", features = ["capnp-wire"] }
+    rgconf = { version = "0.8", features = ["capnp-wire"] }
     capnp = "0.20"
 
 The feature ``capnp-wire`` also has ``rgconf::archive``, the signed archive of a
@@ -119,6 +119,53 @@ memory; ``ProvenanceLog::on`` opens one in a directory or a pack file. To keep t
 log of a run on the disk and sign it, see :doc:`/howto/archive-a-run`.
 To let a user change the parameters from outside, see
 :doc:`/howto/steer-a-run`.
+
+Write one log from several processes
+------------------------------------
+
+``ProvenanceLog::on`` keeps every other writer out until the log is dropped. When
+several processes record into one log, each of them opens it with
+``ProvenanceLog::shared``. A writer then has the log for one change at a time, and
+its records go behind what the others have written:
+
+.. code:: rust
+
+    use rfc9162_tiles::PackStore;
+    use rgconf::provenance::{record_bytes, SharedAppend};
+    use rgconf::ProvenanceLog;
+    use std::time::Duration;
+
+    fn record_start(worker: u32) -> Result<u64, Box<dyn std::error::Error>> {
+        let pack = PackStore::open_shared("run.log")?;
+        let mut log = ProvenanceLog::shared(pack, Duration::from_secs(60))?;
+        let key = format!("worker.{worker}");
+        Ok(log.append_shared(&record_bytes("worker", &key, b"started"))?)
+    }
+
+``append_shared`` gives the index of the entry in the log of all writers. A
+writer that does not get the log within the given time returns an error.
+``ProvenanceLog::seal`` and ``ProvenanceLog::checkpoint`` cover the records of every
+writer.
+
+- The stores are in the crate ``rfc9162-tiles``, and its version has to be the one
+  that ``rgconf`` builds with, 0.15.
+
+- A pack has to be opened with ``PackStore::open_shared``. The writers lock the empty
+  files ``run.log.turn`` and ``run.log.turn.next`` beside it, which stay there. A
+  directory is opened with ``PosixStore::open``, as for one writer.
+
+- When a writer is killed, the next one on the same machine goes on behind the
+  last change that was complete.
+
+- The writers can run on several machines with a common network file system, when
+  its locks work; on one that grants a lock to everyone who asks, records get
+  lost. The locks of a writer that was killed on another machine stay until
+  somebody who knows that it is gone removes them: the one beside a pack with
+  ``PackStore::break_lock``, and ``.state/treeState.lock`` in the log with
+  ``TileStore::delete``.
+
+- Windows and Solaris do not have the lock that this needs. There a shared log in
+  files is an error.
 
 Convert physical units with CODATA 2018 constants
 -------------------------------------------------

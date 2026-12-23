@@ -66,12 +66,6 @@ impl fmt::Display for Located {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     Located(Located),
-    /// `rfc9162` does not yet offer this operation. The call site stays a
-    /// trait method so rgconf does not grow a private copy of the log.
-    UpstreamPatch {
-        function: &'static str,
-        detail: &'static str,
-    },
     Message(String),
 }
 
@@ -95,9 +89,6 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Located(located) => write!(f, "{located}"),
-            Self::UpstreamPatch { function, detail } => {
-                write!(f, "upstream patch needed for `{function}`: {detail}")
-            }
             Self::Message(text) => {
                 if crate::redact::text_names_secret(text) {
                     write!(f, "{}", crate::redact::redact_secret_text(text))

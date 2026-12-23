@@ -2,6 +2,21 @@
 
 <!-- towncrier release notes start -->
 
+## [0.8.0] - 2026-12-23
+
+### Added
+
+- `ProvenanceLog::shared` opens a log as one of several writers, in one process or in many, and `SharedAppend::append_shared` appends to it. A writer has the log for one change at a time, waits for it no longer than it was told, and goes behind what the others have written. `ProvenanceLog::seal` and `ProvenanceLog::checkpoint` then cover the records of every writer. On Windows and Solaris a shared log in files is an error.
+
+### Changed
+
+- **Breaking:** rgconf builds with `rfc9162`, `rfc9162-log` and `rfc9162-tiles` 0.15.0. A program that gives `ProvenanceLog` a store, or signs a checkpoint, needs the same version of these crates. The bytes of the leaves and the roots of the logs stay the same. A log that lost its tree state is refused, where a new one was started in its place.
+
+### Removed
+
+- **Breaking:** `Error::UpstreamPatch`, which no call returns any more. `UPSTREAM_PATCHES` lists only the C and Python bindings of the log now.
+
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

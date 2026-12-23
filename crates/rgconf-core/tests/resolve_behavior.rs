@@ -2,13 +2,13 @@
 
 use proptest::{prop_assert, prop_assert_eq};
 use rgconf::catalog::catalog;
-use rgconf::provenance::{BlobAppend, SharedAppend};
+use rgconf::provenance::BlobAppend;
 use rgconf::redact::redact_env;
 use rgconf::sbom::parse_cyclonedx;
 use rgconf::units::{gpridge_paper_force_ev_per_angstrom, Dimension, UNIT_ROUNDTRIP_ABS_TOLERANCE};
 use rgconf::value::ScalarKind;
 use rgconf::{
-    apply_edit, convert, convert_stress, ConfigLayer, EditOrigin, Error, ParamValue, Profile,
+    apply_edit, convert, convert_stress, ConfigLayer, EditOrigin, ParamValue, Profile,
     ProvenanceLog, Resolver, RgConf, StressSign, Unit, ValueStatus, UPSTREAM_PATCHES,
 };
 
@@ -540,9 +540,8 @@ fn provenance_leaves_match_rfc9162_and_the_gap_has_a_name() {
     let index = log.put_blob_and_append(&huge).unwrap();
     assert_eq!(log.record(index).unwrap(), Some(huge));
     assert!(log.root_matches_rfc9162());
-    let err = log.append_shared(b"shared").unwrap_err();
-    assert!(matches!(err, Error::UpstreamPatch { .. }), "{err}");
-    assert_eq!(UPSTREAM_PATCHES.len(), 2);
+    let missing: Vec<&str> = UPSTREAM_PATCHES.iter().map(|(what, _)| *what).collect();
+    assert_eq!(missing, ["rfc9162-c-abi and rfc9162-py"]);
 }
 
 #[test]

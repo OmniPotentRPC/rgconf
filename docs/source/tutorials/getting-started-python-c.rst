@@ -16,7 +16,7 @@ Install from PyPI
 
 .. code:: bash
 
-    python -m pip install "rgconf==0.7.0"
+    python -m pip install "rgconf==0.8.0"
 
 When building from a local checkout, run
 ``maturin develop --manifest-path python/Cargo.toml``.
