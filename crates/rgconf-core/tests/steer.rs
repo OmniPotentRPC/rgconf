@@ -914,7 +914,8 @@ fn a_process_is_steered_from_outside_and_continued_by_another() {
     let mut client = Client::connect(&dir.join("run.sock"), std::slice::from_ref(&key))
         .unwrap()
         .with_longest_wait(PATIENCE);
-    assert_eq!(client.snapshot().unwrap().signers, [key.clone()]);
+    let signers = client.snapshot().unwrap().signers;
+    assert_eq!(signers, std::slice::from_ref(&key));
     let shorter = number(MAX_MOVE, 0.02);
     let edits = applied(client.apply(&shorter, "operator", "", 0).unwrap());
     client.checkpoint(&dir.join("saved")).unwrap();

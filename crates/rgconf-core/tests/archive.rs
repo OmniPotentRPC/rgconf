@@ -538,7 +538,7 @@ fn an_archive_is_checked_with_the_keys_of_the_caller() {
     assert!(!by_itself.trusted);
     assert_eq!(by_itself.signers, [key()]);
     let other = signer(RUN, 2).verifier();
-    assert!(refusal(&scratch, &[other.clone()]).contains("signature"));
+    assert!(refusal(&scratch, std::slice::from_ref(&other)).contains("signature"));
     assert!(RunRecord::open(&*scratch, &[other, key()]).unwrap().trusted);
 }
 
