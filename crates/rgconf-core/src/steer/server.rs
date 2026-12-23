@@ -20,13 +20,15 @@ use crate::wire::text;
 use capnp::capability::{Promise, Results};
 use capnp::traits::Owned;
 use capnp_rpc::rpc_twoparty_capnp::Side;
-use capnp_rpc::{pry, Disconnector, RpcSystem};
-use futures::future::{join_all, select, Either};
+use capnp_rpc::{pry, RpcSystem};
+use futures::future::{join, join_all, select, Either};
+use futures::FutureExt;
 use std::convert::Infallible;
 use std::fs::{self, Metadata};
 use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener as StdListener, UnixStream as StdStream};
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::mpsc as std_mpsc;
@@ -255,28 +257,39 @@ async fn listen(
     let _ = timeout(LAST_ANSWERS, last_answers).await;
 }
 
-/// The connection of a caller.
+/// The connection of a caller, which has a task of its own.
 struct Connection {
     system: task::JoinHandle<()>,
-    disconnector: Disconnector<Side>,
+    stop: oneshot::Sender<Infallible>,
 }
 
 impl Connection {
     fn serve(stream: UnixStream, control: Control) -> Self {
         let control: runtime_control::Client = capnp_rpc::new_client(control);
         let system = RpcSystem::new(network(stream, Side::Server), Some(control.client));
-        Self {
-            disconnector: system.get_disconnector(),
-            system: task::spawn_local(async {
+        let disconnector = system.get_disconnector();
+        let (stop, over) = oneshot::channel();
+        // `RpcSystem` panics at some messages that make no sense.
+        let system = AssertUnwindSafe(system).catch_unwind();
+        let system = task::spawn_local(async move {
+            match select(system, over).await {
                 // A caller that goes away is not a failure of the run.
-                let _ = system.await;
-            }),
-        }
+                Either::Left((Ok(_), _)) => {}
+                Either::Left((Err(_), _)) => {
+                    // The calls that are open keep the connection, until this ends them.
+                    let _ = disconnector.now_or_never();
+                }
+                Either::Right((_, system)) => {
+                    let _ = join(disconnector, system).await;
+                }
+            }
+        });
+        Self { system, stop }
     }
 
     /// Ends the connection behind everything that has been said on it.
     async fn close(self) {
-        let _ = self.disconnector.await;
+        drop(self.stop);
         let _ = self.system.await;
     }
 }
@@ -380,13 +393,18 @@ fn put<T: Owned>(answer: &[u8], results: &mut Results<T>) -> capnp::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Listening, Request, Server, Socket, View, MOST_CALLERS};
+    use super::{Listening, Request, Server, Socket, View, LAST_ANSWERS, MOST_CALLERS};
     use crate::archive::Position;
     use crate::error::Error;
+    use crate::provenance_capnp::runtime_control;
     use crate::steer::answer;
     use crate::steer::client::Client;
     use crate::steer::scratch::Scratch;
     use crate::steer::socket::{runtime, user, LONGEST_MESSAGE};
+    use capnp::message::Builder;
+    use capnp::serialize;
+    use capnp::traits::HasTypeId;
+    use capnp_rpc::rpc_capnp::message;
     use std::fs;
     use std::io::{self, Read, Write};
     use std::os::unix::fs::PermissionsExt;
@@ -456,6 +474,30 @@ mod tests {
         end.map_or_else(|err| err.kind() == io::ErrorKind::ConnectionReset, |_| true)
     }
 
+    fn message(write: impl FnOnce(message::Builder<'_>)) -> Vec<u8> {
+        let mut message = Builder::new_default();
+        write(message.init_root());
+        serialize::write_message_to_words(&message)
+    }
+
+    /// Asks for what the socket of a run has to offer.
+    fn first_question() -> Vec<u8> {
+        message(|message| message.init_bootstrap().set_question_id(0))
+    }
+
+    /// Asks the run to go on.
+    fn resume(question: u32) -> Vec<u8> {
+        message(|message| {
+            let mut call = message.init_call();
+            call.set_question_id(question);
+            call.set_interface_id(runtime_control::Client::TYPE_ID);
+            call.set_method_id(3);
+            let target = call.reborrow().init_target();
+            target.init_promised_answer().set_question_id(0);
+            call.init_params();
+        })
+    }
+
     #[test]
     fn a_message_that_is_too_long_is_not_waited_for() {
         let dir = Scratch::new();
@@ -485,6 +527,26 @@ mod tests {
             assert!(begun.elapsed() < PATIENCE, "nobody gets an answer");
             thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn what_makes_no_sense_ends_its_own_connection_only() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let (_socket, listening, _requests) = listening(&path, owner());
+        let mut other = Client::connect(&path, &[]).expect("a connection");
+        // The run has not asked anything.
+        let answer = message(|message| message.init_return().set_answer_id(7));
+        let in_a_call = [first_question(), resume(1), answer.clone()].concat();
+        for nonsense in [b"GET / HTTP/1.1\r\n\r\n".to_vec(), answer, in_a_call] {
+            assert!(is_hung_up(&path, &nonsense), "{nonsense:?}");
+            let refusal = other.snapshot().expect_err("no snapshot");
+            assert_eq!(refusal.to_string(), NOTHING);
+        }
+        // The end of the run does not wait for those connections.
+        let begun = Instant::now();
+        drop(listening);
+        assert!(begun.elapsed() < LAST_ANSWERS, "{:?}", begun.elapsed());
     }
 
     #[test]

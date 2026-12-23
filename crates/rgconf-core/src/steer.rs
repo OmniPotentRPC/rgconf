@@ -175,6 +175,9 @@ impl Steering {
     ///
     /// Of a parallel program one process does this. It passes the changes on to the
     /// others in [`Host::apply`].
+    ///
+    /// A caller can say things that make the RPC library panic. That ends the connection
+    /// of the caller only, but a program that is built with `panic = "abort"` ends too.
     pub fn serve(&mut self, host: &impl Host) -> Result<(), Error> {
         let field = self.run.require("serve.controlUnixSocket")?;
         let path = field.value.to_string();
