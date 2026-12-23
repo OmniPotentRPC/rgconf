@@ -47,9 +47,9 @@ Point a Meson wrap file at a pinned ``rgconf`` commit or release archive, pass
 
     # subprojects/rgconf.wrap
     [wrap-file]
-    directory = rgconf-0.6.0
-    source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.6.0.tar.gz
-    source_filename = rgconf-0.6.0.tar.gz
+    directory = rgconf-0.7.0
+    source_url = https://github.com/OmniPotentRPC/rgconf/archive/refs/tags/v0.7.0.tar.gz
+    source_filename = rgconf-0.7.0.tar.gz
     source_hash = <sha256-of-release-tarball>
 
     [provide]
@@ -147,7 +147,7 @@ unaffected:
     conf = ["dep:rgconf", "dep:capnp"]
 
     [dependencies]
-    rgconf = { version = "0.6", features = ["capnp-wire"], optional = true }
+    rgconf = { version = "0.7", features = ["capnp-wire"], optional = true }
     capnp = { version = "0.20", optional = true }
 
 Every solver crate decodes the corresponding ``\*Patch`` struct

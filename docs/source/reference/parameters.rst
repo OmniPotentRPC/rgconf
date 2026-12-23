@@ -5,7 +5,7 @@ Parameters, profiles, units, and APIs
 
 This reference summarizes the compatibility profiles, derived value rules,
 CODATA 2018 unit system, CLI subcommands, Rust crate exports, C11 ABI 0.2.0
-functions, and Python module API in ``rgconf`` v0.6.0.
+functions, and Python module API in ``rgconf`` v0.7.0.
 
 Compatibility profiles
 ----------------------

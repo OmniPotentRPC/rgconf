@@ -1,1 +1,0 @@
-The 180 parameters of `pafi`, `bennettChandler`, `ohTst` and `hyperplaneTi` are in the catalog, so that a configuration file can set them. The reader of the schema text passed over declarations with an explicit type id, over named unions together with the field behind each, and over the default of a structure-valued field; a type that no schema declares is an error now.

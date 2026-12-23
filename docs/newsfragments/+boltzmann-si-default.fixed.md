@@ -1,1 +1,0 @@
-The default of `dynamics.boltzmannConstantEvPerK` is 8.617333262145177e-5 eV/K, the double nearest k_B/e from the exact SI values, and the same literal as `lineb.boltzmann`. It was 8.617333262e-5, which is 1.685e-11 relative below that value.

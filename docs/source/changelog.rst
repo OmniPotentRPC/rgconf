@@ -6,6 +6,122 @@ Changelog
 All notable releases of ``rgconf`` (``rgconf``, ``rgconf-cli``, ``rgconf-c-abi``, and
 the Python package ``rgconf``).
 
+0.7.0 (2026-12-23)
+------------------
+
+An entry that begins with **Breaking** can need a change in a program or in a
+configuration file. ``CHANGELOG.md`` has the full text of each entry.
+
+Added
+~~~~~
+
+- ``rgconf::steer``, with the feature ``steer``, lets the user of a run look at the
+  parameters of the running program, change them, pause it and have a checkpoint
+  written, through the Unix socket ``serve.controlUnixSocket`` (see
+  :doc:`/howto/steer-a-run`).
+
+- ``rgconf::archive``, with the feature ``capnp-wire``, records the parameters, the
+  software, the input files and every change of a run in one signed log, and
+  checks such an archive (see :doc:`/howto/archive-a-run`).
+
+- ``rgconf archive verify``, ``rgconf archive hydrate`` and ``rgconf steer``, with the
+  features ``archive`` and ``steer`` of ``rgconf-cli``.
+
+- ``rgconf::apply_change`` changes several parameters together, or none of them.
+
+- ``rgconf::wire`` writes a resolution as an ``RgConf`` message, reads such a
+  message, and takes an ``RgConfPatch`` apart into assignments.
+
+- ``rgconf::canonical`` gives the canonical form of a Cap'n Proto message, and
+  ``ProvenanceLog::append_message`` logs a message in that form.
+
+- ``ProvenanceLog`` takes records of any length, continues a log in a directory or
+  a pack file (``ProvenanceLog::on``), and signs it (``ProvenanceLog::checkpoint``).
+
+- ``GprParams.model`` (``@6``) selects a fixed Gaussian-process model for the ``gpr``
+  arm of the potential. The potentials protocol minor is 8.
+
+- ``RgConfPatch.assignments`` sets any parameter by its canonical key.
+
+- 84 more keys of the eOn INI file, half of them in ``[Basin Hopping]``,
+  ``[Saddle Search]`` and ``[Prefactor]``.
+
+- ``rgconf resolve``, ``rgconf validate`` and ``rgconf explain`` read standard input
+  when the path is a hyphen.
+
+Changed
+~~~~~~~
+
+- **Breaking:** ``ResolvedField`` has the field ``layers``, ``ParamSpec`` the field
+  ``unset_by_default``, and ``EditOrigin`` ten more members and the attribute
+  ``non_exhaustive``.
+
+- **Breaking:** ``apply_edit`` and ``rgconf_apply_edit`` check the type and the range
+  of a value as the loader of a file does.
+
+- **Breaking:** ``serve.controlPort`` has to stay 0, and ``serve.controlUnixSocket``
+  has to be an absolute path.
+
+- **Breaking:** The resolver refuses the ``gpr`` arm of ``[potential]`` without
+  ``oracle`` or ``model``, with both of them, and with a field that the chosen form
+  does not read.
+
+- **Breaking:** In an INI file an unquoted ``#`` or ``;`` starts a comment behind a
+  value too. Sections and keys match without regard to case.
+
+- **Breaking:** An entry of ``ProvenanceLog`` has the frame ``rgconf-leaf/v2``, so the
+  same configuration has another root than with 0.6.0.
+
+- **Breaking:** ``rgconf_apply_edit`` takes only 0 or 1 for ``checkpoint``, and a C
+  function that fails stores ``NULL`` in ``out_text``.
+
+- **Breaking:** The Python functions raise ``ValueError`` for an input that is
+  refused, also without the compiled module.
+
+- ``rfc9162`` 0.14.4 instead of 0.11.0.
+
+Removed
+~~~~~~~
+
+- **Breaking:** ``MissingCapnpCanonicalization``, which only returned an error.
+
+Fixed
+~~~~~
+
+- The 180 parameters of ``pafi``, ``bennettChandler``, ``ohTst`` and ``hyperplaneTi``
+  are in the catalog, so that a configuration file can set them.
+
+- ``Resolver::merge_env`` reads the documented names, such as
+  ``RGCONF_BAND_IMAGE_COUNT``.
+
+- An optional parameter that is unset is not held to its bounds.
+
+- A key of the INI section ``[Refine]`` no longer replaces the value of a higher
+  layer.
+
+- An edit computes the parameters that follow from the edited one again, and an
+  edit that is refused leaves every parameter as it was.
+
+- A string in a TOML or JSON file keeps its text.
+
+- ``RgConf::from_resolution`` refuses a number that it cannot store as it is.
+
+- A comment behind a field in a schema file is the text of that field.
+
+- The reader of CycloneDX files takes nested components.
+
+- The Meson build works on Windows and macOS, and ``rgconf.pc`` serves a static
+  link.
+
+Security
+~~~~~~~~
+
+- The value of a secret is ``redacted`` in the entries of the provenance log, in
+  the output of ``rgconf resolve`` and ``rgconf explain``, and in error messages.
+  These places had it in plain text.
+
+- A name in camel case, such as ``ext.acme.apiKey``, names a secret too.
+
 0.6.0 (2026-12-18)
 ------------------
 
@@ -75,8 +191,27 @@ Added
   ``rgconf`` dependency overrides so C/C++/Fortran consumers wrap ``rgconf``
   schemas without invoking Cargo.
 
+Changed
+~~~~~~~
+
+- ``AkmcConfig``, ``CoarseGrainingConfig`` and ``AmselConfig`` hold the keys of the
+  eOn ``[AKMC]``, ``[Coarse Graining]`` and ``[amsel]`` sections with the defaults of
+  eOn. ``akmc.confidenceScheme`` defaults to ``old`` (was ``new``) and
+  ``akmc.maxKmcSteps`` to 0 (was 100). ``akmc.thermallyAccessibleWindowEv`` is now
+  ``akmc.thermallyAccessibleWindow``, a multiple of kT and not an energy.
+
+Removed
+~~~~~~~
+
+- ``akmc.maxEnersEv``, the six 0.1.0 keys of ``coarseGraining`` and the four 0.1.0
+  keys of ``amsel``, which correspond to no eOn key. Their ordinals stay as ``Void``
+  members.
+
 Fixed
 ~~~~~
+
+- The default of ``dynamics.boltzmannConstantEvPerK`` is 8.617333262145177e-5
+  eV/K, from the exact SI values. It was 8.617333262e-5.
 
 - Set SONAME and ``install_name`` on ``librgconf_c_abi`` cdylib outputs in Meson
   builds.

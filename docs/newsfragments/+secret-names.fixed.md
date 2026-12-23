@@ -1,1 +1,0 @@
-The value of a secret named in camel case, such as `ext.acme.apiKey` or `ext.acme.authToken`, is redacted like that of `api_key`. The words `passwd`, `passphrase`, `credential` and `apikey` name a secret too.

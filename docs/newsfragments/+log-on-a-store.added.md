@@ -1,1 +1,0 @@
-`ProvenanceLog::on` opens a provenance log on a tile store, such as a directory or a pack file, and continues the log that is there. `ProvenanceLog::open` still makes an empty log in memory. `ProvenanceLog::seal` sorts the keys of new records into a run, and `ProvenanceLog::store` gives access to lookups and proofs.

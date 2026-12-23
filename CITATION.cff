@@ -10,8 +10,8 @@ authors:
 repository-code: "https://github.com/OmniPotentRPC/rgconf"
 url: "https://rgconf.rgoswami.me"
 license: MIT
-version: "0.6.0"
-date-released: "2026-12-18"
+version: "0.7.0"
+date-released: "2026-12-23"
 keywords:
   - configuration
   - capnproto

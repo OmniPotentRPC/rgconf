@@ -1,2 +1,0 @@
-`rgconf::apply_change` changes several parameters together while a program runs, or none of them. It returns every parameter that has another value afterwards, also those that follow from the changed ones by a formula, with what the program has to do before its next step. `rgconf::input::assign_key` makes an assignment with the checks and messages of a value in a file.
-`ResolvedField.layers` lists every value that a parameter has had with the layer that gave it.

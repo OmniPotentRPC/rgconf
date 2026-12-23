@@ -17,7 +17,7 @@ introspection, and provenance:
 .. code:: toml
 
     [dependencies]
-    rgconf = "0.6"
+    rgconf = "0.7"
 
 Enable the ``capnp-wire`` feature when your crate reads or writes framed binary
 Cap'n Proto messages against the bundled schemas (requires ``capnp`` on ``PATH``
@@ -26,7 +26,7 @@ at build time):
 .. code:: toml
 
     [dependencies]
-    rgconf = { version = "0.6", features = ["capnp-wire"] }
+    rgconf = { version = "0.7", features = ["capnp-wire"] }
     capnp = "0.20"
 
 The feature ``capnp-wire`` also has ``rgconf::archive``, the signed archive of a

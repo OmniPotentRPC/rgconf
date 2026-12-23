@@ -1,1 +1,0 @@
-The resolver refuses `arm = gpr` of `[potential]` without `potential.gpr.oracle` or `potential.gpr.model`, with both of them, and with a field that the chosen form does not read and that differs from its default. `sigmaLoFactor` and `sigmaHiFactor` are positive and in order.
