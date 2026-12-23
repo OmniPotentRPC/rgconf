@@ -1,5 +1,12 @@
 // Copyright 2023--present rgconf developers
 
+#[cfg(feature = "archive")]
+mod archive;
+#[cfg(feature = "archive")]
+mod args;
+#[cfg(all(feature = "steer", unix))]
+mod steer;
+
 use rgconf::catalog::catalog;
 use rgconf::citations::{self, CiteKey};
 use rgconf::provenance::ProvenanceLog;
@@ -29,9 +36,10 @@ fn run() -> Result<(), String> {
         }
     }
     let (no_cite, args) = split_no_cite(args);
-    let command = args
-        .first()
-        .ok_or("usage: rgconf [--no-cite] <resolve|explain|validate|describe|cite> [options]")?;
+    let command = args.first().ok_or(
+        "usage: rgconf [--no-cite] <resolve|explain|validate|describe|cite|archive|steer> \
+         [options]",
+    )?;
     let emit_notice = match command.as_str() {
         "describe" => {
             citations::cite(CiteKey::RgconfSoftware);
@@ -55,6 +63,12 @@ fn run() -> Result<(), String> {
             resolve(&args[1..], true)?;
             true
         }
+        "archive" | "steer" => {
+            citations::cite(CiteKey::RgconfSoftware);
+            citations::cite(CiteKey::Rfc9162Ct);
+            on_a_run(&args)?;
+            true
+        }
         "cite" => {
             cite_export(&args[1..])?;
             false
@@ -65,6 +79,22 @@ fn run() -> Result<(), String> {
         citations::emit_citations(None, no_cite);
     }
     Ok(())
+}
+
+/// The commands on archives and running programs. They are features of this program,
+/// because they need the Cap'n Proto compiler for the build.
+fn on_a_run(args: &[String]) -> Result<(), String> {
+    match args[0].as_str() {
+        #[cfg(feature = "archive")]
+        "archive" => archive::command(args[1..].to_vec()),
+        #[cfg(all(feature = "steer", unix))]
+        "steer" => steer::command(args[1..].to_vec()),
+        #[cfg(not(unix))]
+        "steer" => Err("`steer` works on Unix only".into()),
+        absent => Err(format!(
+            "`{absent}` is not in this build; install rgconf-cli with `--features {absent}`"
+        )),
+    }
 }
 
 fn split_no_cite(args: Vec<String>) -> (bool, Vec<String>) {

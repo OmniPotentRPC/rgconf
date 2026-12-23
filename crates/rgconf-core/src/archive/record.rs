@@ -104,8 +104,13 @@ impl fmt::Display for RecordedEdit {
         if let Some(cause) = &self.derived_from {
             return write!(f, " ({cause})");
         }
-        let origin = name(self.origin).map_err(|_| fmt::Error)?;
-        write!(f, " ({origin}, {}: {})", self.actor, self.reason)
+        write!(f, " ({}", name(self.origin).map_err(|_| fmt::Error)?)?;
+        for (separator, given) in [(", ", &self.actor), (": ", &self.reason)] {
+            if !given.is_empty() {
+                write!(f, "{separator}{given}")?;
+            }
+        }
+        f.write_str(")")
     }
 }
 

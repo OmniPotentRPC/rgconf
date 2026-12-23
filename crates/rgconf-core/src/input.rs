@@ -266,6 +266,15 @@ where
     Ok(out)
 }
 
+/// Reads `KEY=VALUE` as it stands on a command line. `via` is the word that it belongs
+/// to there.
+pub fn parse_pair(text: &str, via: &str) -> Result<(String, ParamValue), Error> {
+    let Some((key, raw)) = text.split_once('=') else {
+        return Err(Error::located("CLI", 1, 1, via, "expected key=value"));
+    };
+    Ok((key.to_string(), parse_scalar(raw)))
+}
+
 pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
     let cat = catalog()?;
     let mut out = Vec::new();
@@ -273,13 +282,9 @@ pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
     while index < args.len() {
         let arg = &args[index];
         if arg == "--set" {
-            let Some(body) = args.get(index + 1) else {
-                return Err(Error::located("CLI", 1, 1, "--set", "expected key=value"));
-            };
-            let Some((key, raw)) = body.split_once('=') else {
-                return Err(Error::located("CLI", 1, 1, "--set", "expected key=value"));
-            };
-            assign_canonical(cat, key, parse_scalar(raw), "CLI:--set", &mut out)?;
+            let pair = args.get(index + 1).map_or("", String::as_str);
+            let (key, value) = parse_pair(pair, arg)?;
+            assign_canonical(cat, &key, value, "CLI:--set", &mut out)?;
             index += 2;
             continue;
         }

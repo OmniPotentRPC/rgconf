@@ -18,5 +18,15 @@ name = "rgconf"
 path = "src/main.rs"
 doc = false
 
+[features]
+default = []
+# The commands `rgconf archive` and `rgconf steer`. Both need the Cap'n Proto compiler
+# for the build. `steer` works on Unix only.
+archive = ["rgconf/capnp-wire"]
+steer = ["archive", "rgconf/steer"]
+
 [dependencies]
 rgconf = { path = "../rgconf-core", version = "0.6.0" }
+
+[dev-dependencies]
+ed25519-dalek = "3"
