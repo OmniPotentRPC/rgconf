@@ -247,20 +247,7 @@ impl<S: TileStore> ProvenanceLog<S> {
 
     /// Stores bytes under their SHA-256 next to the log and gives the hash.
     pub fn put_blob(&self, bytes: &[u8]) -> Result<Hash, Error> {
-        let sha256 = identity(bytes);
-        let store = self.store.writer().store();
-        let path = blob_path(&sha256);
-        let intact = |found: Option<Vec<u8>>| found.is_some_and(|found| found == bytes);
-        if intact(store.get(&path).map_err(store_error)?) {
-            return Ok(sha256);
-        }
-        store.put(&path, bytes).map_err(store_error)?;
-        if intact(store.get(&path).map_err(store_error)?) {
-            return Ok(sha256);
-        }
-        Err(Error::message(format!(
-            "rfc9162 log: the store did not give `{path}` back"
-        )))
+        self.store.put_blob(bytes).map_err(log_error)
     }
 
     /// The bytes with this SHA-256, checked against it, when the log has them.
@@ -410,7 +397,7 @@ impl BlobPointer {
     }
 }
 
-/// The path of a blob in a tile store, as a sidecar of `rfc9162_log` names it.
+/// The path of a blob in a tile store, where `rfc9162_log::Store::put_blob` writes it.
 fn blob_path(sha256: &Hash) -> String {
     format!("blob/{}", rfc9162::hex(sha256))
 }
