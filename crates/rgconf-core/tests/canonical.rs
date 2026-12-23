@@ -101,10 +101,12 @@ mod reference {
     fn stored_messages_are_what_the_tool_makes_of_their_texts() {
         for example in &EXAMPLES {
             let (file, name, text) = example.source;
+            // The schema can have more fields than when this message was written.
+            let stored = convert(&["binary:canonical"], example.binary);
+            assert!(stored == example.canonical, "{name}");
             for words in [1, 8, 8192] {
                 let size = format!("--segment-size={words}");
                 let binary = convert(&["text:binary", &size, file, name], text);
-                assert!(words != 8 || binary == example.binary, "{name}");
                 let canonical = convert(&["binary:canonical"], &binary);
                 assert!(canonical == example.canonical, "{name} {words}");
                 assert!(
