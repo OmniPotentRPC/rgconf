@@ -101,6 +101,8 @@ pub mod archive;
 pub mod canonical;
 pub mod catalog;
 pub mod change;
+// A generated file.
+#[rustfmt::skip]
 pub mod citations;
 pub mod config;
 pub mod edit;

@@ -2592,7 +2592,10 @@ fn gpr_dimer_ini_aliases_are_unique_and_scoped_to_saddle_search() {
             "max_inner_iterations",
             "saddleSearch.gprDimer.maxInnerIterations",
         ),
-        ("active_radius", "saddleSearch.gprDimer.activeRadiusAngstrom"),
+        (
+            "active_radius",
+            "saddleSearch.gprDimer.activeRadiusAngstrom",
+        ),
         ("dimer_separation", "saddleSearch.gprDimer.dimerSepAngstrom"),
         (
             "convex_region_step_size",
@@ -2694,7 +2697,11 @@ fn gpr_dimer_ini_aliases_are_unique_and_scoped_to_saddle_search() {
     };
     assert!((ratio - (2.0 / 3.0)).abs() < 1e-15, "{ratio}");
     assert_eq!(
-        field(&resolved(Profile::RgconfCanonical), "saddleSearch.gprDimer.rotationOptMethod").value,
+        field(
+            &resolved(Profile::RgconfCanonical),
+            "saddleSearch.gprDimer.rotationOptMethod"
+        )
+        .value,
         ParamValue::Text("cg".into())
     );
     assert_eq!(
@@ -2779,7 +2786,11 @@ hyperparameter_opt_method = scg\n\
         ParamValue::Float(4.0)
     );
     assert_eq!(
-        field(&resolution, "saddleSearch.gprDimer.gp.covarianceNoiseVariance").value,
+        field(
+            &resolution,
+            "saddleSearch.gprDimer.gp.covarianceNoiseVariance"
+        )
+        .value,
         ParamValue::Float(0.02)
     );
     assert_eq!(
@@ -2846,10 +2857,7 @@ unix_socket_path = /tmp/nwchem.sock\n\
 
 #[test]
 fn lineb_images_resolve_from_lineb_ini() {
-    let resolution = resolve_lineb_ini_fields(
-        Profile::EonLegacyIni,
-        "[Lineb]\nimages = 3\n",
-    );
+    let resolution = resolve_lineb_ini_fields(Profile::EonLegacyIni, "[Lineb]\nimages = 3\n");
     assert_eq!(
         field(&resolution, "lineb.images").value,
         ParamValue::Uint(3)
@@ -2869,21 +2877,15 @@ fn lineb_images_resolve_from_lineb_ini() {
         Some(&vec!["lineb.images".to_string()])
     );
     assert_eq!(
-        cat.alias_index.get(&(
-            "ini".into(),
-            "Nudged Elastic Band".into(),
-            "images".into()
-        )),
+        cat.alias_index
+            .get(&("ini".into(), "Nudged Elastic Band".into(), "images".into())),
         Some(&vec!["band.imageCount".to_string()])
     );
 }
 
 #[test]
 fn band_mmf_use_mmf_and_force_norm_legacy_tokens() {
-    let enabled = resolve_toml_fields(
-        Profile::RgconfCanonical,
-        "[band.mmf]\nuse_mmf = true\n",
-    );
+    let enabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = true\n");
     assert_eq!(
         field(&enabled, "band.refine.ociNeb.mode").value,
         ParamValue::Text("inlinePeakImage".into())
@@ -2892,10 +2894,7 @@ fn band_mmf_use_mmf_and_force_norm_legacy_tokens() {
         field(&enabled, "band.refine.ociNeb.mode").status,
         ValueStatus::ExplicitlySet
     );
-    let disabled = resolve_toml_fields(
-        Profile::RgconfCanonical,
-        "[band.mmf]\nuse_mmf = false\n",
-    );
+    let disabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = false\n");
     assert_eq!(
         field(&disabled, "band.refine.ociNeb.mode").value,
         ParamValue::Text("disabled".into())
@@ -3012,7 +3011,10 @@ fn gpridge_legacy_enum_tokens_leave_optimizer_lbfgs() {
     let norm = enum_names(cat, "band.convergence.norm");
     assert_eq!(lookup_enum(norm, "l2").as_deref(), Some("l2Euclidean"));
     assert_eq!(lookup_enum(norm, "l2_norm").as_deref(), Some("l2Euclidean"));
-    assert_eq!(lookup_enum(norm, "linf").as_deref(), Some("maxComponentLinf"));
+    assert_eq!(
+        lookup_enum(norm, "linf").as_deref(),
+        Some("maxComponentLinf")
+    );
     assert_eq!(
         lookup_enum(norm, "linf_norm").as_deref(),
         Some("maxComponentLinf")
@@ -3029,11 +3031,17 @@ fn gpridge_legacy_enum_tokens_leave_optimizer_lbfgs() {
             .to_string()
     };
     assert_eq!(
-        text_of("[gp]\nhyperparameter_mode = \"lbfgs\"\n", "surrogateGp.hyperparameterWorkflow"),
+        text_of(
+            "[gp]\nhyperparameter_mode = \"lbfgs\"\n",
+            "surrogateGp.hyperparameterWorkflow"
+        ),
         "mapLbfgs"
     );
     assert_eq!(
-        text_of("[gp]\nhyperparameter_mode = \"bb\"\n", "surrogateGp.hyperparameterWorkflow"),
+        text_of(
+            "[gp]\nhyperparameter_mode = \"bb\"\n",
+            "surrogateGp.hyperparameterWorkflow"
+        ),
         "mapLbfgs"
     );
     assert_eq!(
@@ -3044,7 +3052,10 @@ fn gpridge_legacy_enum_tokens_leave_optimizer_lbfgs() {
         "inla"
     );
     assert_eq!(
-        text_of("[gp]\nhyperparameter_objective = \"loocv\"\n", "surrogateGp.hyperparameterObjective"),
+        text_of(
+            "[gp]\nhyperparameter_objective = \"loocv\"\n",
+            "surrogateGp.hyperparameterObjective"
+        ),
         "loo"
     );
     assert_eq!(
@@ -3063,15 +3074,24 @@ fn gpridge_legacy_enum_tokens_leave_optimizer_lbfgs() {
         "thompsonSampling"
     );
     assert_eq!(
-        text_of("[uncertainty]\nvariance_arm = \"psis\"\n", "uncertainty.varianceArm"),
+        text_of(
+            "[uncertainty]\nvariance_arm = \"psis\"\n",
+            "uncertainty.varianceArm"
+        ),
         "psisRandom"
     );
     assert_eq!(
-        text_of("[uncertainty]\nvariance_arm = \"delta\"\n", "uncertainty.varianceArm"),
+        text_of(
+            "[uncertainty]\nvariance_arm = \"delta\"\n",
+            "uncertainty.varianceArm"
+        ),
         "deltaMethod"
     );
     assert_eq!(
-        text_of("[gp]\nopt_algorithm = \"scg_opt\"\n", "surrogateGp.hyperparameterOptimizerAlgorithm"),
+        text_of(
+            "[gp]\nopt_algorithm = \"scg_opt\"\n",
+            "surrogateGp.hyperparameterOptimizerAlgorithm"
+        ),
         "scg"
     );
 
@@ -3116,10 +3136,7 @@ fn cli_refine_beats_a_lower_layer_ini_alias() {
     let method = field(&resolution, "optimizer.handoff.secondaryMethod");
     assert_eq!(method.value, ParamValue::Text("fire".into()));
     assert_eq!(method.layer, ConfigLayer::CliFlag);
-    let threshold = field(
-        &resolution,
-        "optimizer.handoff.forceThresholdEvPerAngstrom",
-    );
+    let threshold = field(&resolution, "optimizer.handoff.forceThresholdEvPerAngstrom");
     assert_eq!(threshold.value, ParamValue::Float(0.9));
     assert_eq!(threshold.layer, ConfigLayer::CliFlag);
 
