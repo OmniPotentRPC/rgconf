@@ -65,24 +65,39 @@ by exact CODATA 2018 conversion constants (~BOHR_IN_ANGSTROM = 0.529177210903~,
 | Command | Behavior |
 |---------+----------|
 | =rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Resolves layered inputs and prints every field whose status is not =defaultValue=. |
-| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
+| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,803 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
-| =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain= records =rgconf_software= and =rfc9162_ct=. |
+| =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain=, =archive= and =steer= record =rgconf_software= and =rfc9162_ct=. |
+| =rgconf archive verify DIR [--key LINE]...= | Checks the archive of a run against its signed log, and prints its files, its changes and its key. Feature =archive=. |
+| =rgconf archive hydrate DIR= | Completes the archive of a run that stopped. Feature =archive=. |
+| =rgconf steer SOCKET snapshot [KEY]...= | Prints how far a running program is and the parameters that differ from the schema, or those that are named. Feature =steer=. |
+| =rgconf steer SOCKET set KEY=VALUE... [--reason TEXT] [--at ITERATION]=, =unset KEY...= | Changes parameters of a running program at its next step boundary. Feature =steer=. |
+| =rgconf steer SOCKET pause=, =resume=, =checkpoint DIR= | Pauses a running program, lets it go on, or has the archive of the run so far written to =DIR=. Feature =steer=. |
+
+=archive= and =steer= are features of =rgconf-cli= that need the Cap'n Proto
+compiler =capnp= for the build; =steer= includes =archive= and works on Unix
+only. Every =steer= command also takes =--wait SECONDS= and =--key LINE=. See
+@@rst::doc:`/howto/archive-a-run`@@ and @@rst::doc:`/howto/steer-a-run`@@.
 
 * Public Rust crate exports (rgconf)
 
 - Core resolver: =Resolver=, =Resolution=, =ResolvedField=, =Profile=,
   =ConfigLayer=, =ValueStatus=, =ParamValue=, =Error=, =Located=.
-- Runtime edits and provenance: =apply_edit=, =ParamEdit=, =EditOrigin=,
-  =EditAction=, =ProvenanceLog=, =UPSTREAM_PATCHES=.
+- Runtime edits and provenance: =apply_change=, =Edit=, =apply_edit=,
+  =ParamEdit=, =EditOrigin=, =EditAction=, =ProvenanceLog=,
+  =UPSTREAM_PATCHES=, and =canonical= for the canonical form of a Cap'n Proto
+  message.
 - Units: =Unit=, =StressSign=, =convert=, =convert_stress=.
 - Typed config structs (all =#[non_exhaustive]=, implementing =Default= and
   =with_*= setters): =RuntimeConfig=, =ConvergenceConfig=, =OptimizerConfig=,
   =LbfgsConfig=, =FireConfig=, =HandoffConfig=, =BandConfig=, =SpringConfig=,
   =ClimbingImageConfig=, =UnitSystem=, =RgConf=.
 - Feature-gated =capnp-wire=: all 15 generated =*_capnp= modules (see
-  @@rst::doc:`/reference/schemas`@@).
+  @@rst::doc:`/reference/schemas`@@), =wire= (parameters and patches as messages)
+  and =archive= (=RunArchive=, =RunRecord=, =hydrate=).
+- Feature-gated =steer= (includes =capnp-wire=; Unix only): =steer= (=Host=,
+  =Steering=, =Client=).
 
 * C11 ABI 0.2.0 (include/rgconf.h)
 
@@ -103,7 +118,7 @@ Compile-time contract: ~RGCONF_ABI_VERSION_MAJOR=0~,
 | =rgconf_resolve_toml_detailed_json(profile, text, path, out_text)= | Resolves TOML into a detailed JSON envelope with provenance. |
 | =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= | Layers CLI flag overrides on top of TOML into a detailed JSON envelope. |
 | =rgconf_resolve_json_fields_json(profile, text, path, out_text)= | Resolves JSON into a flat canonical JSON object. |
-| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,602-parameter catalog as JSON. |
+| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,803-parameter catalog as JSON. |
 | =rgconf_profile_defaults_json(profile, out_text)= | Exports resolved defaults for a named compatibility profile as JSON. |
 | =rgconf_resolve_lineb_sections_json(profile, text, path, out_text)= | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields. |
 | =rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)= | Resolves scoped LI-NEB fields from a host INI file. |
@@ -165,6 +180,34 @@ multiples of kT (not energies). =akmc.confidenceScheme= defaults to =old= and
 (=confidenceScheme=, =superbasinScheme=, =amsel.onError=,
 =amsel.stateConfidence=, =amsel.displacement=, =amsel.activeAtoms=) pass
 through for eOn's own validation.
+
+** Gaussian-process potential
+
+~arm = gpr~ of =[potential]= takes one of two forms:
+
+| Form | Set | Fields |
+|------+-----+--------|
+| Learning surrogate | =potential.gpr.oracle.*= | =sigmaLoFactor=, =sigmaHiFactor=, =certifyBelowForce=, =refitTrainingRevisions=, =enginePath= |
+| Fixed model, restored | =potential.gpr.model.modelPath= | =libraryPath=, =posteriorSolver=, =jitterVariance=, =answerOutsideSupport=, =predictVariance= |
+| Fixed model, fitted once | =potential.gpr.model.trainingPath= | the fields of a restored model, and =process= to =useRigidNullDeflation= |
+
+#+BEGIN_SRC toml
+[potential]
+arm = "gpr"
+
+[potential.gpr.model]
+trainingPath = "rows.npz"
+priorMean = "zbl"
+answerOutsideSupport = false
+#+END_SRC
+
+A field of another form is refused when its value differs from the default, so
+no setting is dropped in silence. The resolver also refuses an arm without an
+oracle or a model, =sigmaLoFactor= above =sigmaHiFactor=, a =studentT= process
+with random features, rigid-motion deflation or the =marginalLikelihood=
+objective, =studentTShape= and =studentTScale= for a =gaussian= process, and
+=rffForceToleranceFraction= without ~rffFeatures = autoSelect~. The defaults
+are those of =gpr_model_config_defaults()= in gpridge 1.5.
 
 ** gpridge TOML transforms
 

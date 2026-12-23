@@ -1,0 +1,1 @@
+An optional parameter that is unset, or a default below a union member that is not selected, is not held to its bounds. The catalog JSON marks an optional parameter without a default with `unsetByDefault`, because its `default` is only the zero of its kind. A change of such a parameter is recorded as a change from or to `unset`, not from or to that zero.

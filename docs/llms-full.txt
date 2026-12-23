@@ -118,7 +118,7 @@ than raising a same-layer conflict error.
 
 * Ask for an RFC 9162 inclusion proof
 
-Run =rgconf explain= to emit all 1,602 resolved fields (including untouched
+Run =rgconf explain= to emit all 1,803 resolved fields (including untouched
 =defaultValue= entries), append them to an in-memory =rfc9162_log::Store=,
 and verify the Merkle inclusion proof of the first leaf:
 
@@ -129,11 +129,11 @@ rgconf explain --profile eonLegacyIni --ini client.ini
 The final line confirms the cryptographic audit:
 
 ```text
-provenance leaves 1603 inclusion ok
+provenance leaves 1804 inclusion ok
 ```
 
 Leaf 0 records the active profile header (=profile eonLegacyIni=), followed
-by one leaf per canonical parameter (1,603 leaves = 1 header + 1,602
+by one leaf per canonical parameter (1,804 leaves = 1 header + 1,803
 parameters). The command fails with a non-zero exit
 code if =log.root_matches_rfc9162()= or =rfc9162::verify_inclusion= fails.
 
@@ -402,7 +402,7 @@ from_json = resolve_json_fields(
 assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
 cat = catalog()
-assert cat["paramCount"] == 1602
+assert cat["paramCount"] == 1803
 defaults = profile_defaults("gpridgeLegacyToml")
 assert defaults["band.convergence.maxIterations"] == 200
 ```
@@ -823,7 +823,442 @@ Cap'n Proto wire compatibility relies on strict ordinal discipline:
   =hasFoo :Bool= flags on new patch structs; =union { unset @0 :Void; value @1 :T; }=
   makes invalid unset-with-value wire states unrepresentable.
 - *Bump the schema protocol minor* whenever additive wire fields change
-  negotiated capabilities (for example, =potential.capnp= protocol minor 7).
+  negotiated capabilities (for example, =potential.capnp= protocol minor 8).
+
+# howto/archive-a-run.org
+
+## Keep the archive of a run
+
+
+The archive of a run says what the run computed with, and what changed on the
+way. Everything in it is an entry of one append-only log after RFC 9162, and
+the run signs the log. A part that somebody changes, removes or adds later
+does not fit the signature any more.
+
+* What is in it
+
+- Every parameter, with the layer, the file and the line that its value comes
+  from.
+- Every change of a parameter while the program ran: the step, the old and the
+  new value, who asked for it and why, what the program did for it, and the
+  state after it when the program gives one.
+- The software, the machine and the command line, and the environment variables
+  that begin with =RGCONF_=, =RGPKGS_=, =RGPOT_=, =OMP_=, =MKL_=, =OPENBLAS_=,
+  =CUDA_= and =SLURM_=.
+- The input files, and the files that each checkpoint can start again from.
+
+The value of a secret, such as a token in the environment, is =redacted=. A
+file goes in as it is, so a file with a password in it does not belong there.
+
+An archive is a directory:
+
+| Path | Content |
+|------+---------|
+| =repro/.sidecar/pack= | The log, and the bytes of every file up to 64 MiB. |
+| =repro/archive.bin= | All of it in one message, =HydratedRunArchive= in =provenance.capnp=, with a proof for each part. |
+| =artifacts/sha256/= | The longer files, each under its SHA-256. |
+
+* Check an archive
+
+The build of the command needs the Cap'n Proto compiler =capnp= on =PATH=.
+
+```bash
+cargo install --locked rgconf-cli --features archive
+rgconf archive verify run --key "$KEY"
+```
+
+=KEY= is the line with the key that the run has shown at its start. The run
+below is the example of :doc:`/howto/steer-a-run`.
+
+```text
+run c41f04fb-253a-4f98-9b66-421e553f45ea
+started 2026-12-23T08:24:01Z
+profile rgconfCanonical
+artifact reactantStructure start.xyz, 656 bytes, sha256 9276587f11e8bc248c6393e1183ddf43ada90dae672dc18ab6bfdb78b49a4566
+edit step 0.0 after 1 force evaluation: optimizer.maxAtomMoveAngstrom from 0.2 to 0.02 (userRpcControl, ada: the atoms jump too far)
+edit step 0.0 after 1 force evaluation: processSearch.minimizationOffsetAngstrom from 0.2 to 0.02 (derived:optimizer.maxAtomMoveAngstrom)
+log rgconf.omnipotent.rpc/run/c41f04fb-253a-4f98-9b66-421e553f45ea with 7 entries, root frF6A575Zu7n1xX9axXwyQCzTuRWxSzxF6U2kTnNgmA=
+key rgconf.omnipotent.rpc/run/c41f04fb-253a-4f98-9b66-421e553f45ea+f38bbaec+AV7Y4T3+hOMQAyC6+oYSlrFlPKLbONqsAO6LPZ9HfXRo
+```
+
+The command looks at the signatures, at the proof of each part, at the hash of
+each file, and whether each change starts from the value before it. It ends
+with exit code 1 when something is wrong:
+
+| What happened | Message |
+|---------------+---------|
+| Another run, or somebody else, wrote the archive | =rfc9162 log: tiles: signature: no trusted key signed the note= |
+| The message was changed | =run archive: the message says something else than the log= |
+
+Without =--key= the archive names its key itself. The check then says that all
+of it was written by one hand, and not by whose.
+
+* Complete the archive of a run that stopped
+
+A change is in the log, on the disk and signed, before the program goes on
+with it. The message =repro/archive.bin= is written at the start, at a
+checkpoint and at the end. After a run that was killed the message is behind
+the log, and =verify= says so:
+
+```text
+rgconf: the log has 3 more entries; `rgconf archive hydrate run` takes them into the archive
+```
+
+```bash
+rgconf archive hydrate run
+```
+
+This needs no key, because the log has its own signature.
+
+* Write one from a program
+
+The feature =capnp-wire= of the crate =rgconf= has the module
+=rgconf::archive=. A program that can be steered has an archive already, and
+needs none of this.
+
+```rust
+use rgconf::archive::{
+    run_origin, Artifact, ArtifactRole, Occasion, Position, RunArchive, RunInputs, Signer,
+};
+use rgconf::input::assign_key;
+use rgconf::{apply_change, ConfigLayer, EditOrigin, ParamValue, Profile, Resolver};
+
+fn compute(uuid: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let mut resolver = Resolver::new(Profile::RgconfCanonical);
+    let job = std::fs::read_to_string("job.toml")?;
+    resolver.merge_toml(ConfigLayer::JobConfigFile, &job, "job.toml")?;
+    let mut run = resolver.resolve()?;
+
+    let atoms = Artifact::file(ArtifactRole::ReactantStructure, "start.con", "start.con");
+    let inputs = RunInputs::new(uuid)
+        .with_config_files(["job.toml"])
+        .with_args(std::env::args())
+        .with_environment(std::env::vars())
+        .with_artifacts(vec![atoms]);
+    let signer = Signer::from_pem_file(&run_origin(uuid)?, "run.pem".as_ref())?;
+    let mut archive = RunArchive::begin("run", &inputs, &run, signer)?;
+
+    // The program computes. At step 40 it takes shorter steps.
+    let position = Position {
+        outer_iteration: 40,
+        ..Position::default()
+    };
+    let shorter = ParamValue::Float(0.05);
+    let shorter = assign_key("optimizer.maxAtomMoveAngstrom", shorter, "trust radius", 1)?;
+    let edits = apply_change(&mut run, &[shorter], EditOrigin::TrustRadiusAdapt)?;
+    let occasion = Occasion::new(position, "trust radius", "the energy went up");
+    archive.record(&edits, &occasion)?;
+
+    archive.finish()?;
+    Ok(())
+}
+```
+
+- The key is an Ed25519 key. =openssl genpkey -algorithm ed25519 -out run.pem=
+  makes one. A program can also make up a key that it forgets at the end: then
+  nobody can add to the log later. Whoever checks the archive needs the line
+  with the public key, =archive.key().to_text()=, in both cases.
+- =rgconf::archive::cyclonedx_manifest= turns a CycloneDX document into the
+  list of software for =RunInputs::with_sbom=.
+- =RunArchive::checkpoint= writes a complete archive of the run so far to
+  another directory, together with the files to start again from.
+
+* Start again from a checkpoint
+
+```rust
+use rgconf::archive::{ArtifactRole, RunInputs, RunRecord, Verifier};
+use rgconf::{ConfigLayer, Resolution, Resolver};
+
+fn restart(
+    uuid: &str,
+    key: Verifier,
+    args: &[String],
+) -> Result<(Resolution, Vec<u8>, RunInputs), Box<dyn std::error::Error>> {
+    let before = RunRecord::open("saved", &[key])?;
+
+    let mut resolver = Resolver::new(before.profile);
+    resolver.merge_assignments(ConfigLayer::UserGlobalToml, before.assignments()?)?;
+    resolver.merge_args(args)?;
+
+    let mut files = before.artifacts.iter();
+    let atoms = files.rfind(|file| file.role == ArtifactRole::CheckpointState);
+    let atoms = before.bytes(atoms.ok_or("the archive has no checkpoint in it")?)?;
+
+    let inputs = RunInputs::new(uuid).with_parent(&before);
+    Ok((resolver.resolve()?, atoms, inputs))
+}
+```
+
+=assignments= has the parameters that a user or a change had given a value. In
+a low layer they give way to what the new command line says. With
+=with_parent= the archive of the new run has the signed checkpoint of the run
+that it continues.
+
+* Read it from another language
+
+=repro/archive.bin= has the standard framing of a Cap'n Proto stream, so every
+language with Cap'n Proto reads it. The compiler shows it as text:
+
+```bash
+capnp decode -I "$(pkg-config --variable=schemadir rgconf)" \
+  "$(pkg-config --variable=schemadir rgconf)/provenance.capnp" \
+  HydratedRunArchive < run/repro/archive.bin
+```
+
+# howto/steer-a-run.org
+
+## Steer a program while it runs
+
+
+A program that uses =rgconf::steer= answers between two of its steps. The user
+who started it can look at its parameters, change them, pause it, and have a
+checkpoint written. It listens at a Unix socket, and only to processes of the
+same user.
+
+A new value gets the same checks, and the same message when it is refused, as
+in a configuration file. A change that is accepted is in the signed log of the
+run before the answer comes. :doc:`/howto/archive-a-run` says how to
+read that log.
+
+* Install the command
+
+The build needs the Cap'n Proto compiler =capnp= on =PATH=. Steering works on
+Unix only.
+
+```bash
+cargo install --locked rgconf-cli --features steer
+```
+
+* Start a program
+
+The repository has an example that relaxes 13 Lennard-Jones atoms. The
+parameter =serve.controlUnixSocket= says where it listens. Without a path a run
+cannot be steered.
+
+```bash
+openssl genpkey -algorithm ed25519 -out run.pem
+cargo run -p rgconf --features steer --example steered_minimization -- \
+  --archive "$PWD/run" --key run.pem --pause \
+  --set serve.controlUnixSocket="$PWD/run.sock"
+```
+
+It writes its number, its key and its socket, and because of =--pause= it waits
+before the first step:
+
+```text
+run f078d4f8-416a-4f78-bb07-f71639e9f15f
+key rgconf.omnipotent.rpc/run/f078d4f8-416a-4f78-bb07-f71639e9f15f+14e194c7+AZFFiDEmnjNDa3Tcg+enzuHaoJ4GtnnSdZSWWfWwSu+j
+socket /work/lj13/run.sock
+```
+
+Keep the line with the key. It tells later whether an archive comes from this
+run.
+
+* Look at the parameters
+
+```bash
+rgconf steer run.sock snapshot
+```
+
+```text
+paused at step 0.0 after 1 force evaluation
+log rgconf.omnipotent.rpc/run/f078d4f8-416a-4f78-bb07-f71639e9f15f with 4 entries, root i2CLmQuIBeQd9g+K/mYjucQxisxcjm1BN7X73BBAqfE=
+key rgconf.omnipotent.rpc/run/f078d4f8-416a-4f78-bb07-f71639e9f15f+14e194c7+AZFFiDEmnjNDa3Tcg+enzuHaoJ4GtnnSdZSWWfWwSu+j
+band.spring.ewKMinEvPerAngstrom2=0.5
+band.zoom.triggerForceEvPerAngstrom=0.1
+lineb.optTolSqrtEv=0.001
+lineb.perpTolSqrtEv=0.001
+potential.arm=lj
+serve.controlUnixSocket=/work/lj13/run.sock
+```
+
+The list has the parameters that differ from the default of the schema.
+=snapshot= with the names of parameters shows these and nothing else. A
+snapshot shows the last step boundary and does not wait for the next one.
+
+* Change parameters
+
+```bash
+rgconf steer run.sock set optimizer.maxAtomMoveAngstrom=0.02 \
+  --reason "the atoms jump too far"
+```
+
+```text
+step 0.0 after 1 force evaluation: optimizer.maxAtomMoveAngstrom from 0.2 to 0.02 (userRpcControl, ada: the atoms jump too far)
+step 0.0 after 1 force evaluation: processSearch.minimizationOffsetAngstrom from 0.2 to 0.02 (derived:optimizer.maxAtomMoveAngstrom)
+```
+
+The second parameter follows from the first one, so it changes too. =set= takes
+several ~KEY=VALUE~ pairs and changes all of them or none. =unset KEY= takes a
+parameter back to its default, or to the value that follows from the others.
+
+A change that is refused leaves the run as it was, and the command ends with
+exit code 1:
+
+| Asked for | Answer |
+|-----------+--------|
+| ~optimizer.maxAtomMoveAngstrom=-1~ | =CLI:1:1: optimizer.maxAtomMoveAngstrom: value -1 is not above the exclusive minimum 0= |
+| ~runtime.job=dynamics~ | =`runtime.job` is restartOnly and cannot change during a live run= |
+| ~band.imageCount=9~ | =CLI:1:1: band.imageCount: this program does not take another value of the parameter while it runs= |
+
+* Pause, save and go on
+
+```bash
+rgconf steer run.sock pause
+rgconf steer run.sock checkpoint saved
+rgconf steer run.sock resume
+```
+
+=checkpoint= makes a directory with a complete archive of the run so far, and
+with the files that the program can start again from. The example does that with
+
+```bash
+cargo run -p rgconf --features steer --example steered_minimization -- \
+  --restart saved --archive "$PWD/again"
+```
+
+and comes to the same energy, to the last digit, as the run that went on.
+
+* Options of the command
+
+| Option | Meaning |
+|--------+---------|
+| =--reason TEXT= | Why the parameters change. It goes into the log. For =set= and =unset=. |
+| =--at ITERATION= | Waits for this outer iteration before the change. For =set= and =unset=. |
+| =--wait SECONDS= | Gives up after this time and takes the request back. Otherwise the command waits for as long as a step takes. |
+| =--key LINE= | A key that may sign the log of the run. Without one, the command believes the key that the run names. |
+
+* Make a program steerable
+
+The program implements =Host= and calls =Steering::boundary= between two steps.
+All methods of =Host= run in the thread that calls =boundary=, so they need no
+lock.
+
+```rust
+use rgconf::archive::{run_origin, Position, RunInputs, Signer};
+use rgconf::steer::{Host, Steering};
+use rgconf::{Edit, EditAction, Error, ParamValue, Resolution};
+
+const MAX_MOVE: &str = "optimizer.maxAtomMoveAngstrom";
+
+struct Solver {
+    steps: u64,
+    max_move: f64,
+    // The atoms, the forces, the history of the optimizer.
+}
+
+impl Host for Solver {
+    fn position(&self) -> Position {
+        Position {
+            outer_iteration: self.steps,
+            ..Position::default()
+        }
+    }
+
+    // The parameters that the solver looks at again.
+    fn can_change(&self, key: &str) -> bool {
+        key == MAX_MOVE
+    }
+
+    // Takes over a change. An error refuses it.
+    fn apply(&mut self, _: &[Edit], run: &Resolution) -> Result<Vec<EditAction>, Error> {
+        match run.require(MAX_MOVE)?.value {
+            ParamValue::Float(value) => self.max_move = value,
+            ref other => return Err(Error::message(format!("{MAX_MOVE} is {other}"))),
+        }
+        Ok(Vec::new())
+    }
+}
+
+fn compute(
+    mut solver: Solver,
+    run: Resolution,
+    uuid: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let signer = Signer::from_pem_file(&run_origin(uuid)?, "run.pem".as_ref())?;
+    let mut steering = Steering::begin("run", &RunInputs::new(uuid), run, signer)?;
+    steering.serve(&solver)?;
+    loop {
+        steering.boundary(&mut solver)?;
+        if solver.is_done() {
+            break;
+        }
+        solver.step();
+    }
+    steering.finish()?;
+    Ok(())
+}
+```
+
+- Each =Edit= names in =actions= what its change calls for, such as
+  =ResetLbfgsHistory=. =apply= gives back what the program has done, and the log
+  keeps that.
+- =Host::state= and =Host::restart_files= have an empty default. The first one
+  goes into the log with each change, the second one into a checkpoint.
+- A hook of the program itself changes parameters with =Steering::change=.
+- =Steering::with_longest_pause= ends a pause that everybody has forgotten.
+- Of a parallel program one process serves, and passes a change on to the others
+  in =Host::apply=.
+
+=crates/rgconf-core/examples/steered_minimization/= has the whole program.
+
+* Call it from another language
+
+What goes over the socket is the interface =RuntimeControl= in
+=provenance.capnp=, so every language with Cap'n Proto RPC can call it. In
+Python with =pycapnp=, and with the schemas of an installed =rgconf=:
+
+```python
+import asyncio
+import subprocess
+
+import capnp
+
+schema = subprocess.check_output(
+    ["pkg-config", "--variable=schemadir", "rgconf"], text=True
+).strip()
+provenance = capnp.load(f"{schema}/provenance.capnp")
+root = capnp.load(f"{schema}/rgconf.capnp")
+
+
+async def main():
+    stream = await capnp.AsyncIoStream.create_unix_connection(path="run.sock")
+    run = capnp.TwoPartyClient(stream).bootstrap().cast_as(provenance.RuntimeControl)
+
+    now = await run.getSnapshot()
+    print("step", now.outerIteration)
+
+    patch = root.RgConfPatch.new_message()
+    patch.optimizer.maxAtomMoveAngstrom.value = 0.05
+    answer = await run.applyPatch(
+        patchBytes=patch.to_bytes(),
+        actor="ada",
+        reason="far from the minimum",
+        applyAtIteration=0,
+    )
+    if not answer.accepted:
+        print(answer.message)
+    for edit in answer.appliedEdits:
+        print(edit.canonicalKey, edit.oldValue.float64Val, edit.newValue.float64Val)
+
+
+asyncio.run(capnp.run(main()))
+```
+
+A parameter that has no member of its own in =RgConfPatch= is set through its
+key in =RgConfPatch.assignments=. The Rust client =rgconf::steer::Client= also
+checks what the run says about its log: the signature, that the log has only
+grown, and that the change is in it.
+
+* Limits
+
+- A change, a pause and a checkpoint wait for the next step boundary.
+- The socket is on the machine of the run. On a cluster, log in to that node.
+- The path of a socket has room for about 100 characters.
+- A run that was killed leaves its socket file. The next run with the same path
+  replaces it.
+- The part of the program is in the Rust crate only. The C ABI and the Python
+  module do not have it.
 
 # howto/deprecation.org
 
@@ -880,7 +1315,7 @@ The active union arm on =PotentialConfig= selects the backend; there is no
 parallel =kind= field. New backends append a new union arm at the next free
 ordinal.
 
-** Protocol minor evolution (minors 3 through 7)
+** Protocol minor evolution (minors 3 through 8)
 
 | Protocol minor | Release | Additive wire changes |
 |----------------+---------+-----------------------|
@@ -889,6 +1324,7 @@ ordinal.
 | Minor 5 | 0.2.0 | =PotentialConfig.orca= (@31), =PotentialConfig.qmcpack= (@32); =PotentialResult.energyUncertainty= (@33), =energySamples= (@34), =forcesValid= (@35); =Capabilities.energyStochastic= (@20). |
 | Minor 6 | 0.3.0 | =Capabilities.periodic= (@21, =PeriodicSupport=, default =unknown=). Missing field and explicit =unknown= decode identically. |
 | Minor 7 | 0.4.0 | =PotentialConfig.eamTable= (@33, =EamTableParams=), =PluginPotentialParams.paramsPath=, and =LammpcMdPatch=. |
+| Minor 8 | after 0.6.0 | =GprParams.enginePath= (@5) and =GprParams.model= (@6, =GprModelParams=); =GprParams.oracle= may stay unset when =model= is set. |
 
 ** One-time 0.1.0 -> 0.2.0 ordinal alignment
 
@@ -927,9 +1363,9 @@ matching =LJConfig.switch_width=, =LJClusterConfig.switch_width=,
 ## Bundled Cap'n Proto schemas
 
 
-=rgconf= v0.6.0 bundles 15 Cap'n Proto schemas under
-=crates/rgconf-core/schema/=. Together they define 1,602 canonical parameters
-across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
+=rgconf= bundles 15 Cap'n Proto schemas under
+=crates/rgconf-core/schema/=. Together they define 1,803 canonical parameters
+across 45 domains, 1,151 INI/TOML/JSON aliases, and 386 CLI flags.
 
 * All 15 bundled schema files
 
@@ -944,37 +1380,38 @@ across 41 domains, 1,062 INI/TOML/JSON aliases, and 386 CLI flags.
 | =gpridge.capnp= | =@0xdb9dd5c47d0cf5a1= | 5 | 4 | Companion =GpridgeConfig=: =GpridgeBandExtensions=, =VibrationalStencil=, =GpridgeRunConfig=, =LegacyDimerWireExtras=, =GpridgeDeprecated= (=gpridge=). |
 | =minmode.capnp= | =@0xd782940f9a21b306= | 25 | 5 | Minimum-mode following, dimer, Lanczos, GPR dimer, ARTn, growing string, IRC, saddle search (=rgsaddle=, =gpridge=, =eOn=). |
 | =optimizer.capnp= | =@0xd782940f9a21b303= | 41 | 12 | L-BFGS, FIRE/FIRE2, CG, QuickMin, SD, ODE12r, RTR, SAMM, preconditioners, line searches, handoff (=rgmin=, =rgsaddle=, =eOn=). |
-| =potential.capnp= | =@0xbd1f89fa17369103= | 132 | 27 | Authoritative potentials RPC & config schema (protocol minor 7): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (=rgpot=, 5 shims). |
-| =provenance.capnp= | =@0xd782940f9a21b309= | 18 | 9 | =ConfigLayer=, =ValueStatus=, provenance records, RFC 9162 log and archive metadata, =ThirdPartyExtension=. |
+| =potential.capnp= | =@0xbd1f89fa17369103= | 133 | 27 | Authoritative potentials RPC & config schema (protocol minor 8): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (=rgpot=, 5 shims). |
+| =provenance.capnp= | =@0xd782940f9a21b309= | 18 | 9 | =ConfigLayer=, =ValueStatus=, provenance records, RFC 9162 log records, the archive of a run (=HydratedRunArchive=), steering (=RuntimeControl=), =ThirdPartyExtension=. |
 | =rate.capnp= | =@0xd782940f9a21b30c= | 94 | 9 | Flux and rate calculators: =PafiConfig=, =BennettChandlerConfig=, =OhTstConfig=, =HyperplaneTiConfig=, =FfsConfig= and patches (=rgflux=). |
 | =refine.capnp= | =@0xd782940f9a21b304= | 13 | 3 | Handoff and refinement triggers: OCI-NEB, MMF/dimer refinement, saddle refinement (=rgsaddle=, =gpridge=, =eOn=). |
-| =rgconf.capnp= | =@0xd782940f9a21b30a= | 14 | 3 | Root =RgConf= and presence-aware =RgConfPatch=, =JobKind= (32 jobs), =RuntimeConfig=, =extensions= (@39), =eonLegacy= (@46). |
+| =rgconf.capnp= | =@0xd782940f9a21b30a= | 15 | 3 | Root =RgConf= and presence-aware =RgConfPatch=, =JobKind= (32 jobs), =RuntimeConfig=, =extensions= (@39), =eonLegacy= (@46), =RgConfPatch.assignments= (@32). |
 | =surrogate.capnp= | =@0xd782940f9a21b30b= | 24 | 10 | GP surrogate kernels, SCG/Adam/prior controls, uncertainty, acquisition, trust region, linear algebra, CUTLASS plugin (=gpridge=). |
 
-* Catalog domain distribution (1,602 parameters across 41 domains)
+* Catalog domain distribution (1,803 parameters across 45 domains)
 
 Top 15 domains by canonical parameter count (inspected directly from
-=rgconf_catalog_json()= in v0.6.0):
+=rgconf_catalog_json()=):
 
 | Domain prefix | Parameter count | Primary schema |
 |---------------+-----------------+----------------|
-| =potential= | 357 | =potential.capnp= |
+| =potential= | 378 | =potential.capnp= |
 | =saddleSearch= | 330 | =minmode.capnp= |
 | =band= | 242 | =band.capnp= |
 | =instanton= | 119 | =dynamics.capnp= |
 | =optimizer= | 115 | =optimizer.capnp= |
+| =ohTst= | 90 | =rate.capnp= |
 | =eonLegacy= | 51 | =eon.capnp= |
 | =surrogateGp= | 46 | =surrogate.capnp= |
 | =descriptor= | 43 | =descriptor.capnp= |
+| =pafi= | 43 | =rate.capnp= |
+| =bennettChandler= | 33 | =rate.capnp= |
 | =lineb= | 26 | =dynamics.capnp= |
 | =dynamics= | 22 | =dynamics.capnp= |
 | =runtime= | 20 | =rgconf.capnp= |
 | =gpridge= | 19 | =gpridge.capnp= |
-| =basinHopping= | 18 | =dynamics.capnp= |
-| =coarseGraining= | 14 | =dynamics.capnp= |
-| =units= | 12 | =common.capnp= |
 
-The remaining 26 domains contribute 168 parameters (=amsel= 12, =prefactor= 12,
+The remaining 30 domains contribute 226 parameters (=basinHopping= 18,
+=coarseGraining= 14, =hyperplaneTi= 14, =amsel= 12, =prefactor= 12, =units= 12,
 =trust= 11, =ffs= 10, =acquisition= 9, =akmc= 9, =structureComparison= 9,
 =hyperdynamics= 8, =serve= 8, =uncertainty= 8, =conIo= 7, =kdb= 7,
 =replicaExchange= 7, =debug= 6, =hessian= 6, =linearAlgebra= 6, =pullback= 6,
@@ -1085,7 +1522,7 @@ by exact CODATA 2018 conversion constants (~BOHR_IN_ANGSTROM = 0.529177210903~,
 | Command | Behavior |
 |---------+----------|
 | =rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Resolves layered inputs and prints every field whose status is not =defaultValue=. |
-| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
+| =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,803 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
 | =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain= records =rgconf_software= and =rfc9162_ct=. |
@@ -1123,7 +1560,7 @@ Compile-time contract: ~RGCONF_ABI_VERSION_MAJOR=0~,
 | =rgconf_resolve_toml_detailed_json(profile, text, path, out_text)= | Resolves TOML into a detailed JSON envelope with provenance. |
 | =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= | Layers CLI flag overrides on top of TOML into a detailed JSON envelope. |
 | =rgconf_resolve_json_fields_json(profile, text, path, out_text)= | Resolves JSON into a flat canonical JSON object. |
-| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,602-parameter catalog as JSON. |
+| =rgconf_catalog_json(out_text)= | Exports the schema-derived 1,803-parameter catalog as JSON. |
 | =rgconf_profile_defaults_json(profile, out_text)= | Exports resolved defaults for a named compatibility profile as JSON. |
 | =rgconf_resolve_lineb_sections_json(profile, text, path, out_text)= | Resolves sectioned eOn JSON for LI-NEB, ignoring unrelated host fields. |
 | =rgconf_resolve_lineb_ini_fields_json(profile, text, path, out_text)= | Resolves scoped LI-NEB fields from a host INI file. |
@@ -1185,6 +1622,34 @@ multiples of kT (not energies). =akmc.confidenceScheme= defaults to =old= and
 (=confidenceScheme=, =superbasinScheme=, =amsel.onError=,
 =amsel.stateConfidence=, =amsel.displacement=, =amsel.activeAtoms=) pass
 through for eOn's own validation.
+
+** Gaussian-process potential
+
+~arm = gpr~ of =[potential]= takes one of two forms:
+
+| Form | Set | Fields |
+|------+-----+--------|
+| Learning surrogate | =potential.gpr.oracle.*= | =sigmaLoFactor=, =sigmaHiFactor=, =certifyBelowForce=, =refitTrainingRevisions=, =enginePath= |
+| Fixed model, restored | =potential.gpr.model.modelPath= | =libraryPath=, =posteriorSolver=, =jitterVariance=, =answerOutsideSupport=, =predictVariance= |
+| Fixed model, fitted once | =potential.gpr.model.trainingPath= | the fields of a restored model, and =process= to =useRigidNullDeflation= |
+
+```toml
+[potential]
+arm = "gpr"
+
+[potential.gpr.model]
+trainingPath = "rows.npz"
+priorMean = "zbl"
+answerOutsideSupport = false
+```
+
+A field of another form is refused when its value differs from the default, so
+no setting is dropped in silence. The resolver also refuses an arm without an
+oracle or a model, =sigmaLoFactor= above =sigmaHiFactor=, a =studentT= process
+with random features, rigid-motion deflation or the =marginalLikelihood=
+objective, =studentTShape= and =studentTScale= for a =gaussian= process, and
+=rffForceToleranceFraction= without ~rffFeatures = autoSelect~. The defaults
+are those of =gpr_model_config_defaults()= in gpridge 1.5.
 
 ** gpridge TOML transforms
 
@@ -1291,7 +1756,7 @@ and write a field onto their native config struct only when the patch arm is
 Prior to v0.2.0--v0.4.0, =OmniPotentRPC/potentials-schema= and =eon-schema=
 existed as separate repositories with manual diffs across consumers:
 
-- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 7) absorbed
+- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 8) absorbed
   =potentials-schema= completely, keeping all wire ordinals intact while
   adding ORCA, QMCPACK, periodic capability classification, and EAM tables.
 - =eon.capnp= (=@0x9e0a4c71d28f5b31=, =RgConf.eonLegacy= @46) plus catalog

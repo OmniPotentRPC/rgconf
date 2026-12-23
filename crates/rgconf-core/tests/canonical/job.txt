@@ -1,0 +1,28 @@
+( schemaVersion = (major = 1, minor = 0),
+  runtime = (job = nudgedElasticBand, temperatureK = 0),
+  potential = (
+    gpr = (
+      certifyBelowForce = 0.05,
+      model = (
+        trainingPath = "rows.npz",
+        likelihoodNoiseVariance = 1e-6,
+        maxIterations = 250,
+        rffFeatures = (count = 512),
+        posteriorSolver = libraryDefault ) ) ),
+  optimizer = (
+    maxAtomMoveAngstrom = 0.1,
+    constraints = (
+      boxLowerBoundsAngstrom = [0, -0.0, 1.5],
+      fixedAtomIndices = [0, 1, 2, 17],
+      bondConstraints = [
+        (atomI = 3, atomJ = 4),
+        (),
+        (atomI = 5, atomJ = 6, targetLengthAngstrom = 1.09),
+        (atomI = 7) ],
+      linearEqualityMatrix = [] ) ),
+  extensions = [
+    ( namespace = "lab", name = "tag", value = (textVal = "Pt(111) + CO") ),
+    ( namespace = "lab", name = "weights", doc = "of the tasks", value = (floatList = [0.5, 0.25, 0]) ),
+    ( namespace = "lab", name = "names", value = (textList = ["a", "", "ccc"]) ),
+    ( namespace = "lab", name = "off", deprecated = true, value = (boolVal = false) ) ],
+  rateSchema = 0 )

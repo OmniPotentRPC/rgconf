@@ -18,8 +18,10 @@ Install from PyPI
 
     python -m pip install "rgconf==0.6.0"
 
-When building from a local checkout, ``maturin develop --manifest-path python/Cargo.toml``
-installs the native PyO3 ``_core`` extension beside ``python/rgconf/__init__.py``.
+When building from a local checkout, run
+``maturin develop --manifest-path python/Cargo.toml``.
+That installs the native PyO3 ``_core`` extension beside
+``python/rgconf/__init__.py``.
 If ``_core`` is not compiled, the package falls back to ``librgconf_c_abi.so``
 (searched via ``RGCONF_C_ABI``, then ``target/debug`` and ``target/release``). A
 nanobind module in ``bind/ext.cpp`` also wraps the C ABI for C++ Python builds.
@@ -81,7 +83,7 @@ Resolve INI, TOML, JSON, and CLI overlays
     assert from_json["optimizer.convergence.forceToleranceEvPerAngstrom"] == 0.025
 
     cat = catalog()
-    assert cat["paramCount"] == 1602
+    assert cat["paramCount"] == 1803
     defaults = profile_defaults("gpridgeLegacyToml")
     assert defaults["band.convergence.maxIterations"] == 200
 
@@ -167,6 +169,8 @@ between the compiled C ABI and the Cargo-free schema bundle:
     potential_capnp = rgconf_schema.get_variable('potential_schema')
     common_capnp = rgconf_schema.get_variable('common_schema')
 
-For the full list of all 16 C11 functions and 12 Python exports, see
-:doc:`/reference/parameters`. For multi-repo integration recipes, see
+C prototypes are declared in ``include/rgconf.h``. Python exports are the
+``__all__`` list in ``python/rgconf/__init__.py`` (15 callables, including
+``cite``, ``get_citations``, and ``write_bibtex``). Parameter definitions:
+:doc:`/reference/parameters`. Multi-repo recipes:
 :doc:`/howto/ecosystem-integration`.

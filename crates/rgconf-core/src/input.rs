@@ -266,6 +266,15 @@ where
     Ok(out)
 }
 
+/// Reads `KEY=VALUE` as it stands on a command line. `via` is the word that it belongs
+/// to there.
+pub fn parse_pair(text: &str, via: &str) -> Result<(String, ParamValue), Error> {
+    let Some((key, raw)) = text.split_once('=') else {
+        return Err(Error::located("CLI", 1, 1, via, "expected key=value"));
+    };
+    Ok((key.to_string(), parse_scalar(raw)))
+}
+
 pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
     let cat = catalog()?;
     let mut out = Vec::new();
@@ -273,13 +282,9 @@ pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
     while index < args.len() {
         let arg = &args[index];
         if arg == "--set" {
-            let Some(body) = args.get(index + 1) else {
-                return Err(Error::located("CLI", 1, 1, "--set", "expected key=value"));
-            };
-            let Some((key, raw)) = body.split_once('=') else {
-                return Err(Error::located("CLI", 1, 1, "--set", "expected key=value"));
-            };
-            assign_canonical(cat, key, parse_scalar(raw), "CLI:--set", &mut out)?;
+            let pair = args.get(index + 1).map_or("", String::as_str);
+            let (key, value) = parse_pair(pair, arg)?;
+            assign_canonical(cat, &key, value, "CLI:--set", &mut out)?;
             index += 2;
             continue;
         }
@@ -478,6 +483,70 @@ fn assign_canonical(
     Err(Error::located("CLI", 1, 1, key, "unknown parameter"))
 }
 
+/// The assignment of a value to a canonical key, with the checks and the messages
+/// that the value gets in a file. `path` and `line` say where it stands. `Unset`
+/// has no type to check. [`crate::apply_change`] takes the assignments.
+pub fn assign_key(
+    key: &str,
+    value: ParamValue,
+    path: &str,
+    line: u32,
+) -> Result<Assignment, Error> {
+    let cat = catalog()?;
+    let via = match key.rsplit_once('.') {
+        Some((section, name)) => format!("[{section}] {name}"),
+        None => format!("[] {key}"),
+    };
+    let known = cat.get(key).is_some() || is_extension_key(key);
+    if !known {
+        return Err(Error::located(path, line, 1, via, "unknown parameter"));
+    }
+    let origin = format!("{path}:{line}");
+    if value == ParamValue::Unset {
+        return Ok(edit_assignment(key, value, origin, line, via));
+    }
+    let mut hits = Vec::new();
+    assign_at(cat, key, value, &origin, line, &via, &mut hits)?;
+    hits.pop()
+        .ok_or_else(|| Error::message(format!("missing spec {key}")))
+}
+
+/// The assignment that [`crate::apply_edit`] makes for `origin`.
+pub(crate) fn assign_edit(key: &str, value: ParamValue, origin: &str) -> Result<Assignment, Error> {
+    let path = format!("edit:{origin}");
+    let value = match catalog()?.get(key) {
+        Some(spec) if value != ParamValue::Unset => coerce_for(spec, &value, &path, 0, key)?,
+        _ => value,
+    };
+    Ok(edit_assignment(
+        key,
+        value,
+        path,
+        0,
+        format!("ParamEdit {origin}"),
+    ))
+}
+
+fn edit_assignment(
+    key: &str,
+    value: ParamValue,
+    origin: String,
+    line: u32,
+    via: String,
+) -> Assignment {
+    Assignment {
+        key: key.to_string(),
+        value,
+        origin,
+        line,
+        column: 1,
+        via,
+        deprecated: false,
+        deprecation_note: String::new(),
+        refine_suffix: None,
+    }
+}
+
 fn assign_at(
     cat: &Catalog,
     key: &str,
@@ -542,7 +611,7 @@ fn extension_key(section: &str, key: &str) -> Option<String> {
     None
 }
 
-fn is_extension_key(key: &str) -> bool {
+pub(crate) fn is_extension_key(key: &str) -> bool {
     let mut parts = key.split('.');
     parts.next() == Some("ext")
         && parts.next().is_some_and(|ns| !ns.is_empty())
@@ -801,7 +870,8 @@ fn coerce_for(
         .map_err(|err| Error::located(origin_path(origin), line, 1, via, err.to_string()))
 }
 
-fn origin_path(origin: &str) -> &str {
+/// The path in an origin such as `job.toml:4`.
+pub(crate) fn origin_path(origin: &str) -> &str {
     match origin.rsplit_once(':') {
         Some((path, tail)) if tail.chars().all(|ch| ch.is_ascii_digit()) => path,
         _ => origin,

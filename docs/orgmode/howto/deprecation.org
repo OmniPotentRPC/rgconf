@@ -51,7 +51,7 @@ The active union arm on =PotentialConfig= selects the backend; there is no
 parallel =kind= field. New backends append a new union arm at the next free
 ordinal.
 
-** Protocol minor evolution (minors 3 through 7)
+** Protocol minor evolution (minors 3 through 8)
 
 | Protocol minor | Release | Additive wire changes |
 |----------------+---------+-----------------------|
@@ -60,6 +60,7 @@ ordinal.
 | Minor 5 | 0.2.0 | =PotentialConfig.orca= (@31), =PotentialConfig.qmcpack= (@32); =PotentialResult.energyUncertainty= (@33), =energySamples= (@34), =forcesValid= (@35); =Capabilities.energyStochastic= (@20). |
 | Minor 6 | 0.3.0 | =Capabilities.periodic= (@21, =PeriodicSupport=, default =unknown=). Missing field and explicit =unknown= decode identically. |
 | Minor 7 | 0.4.0 | =PotentialConfig.eamTable= (@33, =EamTableParams=), =PluginPotentialParams.paramsPath=, and =LammpcMdPatch=. |
+| Minor 8 | after 0.6.0 | =GprParams.enginePath= (@5) and =GprParams.model= (@6, =GprModelParams=); =GprParams.oracle= may stay unset when =model= is set. |
 
 ** One-time 0.1.0 -> 0.2.0 ordinal alignment
 

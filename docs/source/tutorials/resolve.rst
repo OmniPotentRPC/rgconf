@@ -100,7 +100,7 @@ than raising a same-layer conflict error.
 Ask for an RFC 9162 inclusion proof
 -----------------------------------
 
-Run ``rgconf explain`` to emit all 1,602 resolved fields (including untouched
+Run ``rgconf explain`` to emit all 1,803 resolved fields (including untouched
 ``defaultValue`` entries), append them to an in-memory ``rfc9162_log::Store``,
 and verify the Merkle inclusion proof of the first leaf:
 
@@ -112,10 +112,11 @@ The final line confirms the cryptographic audit:
 
 .. code:: text
 
-    provenance leaves 1592 inclusion ok
+    provenance leaves 1804 inclusion ok
 
 Leaf 0 records the active profile header (``profile eonLegacyIni``), followed
-by one leaf per canonical parameter. The command fails with a non-zero exit
+by one leaf per canonical parameter (1,804 leaves = 1 header + 1,803
+parameters). The command fails with a non-zero exit
 code if ``log.root_matches_rfc9162()`` or ``rfc9162::verify_inclusion`` fails.
 
 Inspect schema metadata with describe
@@ -132,8 +133,11 @@ field's type, documentation, physical unit, numeric bounds, and CLI flags:
 Next steps
 ----------
 
-- Embed the resolver directly in Rust: :doc:`/tutorials/getting-started-rust`.
+- Embed the resolver directly in Rust:
+  :doc:`/tutorials/getting-started-rust`.
 
-- Call the Python bindings or C11 ABI 0.2.0: :doc:`/tutorials/getting-started-python-c`.
+- Call the Python bindings or the C11 ABI 0.2.0:
+  :doc:`/tutorials/getting-started-python-c`.
 
-- Walk through fixed-energy tunneling paths: :doc:`/tutorials/fixed-energy-lineb`.
+- Walk through fixed-energy tunneling paths:
+  :doc:`/tutorials/fixed-energy-lineb`.

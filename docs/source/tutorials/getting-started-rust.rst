@@ -17,7 +17,7 @@ introspection, and provenance:
 .. code:: toml
 
     [dependencies]
-    rgconf = "0.4"
+    rgconf = "0.6"
 
 Enable the ``capnp-wire`` feature when your crate reads or writes framed binary
 Cap'n Proto messages against the bundled schemas (requires ``capnp`` on ``PATH``
@@ -26,7 +26,7 @@ at build time):
 .. code:: toml
 
     [dependencies]
-    rgconf = { version = "0.4", features = ["capnp-wire"] }
+    rgconf = { version = "0.6", features = ["capnp-wire"] }
     capnp = "0.20"
 
 Resolve layered inputs
@@ -119,14 +119,21 @@ compatible physical dimensions without magic literals:
 
     use rgconf::{convert, convert_stress, StressSign, Unit};
 
-    let force_ev_a = convert(0.001, Unit::HartreePerBohr, Unit::EvPerAngstrom)?;
-    let stress_gpa = convert_stress(
-        0.01,
-        Unit::EvPerAngstrom3,
-        StressSign::CauchyPositiveTensile,
-        Unit::Gpa,
-        StressSign::VirialPositiveCompressive,
-    )?;
+    fn convert_units() -> Result<(), rgconf::Error> {
+        let _force_ev_a = convert(
+            0.001,
+            Unit::HartreePerBohr,
+            Unit::EvPerAngstrom,
+        )?;
+        let _stress_gpa = convert_stress(
+            0.01,
+            Unit::EvPerAngstrom3,
+            StressSign::CauchyPositiveTensile,
+            Unit::Gpa,
+            StressSign::VirialPositiveCompressive,
+        )?;
+        Ok(())
+    }
 
 Decode Cap'n Proto patch overlays (capnp-wire)
 ----------------------------------------------

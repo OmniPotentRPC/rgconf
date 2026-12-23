@@ -5,28 +5,28 @@ Parameters, profiles, units, and APIs
 
 This reference summarizes the compatibility profiles, derived value rules,
 CODATA 2018 unit system, CLI subcommands, Rust crate exports, C11 ABI 0.2.0
-functions, and Python module API in ``rgconf`` v0.4.0.
+functions, and Python module API in ``rgconf`` v0.6.0.
 
 Compatibility profiles
 ----------------------
 
 .. table::
 
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | Profile name          | CLI / parser aliases    | Key default policy                                                                                                                                                                                       |
-    +=======================+=========================+==========================================================================================================================================================================================================+
-    | ``rgconfCanonical``   | ``canonical``           | System-size-independent ``maxAtomL2`` across optimizer, band, and saddle search.                                                                                                                         |
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``eonLegacyIni``      | ``eon-legacy-ini``      | Optimizer uses ``l2Euclidean`` (``0.01 eV/Angstrom``); band and saddle use ``maxAtomL2``; unset band force inherits optimizer force; LI-NEB tolerances default to ``0.001 sqrt(eV)``.                    |
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``eonServerYaml``     | ``eon-server-yaml``     | Selects ``akmcProcessSearch`` job and ``external`` potential matching ``eon/config.yaml``.                                                                                                               |
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``gpridgePaper``      | ``gpridge-paper``       | ``modelProfile = gprdZbl``, 10 total images (``nimages + 2``), band force tolerance computed from CODATA 2018 ``(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0`` (not rounded ``0.0514221``).               |
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``gpridgeLegacyToml`` | ``gpridge-legacy-toml`` | ``modelProfile = extended``, 10 total images, band force tolerance ``0.05 eV/Angstrom``, ``maxIterations = 200``, ``[run]`` wins over ``[band]`` for shared keys, legacy TOML boolean transforms active. |
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``aseDropin``         | ``ase-dropin``          | ASE ``fmax`` (``maxAtomL2`` at ``0.05 eV/Angstrom``) and ``maxstep = 0.2 Angstrom``.                                                                                                                     |
-    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | Profile name          | CLI / parser aliases    | Key default policy                                                                                                                                                                                                                           |
+    +=======================+=========================+==============================================================================================================================================================================================================================================+
+    | ``rgconfCanonical``   | ``canonical``           | System-size-independent ``maxAtomL2`` across optimizer, band, and saddle search.                                                                                                                                                             |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``eonLegacyIni``      | ``eon-legacy-ini``      | Optimizer uses ``l2Euclidean`` (``0.01 eV/Angstrom``); band and saddle use ``maxAtomL2``; unset band force inherits optimizer force; LI-NEB tolerances default to ``0.001 sqrt(eV)``.                                                        |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``eonServerYaml``     | ``eon-server-yaml``     | Selects ``akmcProcessSearch`` job and ``external`` potential matching ``eon/config.yaml``.                                                                                                                                                   |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``gpridgePaper``      | ``gpridge-paper``       | ``modelProfile = gprdZbl``, 10 total images (``nimages + 2``), band force tolerance computed from CODATA 2018 ``(HARTREE_IN_EV / BOHR_IN_ANGSTROM) / 1000.0`` (not rounded ``0.0514221``).                                                   |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``gpridgeLegacyToml`` | ``gpridge-legacy-toml`` | ``modelProfile = extended``, 10 total images, band force tolerance ``0.05 eV/Angstrom``, ``maxIterations = 200``, ``[run]`` wins over ``[band]`` for shared keys, legacy TOML boolean transforms and v0.6.0 enum-token normalization active. |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``aseDropin``         | ``ase-dropin``          | ASE ``fmax`` (``maxAtomL2`` at ``0.05 eV/Angstrom``) and ``maxstep = 0.2 Angstrom``.                                                                                                                                                         |
+    +-----------------------+-------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 
 Derived value formulas
 ----------------------
@@ -104,17 +104,19 @@ CLI subcommands (rgconf-cli)
 
 .. table::
 
-    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
-    | Command                                                                         | Behavior                                                                                             |
-    +=================================================================================+======================================================================================================+
-    | ``rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Resolves layered inputs and prints every field whose status is not ``defaultValue``.                 |
-    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
-    | ``rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Prints all 1,602 resolved fields, appends them to an RFC 9162 log, and verifies ``inclusion_ok(0)``. |
-    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
-    | ``rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]`` | Runs full resolution and bounds validation, exiting non-zero on any error.                           |
-    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
-    | ``rgconf describe <canonical-key>``                                             | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key.                 |
-    +---------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------+
+    +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | Command                                                                         | Behavior                                                                                                                                                                                                                                                 |
+    +=================================================================================+==========================================================================================================================================================================================================================================================+
+    | ``rgconf resolve [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Resolves layered inputs and prints every field whose status is not ``defaultValue``.                                                                                                                                                                     |
+    +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]``  | Prints all 1,803 resolved fields, appends them to an RFC 9162 log, and verifies ``inclusion_ok(0)``.                                                                                                                                                     |
+    +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]`` | Runs full resolution and bounds validation, exiting non-zero on any error.                                                                                                                                                                               |
+    +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``rgconf describe <canonical-key>``                                             | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key.                                                                                                                                                                     |
+    +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``rgconf cite``, ``rgconf cite --list``, ``rgconf cite --bibtex``               | Prints Meerkat citation entries (``--list`` and the bare subcommand) or BibTeX (``--bibtex``). Global ``--no-cite`` and ``RGCONF_NO_CITE`` / ``RG_NO_CITE`` / ``NO_CITE`` suppress emission. ``explain`` records ``rgconf_software`` and ``rfc9162_ct``. |
+    +---------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 
 Public Rust crate exports (rgconf)
 ----------------------------------
@@ -169,7 +171,7 @@ Compile-time contract: ``RGCONF_ABI_VERSION_MAJOR=0``,
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
     | ``rgconf_resolve_json_fields_json(profile, text, path, out_text)``               | Resolves JSON into a flat canonical JSON object.                            |
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
-    | ``rgconf_catalog_json(out_text)``                                                | Exports the schema-derived 1,602-parameter catalog as JSON.                 |
+    | ``rgconf_catalog_json(out_text)``                                                | Exports the schema-derived 1,803-parameter catalog as JSON.                 |
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
     | ``rgconf_profile_defaults_json(profile, out_text)``                              | Exports resolved defaults for a named compatibility profile as JSON.        |
     +----------------------------------------------------------------------------------+-----------------------------------------------------------------------------+
@@ -185,31 +187,50 @@ Python module API (rgconf)
 
 ``python/rgconf/__init__.py`` prefers the compiled PyO3 extension
 (``rgconf._core``) and falls back transparently to ``librgconf_c_abi`` via
-``ctypes``. All 12 public exports:
+``ctypes``. ``__all__`` exports 15 names. Detailed and catalog helpers parse
+JSON from ``rgconf._core`` (or the matching C ABI entry point):
+
+- ``resolve_ini_detailed`` -> ``resolve_ini_detailed_json`` / ``rgconf_resolve_ini_detailed_json``
+
+- ``resolve_toml_detailed`` -> ``resolve_toml_detailed_json`` / ``rgconf_resolve_toml_detailed_json``
+
+- ``resolve_toml_with_cli`` -> ``resolve_toml_with_cli_json(profile, text, argv, path)`` / ``rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)`` (Python takes ``argv`` before ``path``)
+
+- ``resolve_lineb_ini_fields`` -> ``resolve_lineb_ini_fields_json`` / ``rgconf_resolve_lineb_ini_fields_json``
+
+- ``catalog`` -> ``catalog_json`` / ``rgconf_catalog_json``
+
+``rgconf_resolve_lineb_sections_json`` and ``rgconf_apply_edit`` stay on the C ABI.
 
 - ``abi_version() -> int``
 
-- ``resolve_ini(profile, text, path``"stdin.ini") -> str=
+- ``resolve_ini(profile, text, path="stdin.ini") -> str``
 
-- ``resolve_ini_fields(profile, text, path``"stdin.ini") -> dict=
+- ``resolve_ini_fields(profile, text, path="stdin.ini") -> dict``
 
-- ``resolve_ini_detailed(profile, text, path``"stdin.ini") -> dict=
+- ``resolve_ini_detailed(profile, text, path="stdin.ini") -> dict``
 
-- ``resolve_toml(profile, text, path``"stdin.toml") -> str=
+- ``resolve_toml(profile, text, path="stdin.toml") -> str``
 
-- ``resolve_toml_fields(profile, text, path``"stdin.toml") -> dict=
+- ``resolve_toml_fields(profile, text, path="stdin.toml") -> dict``
 
-- ``resolve_toml_detailed(profile, text, path``"stdin.toml") -> dict=
+- ``resolve_toml_detailed(profile, text, path="stdin.toml") -> dict``
 
-- ``resolve_toml_with_cli(profile, text, argv, path``"stdin.toml") -> dict=
+- ``resolve_toml_with_cli(profile, text, argv, path="stdin.toml") -> dict``
 
-- ``resolve_json_fields(profile, text, path``"stdin.json") -> dict=
+- ``resolve_json_fields(profile, text, path="stdin.json") -> dict``
 
-- ``resolve_lineb_ini_fields(profile, text, path``"stdin.ini") -> dict=
+- ``resolve_lineb_ini_fields(profile, text, path="stdin.ini") -> dict``
 
 - ``catalog() -> dict``
 
 - ``profile_defaults(profile) -> dict``
+
+- ``cite(key) -> None``
+
+- ``get_citations(include_always=True) -> list``
+
+- ``write_bibtex(path, include_always=True) -> Path``
 
 Domain-specific notes
 ---------------------
@@ -222,7 +243,8 @@ force tolerances (``opt_tol``, ``perp_tol``) use ``sqrt(eV)`` (default ``0.001``
 ``endpoint_kappa`` uses ``1 / sqrt(eV)`` (``0`` selects gradient-normalized
 ``endpoint_scale``). Booleans (``endpoint_convergence``, ``linear_seed``,
 ``projected_verlet``, ``interpolated_force_clock``, ``interpolated_hessian``,
-``molecular``, ``adjacent_alignment``) all default to ``false``.
+``molecular``, ``adjacent_alignment``) all default to ``false``. v0.6.0 adds
+``LinebConfig.images`` / ``LinebPatch.images`` (@25), read from INI ``[Lineb] images``.
 
 eOn server and host sections
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -231,12 +253,48 @@ eOn server and host sections
 sections of ``eon/config.yaml`` (``[AKMC]``, ``[Coarse Graining]``, ``[amsel]``,
 ``[Paths]``, ``[Communicator]``, ``[Distributed Replica]``, ``[AMS]``, ``[AMS_ENV]``,
 ``[AMS_IO]``, ``[ASE_POT]``, ``[ASE_NWCHEM]``, ``[ASE_ORCA]``, ``[SocketNWChemPot]``).
+v0.6.0 adds the ``[SocketNWChemPot] unix_socket_path`` alias in ``eon.capnp``.
 ``akmc.thermallyAccessibleWindow`` and ``akmc.thermallyAccessibleBuffer`` are
 multiples of kT (not energies). ``akmc.confidenceScheme`` defaults to ``old`` and
 ``akmc.maxKmcSteps`` defaults to ``0`` (unbounded). Free-text eOn scheme selectors
 (``confidenceScheme``, ``superbasinScheme``, ``amsel.onError``,
 ``amsel.stateConfidence``, ``amsel.displacement``, ``amsel.activeAtoms``) pass
 through for eOn's own validation.
+
+Gaussian-process potential
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``arm = gpr`` of ``[potential]`` takes one of two forms:
+
+.. table::
+
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+    | Form                     | Set                                  | Fields                                                                                                  |
+    +==========================+======================================+=========================================================================================================+
+    | Learning surrogate       | ``potential.gpr.oracle.*``           | ``sigmaLoFactor``, ``sigmaHiFactor``, ``certifyBelowForce``, ``refitTrainingRevisions``, ``enginePath`` |
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+    | Fixed model, restored    | ``potential.gpr.model.modelPath``    | ``libraryPath``, ``posteriorSolver``, ``jitterVariance``, ``answerOutsideSupport``, ``predictVariance`` |
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+    | Fixed model, fitted once | ``potential.gpr.model.trainingPath`` | the fields of a restored model, and ``process`` to ``useRigidNullDeflation``                            |
+    +--------------------------+--------------------------------------+---------------------------------------------------------------------------------------------------------+
+
+.. code:: toml
+
+    [potential]
+    arm = "gpr"
+
+    [potential.gpr.model]
+    trainingPath = "rows.npz"
+    priorMean = "zbl"
+    answerOutsideSupport = false
+
+A field of another form is refused when its value differs from the default, so
+no setting is dropped in silence. The resolver also refuses an arm without an
+oracle or a model, ``sigmaLoFactor`` above ``sigmaHiFactor``, a ``studentT`` process
+with random features, rigid-motion deflation or the ``marginalLikelihood``
+objective, ``studentTShape`` and ``studentTScale`` for a ``gaussian`` process, and
+``rffForceToleranceFraction`` without ``rffFeatures = autoSelect``. The defaults
+are those of ``gpr_model_config_defaults()`` in gpridge 1.5.
 
 gpridge TOML transforms
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -246,3 +304,6 @@ transforms defined on ``SourceAlias.transform``: ``bool_to_geometric_spring``,
 ``bool_to_path_init_idpp``, ``bool_to_path_init_sidpp``,
 ``bool_to_torch_determinism``, and ``negative_as_unset``, plus ``[run]`` precedence
 over ``[band]`` when both declare shared iteration or force-tolerance keys.
+v0.6.0 adds ``bool_to_mmf_mode`` (``[band.mmf] use_mmf``), ``auto_as_unset``
+(``[band] convergence_force_norm = "auto"``), and normalization of gpridge
+legacy TOML enum tokens.

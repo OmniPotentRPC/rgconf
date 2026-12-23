@@ -16,6 +16,8 @@ PAGES = [
     "tutorials/fixed-energy-lineb.org",
     "howto/ecosystem-integration.org",
     "howto/extend-schema.org",
+    "howto/archive-a-run.org",
+    "howto/steer-a-run.org",
     "howto/deprecation.org",
     "reference/schemas.org",
     "reference/parameters.org",
@@ -97,7 +99,7 @@ def main() -> None:
     index = [
         "# rgconf",
         "",
-        "> Single-source Cap'n Proto configuration schema (15 bundled schemas, 1,602 parameters across 41 domains), 8-layer deterministic resolver, CODATA 2018 units, and RFC 9162 provenance for Rust, C11 ABI 0.2.0, Python, Meson, and CLI.",
+        "> Single-source Cap'n Proto configuration schema (15 bundled schemas, 1,803 parameters across 45 domains), 8-layer deterministic resolver, CODATA 2018 units, and RFC 9162 provenance for Rust, C11 ABI 0.2.0, Python, Meson, and CLI.",
         "",
         "Generated from docs/orgmode. Do not edit by hand.",
         "",

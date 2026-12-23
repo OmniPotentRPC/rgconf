@@ -96,7 +96,11 @@ pub mod descriptor_capnp {
 /// Packed C ABI version, with the major, minor, and patch bytes in descending order.
 pub const ABI_VERSION: u32 = 0x00_02_00;
 
+#[cfg(feature = "capnp-wire")]
+pub mod archive;
+pub mod canonical;
 pub mod catalog;
+pub mod change;
 pub mod citations;
 pub mod config;
 pub mod edit;
@@ -106,10 +110,15 @@ pub mod provenance;
 pub mod redact;
 pub mod resolve;
 pub mod sbom;
+#[cfg(all(feature = "steer", unix))]
+pub mod steer;
 pub mod units;
 pub mod validate;
 pub mod value;
+#[cfg(feature = "capnp-wire")]
+pub mod wire;
 
+pub use change::{apply_change, Edit};
 pub use config::{
     BandConfig, ClimbingImageConfig, ConvergenceConfig, FireConfig, HandoffConfig, LbfgsConfig,
     OptimizerConfig, RgConf, RuntimeConfig, SpringConfig, UnitSystem,

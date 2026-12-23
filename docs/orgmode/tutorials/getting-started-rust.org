@@ -26,6 +26,10 @@ rgconf = { version = "0.6", features = ["capnp-wire"] }
 capnp = "0.20"
 #+END_SRC
 
+The feature =capnp-wire= also has =rgconf::archive=, the signed archive of a
+run. The feature =steer= includes it and adds the socket through which a
+program can be steered while it runs, on Unix.
+
 * Resolve layered inputs
 
 Create a =Resolver= with a =Profile=, merge one or more input layers
@@ -103,6 +107,13 @@ fn update_and_audit() -> Result<(), rgconf::Error> {
     Ok(())
 }
 #+END_SRC
+
+=apply_change= changes several parameters together, or none of them, and also
+returns those that follow from the new ones by a formula. This log is in
+memory; =ProvenanceLog::on= opens one in a directory or a pack file. To keep the
+log of a run on the disk and sign it, see @@rst::doc:`/howto/archive-a-run`@@.
+To let a user change the parameters from outside, see
+@@rst::doc:`/howto/steer-a-run`@@.
 
 * Convert physical units with CODATA 2018 constants
 

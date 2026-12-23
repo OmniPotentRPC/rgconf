@@ -1,0 +1,1 @@
+`ProvenanceLog` takes records of any length. One that is longer than an entry (65,535 bytes) is stored under `blob/<sha256>`, and a leaf with its hash, its length, its kind and its key stands for it. `ProvenanceLog::record` gives the record back and checks it against the leaf.

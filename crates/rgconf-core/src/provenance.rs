@@ -2,40 +2,52 @@
 
 //! Provenance leaves are RFC 9162 hashes from the `rfc9162` crate.
 //!
-//! rgconf does not hash a leaf itself. It builds the record bytes, then
-//! calls `rfc9162::leaf_hash` and appends those bytes to `rfc9162_log::Store`.
-//! Three operations the log does not offer yet are traits that return
-//! [`Error::UpstreamPatch`].
+//! rgconf does not hash a leaf itself. It builds the record bytes and appends
+//! them to `rfc9162_log::Store`, which hashes them. A log has three kinds of
+//! entries besides the run manifests of the store:
+//!
+//! - `rgconf-leaf/v2`: kind, key and a body of length-prefixed fields.
+//! - `rgconf-leaf/v3`: kind, key, the id of a Cap'n Proto type and a message of
+//!   that type in its canonical form ([`crate::canonical`]).
+//! - `rgconf-blob/v1`: stands for a record that is longer than an entry can be.
+//!   It has the record's kind and key, its SHA-256 and its length. The record
+//!   lies next to the log under `blob/<sha256>`.
 
+use crate::canonical::canonicalize;
 use crate::edit::ParamEdit;
 use crate::error::Error;
-use crate::redact::is_secret_key;
+use crate::redact::{is_secret_key, REDACTED};
 use crate::resolve::{Resolution, ResolvedField};
 use crate::sbom::Component;
 use crate::value::ParamValue;
 use rfc9162_log::{AuthenticatedLog, Store};
-use rfc9162_tiles::layout::MAX_ENTRY_LEN;
-use rfc9162_tiles::MemoryStore;
+use rfc9162_tiles::index::identity;
+use rfc9162_tiles::layout::{Layout, MAX_ENTRY_LEN, TILE_WIDTH};
+use rfc9162_tiles::{Hash, MemoryStore, Reader, TileStore};
+use std::ops::Range;
 use std::sync::Arc;
+
+/// A signed checkpoint, the key that signs one and the key that checks one.
+pub use rfc9162_tiles::{Note, Signer, Verifier};
 
 /// Length-prefixed leaf framing. v1 separated kind, key, and body with newlines,
 /// so a newline in any field aliased a different record.
 pub const LEAF_MAGIC: &str = "rgconf-leaf/v2\n";
 
-/// Generic patches `stackhands/rfc9162` v0.11.0 needs before rgconf can drop
-/// these stubs. None of them are implemented here.
+/// Framing of a leaf that holds a Cap'n Proto message: kind and key with their
+/// lengths, the 64-bit id of the message's type, and the canonical message up to
+/// the end. The id keeps equal bytes of two types apart.
+pub const MESSAGE_MAGIC: &str = "rgconf-leaf/v3\n";
+
+/// Framing of a leaf that stands for a longer record: kind and key with their
+/// lengths, the SHA-256 of the record, and its length.
+pub const BLOB_MAGIC: &str = "rgconf-blob/v1\n";
+
+/// What rgconf still needs from `stackhands/rfc9162` v0.14.4.
 pub const UPSTREAM_PATCHES: &[(&str, &str)] = &[
     (
-        "rfc9162::canonicalize_capnp",
-        "leaf_hash hashes the bytes it is given. It does not canonicalize a Cap'n Proto message. Add a function that packs segments, lands pointers, and drops trailing zeroes, and have callers hash that result.",
-    ),
-    (
-        "rfc9162_log::Store::put_blob_and_append",
-        "append refuses an entry longer than 65535 bytes. Add a method that stores the bytes as a blob and appends a short pointer leaf, returning that leaf's index. Sidecar::put already writes a file and does not do this.",
-    ),
-    (
-        "rfc9162_tiles::Writer::append_shared",
-        "Writer holds treeState.lock from open until drop. Add an append that does not keep that lock across idle time, so two tasks can append without a private lock copy.",
+        "rfc9162_log::Store::open_concurrent",
+        "Store takes its writer lock when it opens and gives it up when it is dropped, so one process at a time can append to a log. Add a way to open a log for several writers, with the lock taken for one append and given up after it.",
     ),
     (
         "rfc9162-c-abi and rfc9162-py",
@@ -43,25 +55,17 @@ pub const UPSTREAM_PATCHES: &[(&str, &str)] = &[
     ),
 ];
 
-/// Cap'n Proto canonicalization is an upstream gap. Calling this is the stub.
+/// The canonical bytes a leaf holds for a Cap'n Proto message.
 pub trait CanonicalLeaf {
+    /// `message` is in the standard stream framing. The result is the canonical
+    /// form: one segment without a segment table.
     fn capnp_canonical(&self, message: &[u8]) -> Result<Vec<u8>, Error>;
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-pub struct MissingCapnpCanonicalization;
-
-impl CanonicalLeaf for MissingCapnpCanonicalization {
-    fn capnp_canonical(&self, _message: &[u8]) -> Result<Vec<u8>, Error> {
-        Err(Error::UpstreamPatch {
-            function: UPSTREAM_PATCHES[0].0,
-            detail: UPSTREAM_PATCHES[0].1,
-        })
-    }
-}
-
-/// Appending a record longer than the tile entry limit.
+/// Appending a record of any length.
 pub trait BlobAppend {
+    /// Appends a record, or the leaf that stands for it when it is longer than an
+    /// entry can be. Gives the index of the leaf.
     fn put_blob_and_append(&mut self, bytes: &[u8]) -> Result<u64, Error>;
 }
 
@@ -70,41 +74,62 @@ pub trait SharedAppend {
     fn append_shared(&mut self, bytes: &[u8]) -> Result<u64, Error>;
 }
 
-pub struct ProvenanceLog {
-    store: Store<MemoryStore>,
-    bodies: Vec<Vec<u8>>,
-    hashes: Vec<[u8; 32]>,
+/// The provenance log of one run, in memory or on a tile store.
+pub struct ProvenanceLog<S: TileStore = MemoryStore> {
+    store: Store<S>,
 }
 
 impl ProvenanceLog {
+    /// An empty log in memory.
     pub fn open() -> Result<Self, Error> {
-        let keys = Arc::new(|entry: &[u8]| leaf_keys(entry));
-        let store = Store::open(MemoryStore::new(), keys).map_err(log_error)?;
-        Ok(Self {
-            store,
-            bodies: Vec::new(),
-            hashes: Vec::new(),
-        })
+        Self::on(MemoryStore::new())
+    }
+}
+
+impl<S: TileStore> ProvenanceLog<S> {
+    /// The log in `store`, or a new one when the store is empty. No other writer
+    /// can open it until this one is dropped.
+    pub fn on(store: S) -> Result<Self, Error> {
+        let store =
+            Store::open(store, Arc::new(|entry: &[u8]| leaf_keys(entry))).map_err(log_error)?;
+        Ok(Self { store })
+    }
+
+    /// The log below the records, for lookups, seals and checkpoints. Records are
+    /// found under the keys `kind=<kind>` and `param=<key>`.
+    pub fn store(&self) -> &Store<S> {
+        &self.store
     }
 
     pub fn append_record(&mut self, kind: &str, key: &str, body: &[u8]) -> Result<u64, Error> {
-        let material = record_bytes(kind, key, body);
-        self.append_material(material)
+        self.put_blob_and_append(&record_bytes(kind, key, body))
+    }
+
+    /// Appends a Cap'n Proto message of the type `type_id`, given in the standard
+    /// stream framing, in its canonical form.
+    pub fn append_message(
+        &mut self,
+        kind: &str,
+        key: &str,
+        type_id: u64,
+        message: &[u8],
+    ) -> Result<u64, Error> {
+        let canonical = self.capnp_canonical(message)?;
+        self.put_blob_and_append(&message_bytes(kind, key, type_id, &canonical))
     }
 
     pub fn append_config(&mut self, resolution: &Resolution) -> Result<u64, Error> {
         let mut profile_body = Vec::new();
         push_len_bytes(&mut profile_body, resolution.profile.name().as_bytes());
-        let mut last = self.append_record("config", "profile", &profile_body)?;
         // Key order is part of the Merkle root. Sort explicitly so a HashMap
         // (or any other unordered map) cannot change the leaf sequence.
         let mut fields: Vec<(&String, &ResolvedField)> = resolution.fields.iter().collect();
         fields.sort_by(|left, right| left.0.cmp(right.0));
+        let mut records = vec![record_bytes("config", "profile", &profile_body)];
         for (key, field) in fields {
-            let body = config_field_body(key, field);
-            last = self.append_record("config", key, &body)?;
+            records.push(record_bytes("config", key, &config_field_body(key, field)));
         }
-        Ok(last)
+        Ok(self.append_records(records)?.end - 1)
     }
 
     pub fn append_sbom(&mut self, components: &[Component]) -> Result<u64, Error> {
@@ -119,65 +144,308 @@ impl ProvenanceLog {
         self.append_record("edit", &edit.key, &edit_body(edit))
     }
 
+    /// The bytes of the record at `index`: the entry, or the blob it stands for.
+    /// Nothing past the end of the log.
+    pub fn record(&self, index: u64) -> Result<Option<Vec<u8>>, Error> {
+        let entry = self.reader()?.get(index).map_err(tiles_error)?;
+        entry
+            .map(|entry| record_of(self.store.writer().store(), index, entry))
+            .transpose()
+    }
+
+    /// Sorts the keys of the records since the last seal into a run, so that a
+    /// lookup does not read these records one by one. The run gets an entry of its
+    /// own, whose index comes back; nothing when no record was appended since.
+    pub fn seal(&mut self) -> Result<Option<u64>, Error> {
+        let last = self.store.size().checked_sub(1);
+        let mut runs = self.store.live_runs().iter();
+        if last.is_none() || runs.any(|run| run.manifest_index == last) {
+            return Ok(None);
+        }
+        Ok(self.store.seal().map_err(log_error)?.manifest_index)
+    }
+
+    /// Seals the log and publishes a checkpoint of it that `signer` signs. The name
+    /// of the signer is the origin of the log.
+    pub fn checkpoint(&mut self, signer: &Signer) -> Result<Note, Error> {
+        self.seal()?;
+        let log = self.store.writer();
+        log.checkpoint(signer, signer.name()).map_err(tiles_error)
+    }
+
+    /// Whether the root of the log is the RFC 9162 root of the entries that its
+    /// store gives back.
     pub fn root_matches_rfc9162(&self) -> bool {
-        self.store.root() == rfc9162::root(&self.hashes)
+        self.leaf_hashes()
+            .is_ok_and(|hashes| rfc9162::root(&hashes) == self.store.root())
     }
 
     pub fn root_hex(&self) -> String {
-        rfc9162::hex(&rfc9162::root(&self.hashes))
+        rfc9162::hex(&self.store.root())
     }
 
     pub fn inclusion_ok(&self, index: usize) -> bool {
-        let Some(leaf) = self.hashes.get(index) else {
-            return false;
-        };
-        let Some(path) = rfc9162::inclusion_proof(&self.hashes, index) else {
-            return false;
-        };
-        rfc9162::verify_inclusion(leaf, index, self.hashes.len(), &path, &self.root_hex())
+        self.check_inclusion(index).is_ok_and(|proven| proven)
     }
 
+    /// The number of entries.
     pub fn len(&self) -> usize {
-        self.hashes.len()
+        // An entry takes more than one byte of the store, so the count of a log
+        // that this process could write fits.
+        self.store.size() as usize
     }
 
     pub fn is_empty(&self) -> bool {
-        self.hashes.is_empty()
+        self.store.size() == 0
     }
 
-    fn append_material(&mut self, material: Vec<u8>) -> Result<u64, Error> {
-        if material.len() > MAX_ENTRY_LEN {
-            return self.put_blob_and_append(&material);
+    fn reader(&self) -> Result<Reader<&S>, Error> {
+        let writer = self.store.writer();
+        reader_at(writer.store(), writer.size(), writer.root())
+    }
+
+    fn leaf_hashes(&self) -> Result<Vec<Hash>, Error> {
+        let mut hashes = Vec::with_capacity(self.len());
+        each_entry(&self.reader()?, 0, |_, entry| {
+            hashes.push(rfc9162::leaf_hash(&entry));
+            Ok(())
+        })?;
+        Ok(hashes)
+    }
+
+    fn check_inclusion(&self, index: usize) -> Result<bool, Error> {
+        let reader = self.reader()?;
+        let at = index as u64;
+        let (Some(entry), Some(path)) = (
+            reader.get(at).map_err(tiles_error)?,
+            reader.inclusion(at).map_err(tiles_error)?,
+        ) else {
+            return Ok(false);
+        };
+        Ok(rfc9162::verify_inclusion(
+            &rfc9162::leaf_hash(&entry),
+            index,
+            self.len(),
+            &path,
+            &self.root_hex(),
+        ))
+    }
+
+    /// Appends records in one write, those that are too long as blobs.
+    pub(crate) fn append_records(&mut self, records: Vec<Vec<u8>>) -> Result<Range<u64>, Error> {
+        let mut entries = Vec::with_capacity(records.len());
+        for record in records {
+            // The blob goes first. An append that fails leaves a blob that no
+            // leaf names, and never a leaf without its blob.
+            if record.len() > MAX_ENTRY_LEN {
+                self.put_blob(&record)?;
+            }
+            entries.push(entry_of(record));
         }
-        let hash = rfc9162::leaf_hash(&material);
-        let index = self.store.append(&material).map_err(log_error)?;
-        self.bodies.push(material);
-        self.hashes.push(hash);
-        Ok(index)
+        self.store.append_batch(entries).map_err(log_error)
+    }
+
+    /// Stores bytes under their SHA-256 next to the log and gives the hash.
+    pub fn put_blob(&self, bytes: &[u8]) -> Result<Hash, Error> {
+        let sha256 = identity(bytes);
+        let store = self.store.writer().store();
+        let path = blob_path(&sha256);
+        let intact = |found: Option<Vec<u8>>| found.is_some_and(|found| found == bytes);
+        if intact(store.get(&path).map_err(store_error)?) {
+            return Ok(sha256);
+        }
+        store.put(&path, bytes).map_err(store_error)?;
+        if intact(store.get(&path).map_err(store_error)?) {
+            return Ok(sha256);
+        }
+        Err(Error::message(format!(
+            "rfc9162 log: the store did not give `{path}` back"
+        )))
+    }
+
+    /// The bytes with this SHA-256, checked against it, when the log has them.
+    pub fn blob(&self, sha256: &Hash) -> Result<Option<Vec<u8>>, Error> {
+        read_blob(self.store.writer().store(), sha256)
     }
 }
 
-impl BlobAppend for ProvenanceLog {
-    fn put_blob_and_append(&mut self, bytes: &[u8]) -> Result<u64, Error> {
-        if bytes.len() <= MAX_ENTRY_LEN {
-            let hash = rfc9162::leaf_hash(bytes);
-            let index = self.store.append(bytes).map_err(log_error)?;
-            self.hashes.push(hash);
-            self.bodies.push(bytes.to_vec());
-            return Ok(index);
+/// The entry of a record: the record, or the leaf that stands for it when it is
+/// longer than an entry can be.
+pub(crate) fn entry_of(record: Vec<u8>) -> Vec<u8> {
+    if record.len() <= MAX_ENTRY_LEN {
+        return record;
+    }
+    BlobPointer::to(&record, identity(&record)).bytes()
+}
+
+/// The record of an entry of the log in `store`: the entry, or the blob it stands
+/// for.
+pub(crate) fn record_of<S: TileStore>(
+    store: &S,
+    index: u64,
+    entry: Vec<u8>,
+) -> Result<Vec<u8>, Error> {
+    let Some(pointer) = BlobPointer::parse(&entry) else {
+        return Ok(entry);
+    };
+    let record = read_blob(store, &pointer.sha256)?.ok_or_else(|| {
+        Error::message(format!(
+            "rfc9162 log: the record of entry {index} is missing at `{}`",
+            blob_path(&pointer.sha256)
+        ))
+    })?;
+    // The keys of the leaf are what a lookup trusts, so they have to be the
+    // keys of the record.
+    if pointer != BlobPointer::to(&record, pointer.sha256) {
+        return Err(Error::message(format!(
+            "rfc9162 log: entry {index} does not describe its record"
+        )));
+    }
+    Ok(record)
+}
+
+/// The bytes that `store` has under their SHA-256, checked against it.
+pub(crate) fn read_blob<S: TileStore>(store: &S, sha256: &Hash) -> Result<Option<Vec<u8>>, Error> {
+    let path = blob_path(sha256);
+    match store.get(&path).map_err(store_error)? {
+        Some(bytes) if identity(&bytes) == *sha256 => Ok(Some(bytes)),
+        Some(_) => Err(Error::message(format!(
+            "rfc9162 log: the bytes at `{path}` have another hash"
+        ))),
+        None => Ok(None),
+    }
+}
+
+/// Reads the first `size` entries of the log in `store` and checks them against
+/// `root`.
+pub(crate) fn reader_at<S: TileStore>(store: S, size: u64, root: Hash) -> Result<Reader<S>, Error> {
+    Reader::at(store, size, root, Box::new(leaf_keys)).map_err(tiles_error)
+}
+
+/// Goes through the entries of a log in order, from `start` on. Every bundle is read
+/// once.
+pub(crate) fn each_entry<S: TileStore>(
+    reader: &Reader<S>,
+    start: u64,
+    mut see: impl FnMut(u64, Vec<u8>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let layout = Layout::new(reader.size());
+    let partial = u64::from(layout.partial_bundle_width() > 0);
+    for bundle in start / TILE_WIDTH..layout.full_bundles() + partial {
+        let entries = reader.bundle(bundle).map_err(tiles_error)?;
+        for (index, entry) in (bundle * TILE_WIDTH..).zip(entries) {
+            if index >= start {
+                see(index, entry)?;
+            }
         }
+    }
+    Ok(())
+}
+
+impl<S: TileStore> CanonicalLeaf for ProvenanceLog<S> {
+    fn capnp_canonical(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
+        canonicalize(message)
+    }
+}
+
+impl<S: TileStore> BlobAppend for ProvenanceLog<S> {
+    fn put_blob_and_append(&mut self, bytes: &[u8]) -> Result<u64, Error> {
+        Ok(self.append_records(vec![bytes.to_vec()])?.start)
+    }
+}
+
+impl<S: TileStore> SharedAppend for ProvenanceLog<S> {
+    fn append_shared(&mut self, _bytes: &[u8]) -> Result<u64, Error> {
         Err(Error::UpstreamPatch {
-            function: UPSTREAM_PATCHES[1].0,
-            detail: UPSTREAM_PATCHES[1].1,
+            function: UPSTREAM_PATCHES[0].0,
+            detail: UPSTREAM_PATCHES[0].1,
         })
     }
 }
 
-impl SharedAppend for ProvenanceLog {
-    fn append_shared(&mut self, _bytes: &[u8]) -> Result<u64, Error> {
-        Err(Error::UpstreamPatch {
-            function: UPSTREAM_PATCHES[2].0,
-            detail: UPSTREAM_PATCHES[2].1,
+/// A leaf that stands for a record in a blob.
+#[derive(Debug, PartialEq, Eq)]
+struct BlobPointer {
+    kind: Vec<u8>,
+    key: Vec<u8>,
+    sha256: Hash,
+    length: u64,
+}
+
+impl BlobPointer {
+    /// The leaf for `record`, with the record's own kind and key.
+    fn to(record: &[u8], sha256: Hash) -> Self {
+        let (kind, key) = match take_record(record) {
+            Some((kind, key, _)) => (kind.to_vec(), key.to_vec()),
+            None => (UNKNOWN_KIND.to_vec(), Vec::new()),
+        };
+        Self {
+            kind,
+            key,
+            sha256,
+            length: record.len() as u64,
+        }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let mut out = BLOB_MAGIC.as_bytes().to_vec();
+        push_len_bytes(&mut out, &self.kind);
+        push_len_bytes(&mut out, &self.key);
+        out.extend_from_slice(&self.sha256);
+        out.extend_from_slice(&self.length.to_be_bytes());
+        out
+    }
+
+    fn parse(entry: &[u8]) -> Option<Self> {
+        let rest = entry.strip_prefix(BLOB_MAGIC.as_bytes())?;
+        let (kind, rest) = take_len(rest)?;
+        let (key, rest) = take_len(rest)?;
+        let (sha256, length) = rest.split_at_checked(32)?;
+        Some(Self {
+            kind: kind.to_vec(),
+            key: key.to_vec(),
+            sha256: sha256.try_into().ok()?,
+            length: u64::from_be_bytes(length.try_into().ok()?),
+        })
+    }
+}
+
+/// The path of a blob in a tile store, as a sidecar of `rfc9162_log` names it.
+fn blob_path(sha256: &Hash) -> String {
+    format!("blob/{}", rfc9162::hex(sha256))
+}
+
+/// The leaf of a canonical Cap'n Proto message. `canonical` is one segment
+/// without a segment table.
+pub fn message_bytes(kind: &str, key: &str, type_id: u64, canonical: &[u8]) -> Vec<u8> {
+    let mut out = MESSAGE_MAGIC.as_bytes().to_vec();
+    push_len_bytes(&mut out, kind.as_bytes());
+    push_len_bytes(&mut out, key.as_bytes());
+    out.extend_from_slice(&type_id.to_be_bytes());
+    out.extend_from_slice(canonical);
+    out
+}
+
+/// The parts of a record that [`message_bytes`] made, but for its key.
+#[cfg(feature = "capnp-wire")]
+pub(crate) struct MessageRecord<'a> {
+    pub(crate) kind: &'a str,
+    pub(crate) type_id: u64,
+    pub(crate) canonical: &'a [u8],
+}
+
+#[cfg(feature = "capnp-wire")]
+impl<'a> MessageRecord<'a> {
+    pub(crate) fn parse(record: &'a [u8]) -> Option<Self> {
+        if !record.starts_with(MESSAGE_MAGIC.as_bytes()) {
+            return None;
+        }
+        let (kind, _, rest) = take_record(record)?;
+        let (type_id, canonical) = rest.split_first_chunk()?;
+        Some(Self {
+            kind: std::str::from_utf8(kind).ok()?,
+            type_id: u64::from_be_bytes(*type_id),
+            canonical,
         })
     }
 }
@@ -206,16 +474,23 @@ fn take_len(input: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((field, rest))
 }
 
+/// The kind of an entry that is not a record of this crate.
+const UNKNOWN_KIND: &[u8] = b"unknown";
+
+/// Kind, key and the bytes behind them of any of the three framings.
+fn take_record(entry: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
+    let rest = [LEAF_MAGIC, MESSAGE_MAGIC, BLOB_MAGIC]
+        .iter()
+        .find_map(|magic| entry.strip_prefix(magic.as_bytes()))?;
+    let (kind, rest) = take_len(rest)?;
+    let (key, rest) = take_len(rest)?;
+    Some((kind, key, rest))
+}
+
 fn leaf_keys(entry: &[u8]) -> Vec<Vec<u8>> {
-    let unknown = || vec![b"kind=unknown".to_vec(), b"param=".to_vec()];
-    let Some(rest) = entry.strip_prefix(LEAF_MAGIC.as_bytes()) else {
-        return unknown();
-    };
-    let Some((kind, rest)) = take_len(rest) else {
-        return unknown();
-    };
-    let Some((key, _)) = take_len(rest) else {
-        return unknown();
+    let (kind, key) = match take_record(entry) {
+        Some((kind, key, _)) => (kind, key),
+        None => (UNKNOWN_KIND, &b""[..]),
     };
     let kind = String::from_utf8_lossy(kind);
     let key = String::from_utf8_lossy(key);
@@ -230,8 +505,8 @@ fn config_field_body(key: &str, field: &ResolvedField) -> Vec<u8> {
     push_len_bytes(&mut out, field.status.name().as_bytes());
     push_len_bytes(&mut out, field.layer.name().as_bytes());
     if is_secret_key(key) {
-        push_len_bytes(&mut out, b"redacted");
-        push_len_bytes(&mut out, b"redacted");
+        push_len_bytes(&mut out, REDACTED.as_bytes());
+        push_len_bytes(&mut out, REDACTED.as_bytes());
         return out;
     }
     out.extend_from_slice(&encode_value(&field.value));
@@ -329,8 +604,8 @@ fn edit_body(edit: &ParamEdit) -> Vec<u8> {
     let mut out = Vec::new();
     push_len_bytes(&mut out, edit.key.as_bytes());
     if is_secret_key(&edit.key) {
-        push_len_bytes(&mut out, b"redacted");
-        push_len_bytes(&mut out, b"redacted");
+        push_len_bytes(&mut out, REDACTED.as_bytes());
+        push_len_bytes(&mut out, REDACTED.as_bytes());
     } else {
         push_len_bytes(&mut out, edit.previous.as_bytes());
         push_len_bytes(&mut out, edit.next.as_bytes());
@@ -342,8 +617,16 @@ fn edit_body(edit: &ParamEdit) -> Vec<u8> {
     out
 }
 
-fn log_error(err: rfc9162_log::Error) -> Error {
+pub(crate) fn log_error(err: rfc9162_log::Error) -> Error {
     Error::message(format!("rfc9162 log: {err}"))
+}
+
+pub(crate) fn tiles_error(err: rfc9162_tiles::Error) -> Error {
+    log_error(err.into())
+}
+
+pub(crate) fn store_error(err: std::io::Error) -> Error {
+    log_error(err.into())
 }
 
 #[cfg(test)]

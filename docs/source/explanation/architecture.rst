@@ -10,9 +10,9 @@ artifact.
 
 .. figure:: /_static/rgconf-layer-architecture.svg
    :class: rgconf-figure
-   :alt: rgconf v0.4.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across 13 repositories.
+   :alt: rgconf v0.6.0 architecture showing 15 bundled Cap'n Proto schemas, 8-layer precedence stack, deterministic Rust resolver with RFC 9162 transparency log, and 4 polyglot bindings across the ecosystem.
 
-   End-to-end architecture of ``rgconf`` v0.4.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving 13 repositories.
+   End-to-end architecture of ``rgconf`` v0.6.0: 15 bundled Cap'n Proto schemas feed an 8-layer precedence fold, a single deterministic Rust resolver with CODATA 2018 units and mutability hooks, an RFC 9162 Merkle transparency log, and four polyglot binding surfaces serving the OmniPotentRPC, TheochemUI, and LODE ecosystem.
 
 .. _why-ssot:
 
@@ -97,9 +97,9 @@ struct whose fields use Cap'n Proto union wrappers (``OptFloat64``, ``OptUInt32`
 
 Because ``unset`` and ``value`` are mutually exclusive union arms, the invalid
 state "not set, yet carrying a payload" is unrepresentable on the wire.
-Downstream Rust crates enable ``rgconf = { version = "0.4", features = ["capnp-wire"] }``
+Downstream Rust crates enable ``rgconf = { version = "0.6", features = ["capnp-wire"] }``
 and write a field onto their native config struct only when the patch arm is
-``Value(...)``.
+``Value(...)`` (gated behind Cargo feature ``conf``).
 
 .. _potentials-schema-migration:
 
@@ -109,7 +109,7 @@ Consolidation of potentials-schema and eon-schema
 Prior to v0.2.0--v0.4.0, ``OmniPotentRPC/potentials-schema`` and ``eon-schema``
 existed as separate repositories with manual diffs across consumers:
 
-- ``potential.capnp`` (``@0xbd1f89fa17369103``, protocol minor 7) absorbed
+- ``potential.capnp`` (``@0xbd1f89fa17369103``, protocol minor 8) absorbed
   ``potentials-schema`` completely, keeping all wire ordinals intact while
   adding ORCA, QMCPACK, periodic capability classification, and EAM tables.
 

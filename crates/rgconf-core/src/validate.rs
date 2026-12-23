@@ -1,8 +1,11 @@
 // Copyright 2023--present rgconf developers
 
-use crate::catalog::{catalog, Bounds, ParamSpec};
+mod gpr;
+mod serve;
+
+use crate::catalog::{catalog, Bounds, Catalog, ParamSpec};
 use crate::error::Error;
-use crate::resolve::{Profile, ResolvedField, ValueStatus};
+use crate::resolve::{is_selected, Profile, ResolvedField, ValueStatus};
 use crate::value::{ParamValue, ScalarKind};
 use std::collections::BTreeMap;
 
@@ -30,9 +33,13 @@ pub fn validate_for_profile(
         {
             continue;
         }
-        check_spec(spec, field)?;
+        match check_spec(spec, field) {
+            Err(_) if has_no_value(cat, fields, spec, field) => {}
+            checked => checked?,
+        }
     }
-    Ok(())
+    gpr::check(fields, cat)?;
+    serve::check(fields)
 }
 
 /// Numerical constraints shared by the eOn job and the LI-NEB solver.
@@ -177,6 +184,19 @@ fn check_lineb(fields: &BTreeMap<String, ResolvedField>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether nothing gave the field a value: an optional parameter that is unset,
+/// or a default below a union member that is not selected. There is nothing to
+/// check then, and the zero that stands for it may lie outside the bounds.
+fn has_no_value(
+    cat: &Catalog,
+    fields: &BTreeMap<String, ResolvedField>,
+    spec: &ParamSpec,
+    field: &ResolvedField,
+) -> bool {
+    field.status == ValueStatus::DefaultValue
+        && (spec.unset_by_default || !is_selected(cat, fields, &spec.key))
+}
+
 fn check_spec(spec: &ParamSpec, field: &ResolvedField) -> Result<(), Error> {
     if let ScalarKind::Enum(names) = &spec.kind {
         if !names.iter().any(|name| name == &field.value.to_string()) {
@@ -249,7 +269,7 @@ fn as_number(value: &ParamValue) -> Option<f64> {
     }
 }
 
-fn located(field: &ResolvedField, message: impl Into<String>) -> Error {
+pub(crate) fn located(field: &ResolvedField, message: impl Into<String>) -> Error {
     let (path, line) = split_origin(&field.origin, field.line);
     Error::located(path, line, 1, &field.key, message)
 }

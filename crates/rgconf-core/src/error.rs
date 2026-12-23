@@ -35,8 +35,12 @@ impl fmt::Display for Located {
         if crate::redact::is_secret_key(&self.key) {
             return write!(
                 f,
-                "{}:{}:{}: {}: redacted",
-                self.path, self.line, self.column, self.key
+                "{}:{}:{}: {}: {}",
+                self.path,
+                self.line,
+                self.column,
+                self.key,
+                crate::redact::REDACTED
             );
         }
         if crate::redact::text_names_secret(&self.message) {
@@ -106,3 +110,15 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<capnp::Error> for Error {
+    fn from(err: capnp::Error) -> Self {
+        Self::message(format!("Cap'n Proto message: {err}"))
+    }
+}
+
+impl From<capnp::NotInSchema> for Error {
+    fn from(err: capnp::NotInSchema) -> Self {
+        capnp::Error::from(err).into()
+    }
+}

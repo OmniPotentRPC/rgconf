@@ -13,20 +13,9 @@ pub struct Component {
 /// Read a CycloneDX JSON document. Every component with a purl is kept,
 /// including cargo and generic purls, the metadata root, and nested components.
 pub fn parse_cyclonedx(text: &str) -> Result<Vec<Component>, Error> {
-    let value: Value =
-        serde_json::from_str(text).map_err(|err| Error::message(format!("cyclonedx: {err}")))?;
-    let mut stack: Vec<&Value> = Vec::new();
-    if let Some(components) = value.get("components").and_then(Value::as_array) {
-        stack.extend(components.iter().rev());
-    }
-    if let Some(component) = value.pointer("/metadata/component") {
-        stack.push(component);
-    }
+    let document = cyclonedx_document(text)?;
     let mut out = Vec::new();
-    while let Some(component) = stack.pop() {
-        if let Some(children) = component.get("components").and_then(Value::as_array) {
-            stack.extend(children.iter().rev());
-        }
+    for component in cyclonedx_components(&document) {
         let Some(purl) = component.get("purl").and_then(Value::as_str) else {
             continue;
         };
@@ -42,7 +31,32 @@ pub fn parse_cyclonedx(text: &str) -> Result<Vec<Component>, Error> {
     Ok(out)
 }
 
-fn json_text(value: Option<&Value>) -> String {
+pub(crate) fn cyclonedx_document(text: &str) -> Result<Value, Error> {
+    serde_json::from_str(text).map_err(|err| Error::message(format!("cyclonedx: {err}")))
+}
+
+/// The components of a CycloneDX document: the one that the document is about, then
+/// the others, each in front of those that are nested in it.
+pub(crate) fn cyclonedx_components(document: &Value) -> Vec<&Value> {
+    let mut stack: Vec<&Value> = Vec::new();
+    if let Some(components) = document.get("components").and_then(Value::as_array) {
+        stack.extend(components.iter().rev());
+    }
+    if let Some(component) = document.pointer("/metadata/component") {
+        stack.push(component);
+    }
+    let mut out = Vec::new();
+    while let Some(component) = stack.pop() {
+        if let Some(children) = component.get("components").and_then(Value::as_array) {
+            stack.extend(children.iter().rev());
+        }
+        out.push(component);
+    }
+    out
+}
+
+/// The text of a JSON value; empty for one that has no text form.
+pub(crate) fn json_text(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Number(number)) => number.to_string(),
