@@ -110,6 +110,8 @@ pub mod provenance;
 pub mod redact;
 pub mod resolve;
 pub mod sbom;
+#[cfg(all(feature = "steer", unix))]
+pub mod steer;
 pub mod units;
 pub mod validate;
 pub mod value;

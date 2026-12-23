@@ -226,7 +226,7 @@ struct ServeConfig {
   );
   # Has to be 0: Prov.RuntimeControl is served on controlUnixSocket, where the user of a caller is known.
   controlPort @3 :UInt16 = 0 $Common.mutability(restartOnly);
-  # Path of the Unix socket for Prov.RuntimeControl; empty means that the run cannot be steered.
+  # Absolute path of the Unix socket for Prov.RuntimeControl; empty means that the run cannot be steered.
   controlUnixSocket @4 :Text = "" $Common.mutability(restartOnly);
   endpointsSpec @5 :Text = "" $Common.mutability(restartOnly) $Common.meta(
     aliases = [(format = "ini", section = "Serve", key = "endpoints")]

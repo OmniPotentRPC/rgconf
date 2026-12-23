@@ -2163,8 +2163,8 @@ mod tests {
             ),
             (
                 "serve.controlUnixSocket",
-                "Path of the Unix socket for Prov.RuntimeControl; empty means that \
-                 the run cannot be steered.",
+                "Absolute path of the Unix socket for Prov.RuntimeControl; empty means \
+                 that the run cannot be steered.",
             ),
         ] {
             assert_eq!(cat.get(key).expect(key).doc, doc, "{key}");

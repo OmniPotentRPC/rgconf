@@ -9,13 +9,23 @@ use crate::value::ParamValue;
 use std::collections::BTreeMap;
 
 pub(super) fn check(fields: &BTreeMap<String, ResolvedField>) -> Result<(), Error> {
-    match fields.get("serve.controlPort") {
-        Some(port) if is_user(port.status) && port.value != ParamValue::Uint(0) => Err(located(
-            port,
-            "a run is steered over a Unix socket only; set serve.controlUnixSocket",
-        )),
-        _ => Ok(()),
+    let given = |key: &str| fields.get(key).filter(|field| is_user(field.status));
+    if let Some(port) = given("serve.controlPort") {
+        if port.value != ParamValue::Uint(0) {
+            return Err(located(
+                port,
+                "a run is steered over a Unix socket only; set serve.controlUnixSocket",
+            ));
+        }
     }
+    if let Some(socket) = given("serve.controlUnixSocket") {
+        let path = socket.value.to_string();
+        // Whoever steers a run does so from another directory.
+        if !path.is_empty() && !path.starts_with('/') {
+            return Err(located(socket, format!("`{path}` is not an absolute path")));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -44,6 +54,18 @@ mod tests {
         assert_eq!(
             resolve(socket).expect("a socket"),
             "/run/user/1000/run.sock"
+        );
+        assert_eq!(
+            resolve("[serve]\ncontrolUnixSocket = \"\"\n").expect("no socket"),
+            ""
+        );
+    }
+
+    #[test]
+    fn a_socket_has_an_absolute_path() {
+        assert_eq!(
+            resolve("[serve]\ncontrolUnixSocket = \"run.sock\"\n").expect_err("a relative path"),
+            "job.toml:2:1: serve.controlUnixSocket: `run.sock` is not an absolute path"
         );
     }
 }

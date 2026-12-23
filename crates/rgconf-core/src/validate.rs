@@ -269,7 +269,7 @@ fn as_number(value: &ParamValue) -> Option<f64> {
     }
 }
 
-fn located(field: &ResolvedField, message: impl Into<String>) -> Error {
+pub(crate) fn located(field: &ResolvedField, message: impl Into<String>) -> Error {
     let (path, line) = split_origin(&field.origin, field.line);
     Error::located(path, line, 1, &field.key, message)
 }

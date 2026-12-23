@@ -96,16 +96,10 @@ pub struct RecordedEdit {
 
 impl fmt::Display for RecordedEdit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Position {
-            outer_iteration,
-            inner_step,
-            force_evaluations,
-        } = self.position;
         write!(
             f,
-            "step {outer_iteration}.{inner_step} after {force_evaluations} force evaluations: \
-             {} from {} to {}",
-            self.key, self.previous, self.next
+            "{}: {} from {} to {}",
+            self.position, self.key, self.previous, self.next
         )?;
         if let Some(cause) = &self.derived_from {
             return write!(f, " ({cause})");
@@ -128,6 +122,17 @@ pub struct RecordedArtifact {
     pub media_type: String,
     /// The path in the archive, for an artifact that is not in the pack.
     pub file: Option<PathBuf>,
+}
+
+impl fmt::Display for RecordedArtifact {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let role = name(self.role).map_err(|_| fmt::Error)?;
+        write!(
+            f,
+            "{role} {}, {} bytes, sha256 {}",
+            self.name, self.size, self.sha256
+        )
+    }
 }
 
 impl RunRecord {

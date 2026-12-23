@@ -44,6 +44,7 @@ use rfc9162_tiles::{Hash, PackStore};
 use sbom::{software, Software};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::ops::Range;
@@ -84,6 +85,21 @@ pub struct Position {
     pub outer_iteration: u64,
     pub inner_step: u64,
     pub force_evaluations: u64,
+}
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            outer_iteration,
+            inner_step,
+            force_evaluations,
+        } = self;
+        let plural = if *force_evaluations == 1 { "" } else { "s" };
+        write!(
+            f,
+            "step {outer_iteration}.{inner_step} after {force_evaluations} force evaluation{plural}"
+        )
+    }
 }
 
 /// When a change of parameters happened, who made it, and what the program did.
@@ -371,6 +387,17 @@ impl RunArchive {
         &self.latest
     }
 
+    /// The key that checks the checkpoints of this run.
+    pub fn key(&self) -> Verifier {
+        self.signer.verifier()
+    }
+
+    /// The file with the log.
+    #[cfg(all(feature = "steer", unix))]
+    pub(crate) fn pack(&self) -> &PackStore {
+        self.files.pack()
+    }
+
     /// Records a change of parameters and signs the log with it. `edits` is what
     /// [`crate::apply_change`] gives. The result is the numbers of their entries.
     ///
@@ -454,7 +481,7 @@ impl RunArchive {
     }
 
     fn write_message(&self) -> Result<(), Error> {
-        let keys = [self.signer.verifier()];
+        let keys = [self.key()];
         let message = archive_message(self.files.pack(), &self.initial, &self.latest, &keys)?;
         write_file(&self.files.dir.join(MESSAGE), &message)
     }

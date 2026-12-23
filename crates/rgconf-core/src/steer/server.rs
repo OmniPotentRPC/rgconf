@@ -1,0 +1,505 @@
+// Copyright 2023--present rgconf developers
+
+//! The end of the socket that a run has.
+//!
+//! One thread listens and has all connections. It answers a snapshot from the [`View`]
+//! that the program leaves here, so also in the middle of a long step. Everything else
+//! it passes on to the program, and waits for the answer.
+
+use super::answer::Answer;
+use super::socket::{network, peer, runtime, user};
+use crate::archive::Position;
+use crate::canonical;
+use crate::error::Error;
+use crate::provenance_capnp::runtime_control::{
+    self, ApplyPatchParams, ApplyPatchResults, CheckpointNowParams, CheckpointNowResults,
+    GetSnapshotParams, GetSnapshotResults, PauseAtNextStepParams, PauseAtNextStepResults,
+    ResumeParams, ResumeResults,
+};
+use crate::wire::text;
+use capnp::capability::{Promise, Results};
+use capnp::traits::Owned;
+use capnp_rpc::rpc_twoparty_capnp::Side;
+use capnp_rpc::{pry, Disconnector, RpcSystem};
+use futures::future::{join_all, select, Either};
+use std::convert::Infallible;
+use std::fs::{self, Metadata};
+use std::io;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::net::{UnixListener as StdListener, UnixStream as StdStream};
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::mpsc as std_mpsc;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+use tokio::net::{UnixListener, UnixStream};
+use tokio::runtime::Runtime;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::{self, LocalSet};
+use tokio::time::{sleep, timeout};
+
+/// How long the thread waits before it listens again when a connection could not be
+/// taken, for example because the program has too many files open.
+const RETRY: Duration = Duration::from_millis(100);
+
+/// How long the end of a run waits for callers that do not read their answers.
+const LAST_ANSWERS: Duration = Duration::from_secs(2);
+
+/// What only the program can do.
+pub(super) enum Ask {
+    Patch(Patch),
+    Pause,
+    Resume,
+    Checkpoint(PathBuf),
+}
+
+/// The changes that a caller wants, as an `RgConfPatch` message.
+pub(super) struct Patch {
+    pub message: Vec<u8>,
+    pub actor: String,
+    pub reason: String,
+    /// The iteration at whose boundary they are due.
+    pub at: u64,
+}
+
+/// Where the answer to a request goes. Dropping it says that the run takes no
+/// requests any more.
+pub(super) type Reply = oneshot::Sender<Answer>;
+
+pub(super) struct Request {
+    pub ask: Ask,
+    pub reply: Reply,
+}
+
+/// What can be seen of the run at any time.
+#[derive(Clone)]
+pub(super) struct View {
+    pub position: Position,
+    pub paused: bool,
+    /// The parameters and the latest checkpoint, as the results of a call.
+    pub snapshot: Result<Arc<Vec<u8>>, Error>,
+}
+
+/// The socket of a run and the thread that listens there.
+pub(super) struct Server {
+    // The order matters when this is dropped. A request that nobody has looked at is
+    // refused. The file goes while the thread still has the socket open, because no other
+    // file can have got its number before. Then the thread gives the last answers and stops.
+    pub requests: std_mpsc::Receiver<Request>,
+    socket: Socket,
+    view: watch::Sender<View>,
+    _thread: Listening,
+}
+
+impl Server {
+    /// Listens at `path` from when this returns.
+    pub fn start(path: &Path, view: View) -> io::Result<Self> {
+        let runtime = runtime()?;
+        let entered = runtime.enter();
+        let owner = user()?;
+        let (socket, listener) = Socket::bind(path, owner)?;
+        let listener = UnixListener::from_std(listener)?;
+        drop(entered);
+        let (to_program, requests) = std_mpsc::channel();
+        let (view, seen) = watch::channel(view);
+        Ok(Self {
+            requests,
+            socket,
+            view,
+            _thread: Listening::start(runtime, listener, owner, to_program, seen)?,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.socket.path
+    }
+
+    /// Changes what can be seen of the run.
+    pub fn show(&self, change: impl FnOnce(&mut View)) {
+        self.view.send_modify(change);
+    }
+}
+
+/// The socket in the file system.
+struct Socket {
+    path: PathBuf,
+    /// The file system and the number of the file in it.
+    file: (u64, u64),
+}
+
+impl Socket {
+    /// Makes a socket that only `owner` can connect to. One that is there already is
+    /// replaced only when an earlier run of the same user has left it behind.
+    fn bind(path: &Path, owner: u32) -> io::Result<(Self, StdListener)> {
+        let listener = match StdListener::bind(path) {
+            Err(err) if err.kind() == io::ErrorKind::AddrInUse && left_behind(path, owner)? => {
+                fs::remove_file(path)?;
+                StdListener::bind(path)?
+            }
+            bound => bound?,
+        };
+        let socket = Self {
+            path: path.to_path_buf(),
+            file: number(&path.symlink_metadata()?),
+        };
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        Ok((socket, listener))
+    }
+}
+
+impl Drop for Socket {
+    fn drop(&mut self) {
+        // Somebody may have put another file there.
+        let found = self.path.symlink_metadata();
+        if found.is_ok_and(|found| number(&found) == self.file) {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+fn number(file: &Metadata) -> (u64, u64) {
+    (file.dev(), file.ino())
+}
+
+/// Whether a file is a socket of `owner` where nobody listens.
+fn left_behind(path: &Path, owner: u32) -> io::Result<bool> {
+    let found = path.symlink_metadata()?;
+    if !found.file_type().is_socket() || found.uid() != owner {
+        return Ok(false);
+    }
+    let nobody = |err: io::Error| err.kind() == io::ErrorKind::ConnectionRefused;
+    Ok(StdStream::connect(path).is_err_and(nobody))
+}
+
+/// The thread at the socket. Dropping this stops it, after the last answers.
+struct Listening {
+    stop: Option<oneshot::Sender<Infallible>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Listening {
+    fn start(
+        runtime: Runtime,
+        listener: UnixListener,
+        owner: u32,
+        requests: std_mpsc::Sender<Request>,
+        view: watch::Receiver<View>,
+    ) -> io::Result<Self> {
+        let (stop, over) = oneshot::channel();
+        let thread = thread::Builder::new().name("rgconf-steer".into());
+        let thread = thread.spawn(move || {
+            let connections = listen(listener, owner, requests, view, over);
+            LocalSet::new().block_on(&runtime, connections);
+        })?;
+        Ok(Self {
+            stop: Some(stop),
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.stop = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Serves the connections of `owner` until the run is over.
+async fn listen(
+    listener: UnixListener,
+    owner: u32,
+    requests: std_mpsc::Sender<Request>,
+    view: watch::Receiver<View>,
+    mut over: oneshot::Receiver<Infallible>,
+) {
+    // Nothing is ever sent here. Each open call has a sender, so the channel is closed
+    // when the last one has its answer.
+    let (open, mut all_answered) = mpsc::channel(1);
+    let control = Control {
+        requests,
+        view,
+        open: open.downgrade(),
+    };
+    let mut connections: Vec<Connection> = Vec::new();
+    loop {
+        let accepted = match select(pin!(listener.accept()), &mut over).await {
+            Either::Left((accepted, _)) => accepted,
+            Either::Right(_) => break,
+        };
+        connections.retain(|connection| !connection.system.is_finished());
+        match accepted {
+            Ok((stream, _)) => {
+                if peer(&stream).is_ok_and(|user| user == owner) {
+                    connections.push(Connection::serve(stream, control.clone()));
+                }
+            }
+            Err(_) => sleep(RETRY).await,
+        }
+    }
+    drop((listener, open));
+    let last_answers = async {
+        let _: Option<Infallible> = all_answered.recv().await;
+        // A connection that has just been accepted has to start before it can end.
+        task::yield_now().await;
+        join_all(connections.into_iter().map(Connection::close)).await;
+    };
+    let _ = timeout(LAST_ANSWERS, last_answers).await;
+}
+
+/// The connection of a caller.
+struct Connection {
+    system: task::JoinHandle<()>,
+    disconnector: Disconnector<Side>,
+}
+
+impl Connection {
+    fn serve(stream: UnixStream, control: Control) -> Self {
+        let control: runtime_control::Client = capnp_rpc::new_client(control);
+        let system = RpcSystem::new(network(stream, Side::Server), Some(control.client));
+        Self {
+            disconnector: system.get_disconnector(),
+            system: task::spawn_local(async {
+                // A caller that goes away is not a failure of the run.
+                let _ = system.await;
+            }),
+        }
+    }
+
+    /// Ends the connection behind everything that has been said on it.
+    async fn close(self) {
+        let _ = self.disconnector.await;
+        let _ = self.system.await;
+    }
+}
+
+/// `RuntimeControl` as one connection has it.
+#[derive(Clone)]
+struct Control {
+    requests: std_mpsc::Sender<Request>,
+    view: watch::Receiver<View>,
+    open: mpsc::WeakSender<Infallible>,
+}
+
+impl Control {
+    /// Passes a request on to the program, and its answer back. When the caller takes
+    /// the call back or goes away, the future is dropped, and with it the end where the
+    /// program would leave the answer.
+    fn ask<T: Owned + 'static>(
+        &self,
+        ask: Ask,
+        mut results: Results<T>,
+    ) -> Promise<(), capnp::Error> {
+        let open = self.open.upgrade();
+        let (reply, answer) = oneshot::channel();
+        // A program that takes no requests any more drops this one with its reply.
+        let _ = self.requests.send(Request { ask, reply });
+        Promise::from_future(async move {
+            let answer = answer.await.map_err(|_| {
+                capnp::Error::failed("the run takes no requests any more".to_string())
+            })?;
+            put(&answer.map_err(failed)?, &mut results)?;
+            drop(open);
+            Ok(())
+        })
+    }
+}
+
+impl runtime_control::Server for Control {
+    fn get_snapshot(
+        &mut self,
+        _: GetSnapshotParams,
+        mut results: GetSnapshotResults,
+    ) -> Promise<(), capnp::Error> {
+        let view = self.view.borrow().clone();
+        let snapshot = pry!(view.snapshot.map_err(failed));
+        pry!(put(&snapshot, &mut results));
+        let mut to = results.get();
+        to.set_outer_iteration(view.position.outer_iteration);
+        to.set_inner_step(view.position.inner_step);
+        to.set_force_eval_count(view.position.force_evaluations);
+        to.set_paused(view.paused);
+        Promise::ok(())
+    }
+
+    fn apply_patch(
+        &mut self,
+        params: ApplyPatchParams,
+        results: ApplyPatchResults,
+    ) -> Promise<(), capnp::Error> {
+        let from = pry!(params.get());
+        let patch = Patch {
+            message: pry!(from.get_patch_bytes()).to_vec(),
+            actor: pry!(text(from.get_actor())).to_string(),
+            reason: pry!(text(from.get_reason())).to_string(),
+            at: from.get_apply_at_iteration(),
+        };
+        self.ask(Ask::Patch(patch), results)
+    }
+
+    fn pause_at_next_step(
+        &mut self,
+        _: PauseAtNextStepParams,
+        results: PauseAtNextStepResults,
+    ) -> Promise<(), capnp::Error> {
+        self.ask(Ask::Pause, results)
+    }
+
+    fn resume(&mut self, _: ResumeParams, results: ResumeResults) -> Promise<(), capnp::Error> {
+        self.ask(Ask::Resume, results)
+    }
+
+    fn checkpoint_now(
+        &mut self,
+        params: CheckpointNowParams,
+        results: CheckpointNowResults,
+    ) -> Promise<(), capnp::Error> {
+        let path = pry!(text(pry!(params.get()).get_path())).into();
+        self.ask(Ask::Checkpoint(path), results)
+    }
+}
+
+fn failed(err: Error) -> capnp::Error {
+    capnp::Error::failed(err.to_string())
+}
+
+/// Copies results that were written elsewhere.
+fn put<T: Owned>(answer: &[u8], results: &mut Results<T>) -> capnp::Result<()> {
+    let message = canonical::read(answer).map_err(failed)?;
+    results.set(message.get_root()?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Listening, Request, Server, Socket, View};
+    use crate::archive::Position;
+    use crate::error::Error;
+    use crate::steer::answer;
+    use crate::steer::client::Client;
+    use crate::steer::scratch::Scratch;
+    use crate::steer::socket::{runtime, user};
+    use std::fs;
+    use std::io;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixListener;
+    use std::path::Path;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+    use tokio::sync::watch;
+
+    fn view() -> View {
+        View {
+            position: Position::default(),
+            paused: false,
+            snapshot: Err(Error::message("nothing to see yet")),
+        }
+    }
+
+    fn owner() -> u32 {
+        let runtime = runtime().expect("runtime");
+        let _entered = runtime.enter();
+        user().expect("user")
+    }
+
+    fn is_taken(path: &Path, owner: u32) -> bool {
+        match Socket::bind(path, owner) {
+            Ok(_) => false,
+            Err(err) => {
+                assert_eq!(err.kind(), io::ErrorKind::AddrInUse);
+                true
+            }
+        }
+    }
+
+    /// A socket at `path` where `allowed` is served, without a program behind it.
+    fn listening(path: &Path, allowed: u32) -> (Socket, Listening, mpsc::Receiver<Request>) {
+        let (socket, listener) = Socket::bind(path, owner()).expect("socket");
+        let runtime = runtime().expect("runtime");
+        let entered = runtime.enter();
+        let listener = tokio::net::UnixListener::from_std(listener).expect("listener");
+        drop(entered);
+        let (to_program, requests) = mpsc::channel();
+        let (_, seen) = watch::channel(view());
+        let thread = Listening::start(runtime, listener, allowed, to_program, seen);
+        (socket, thread.expect("thread"), requests)
+    }
+
+    #[test]
+    fn another_user_gets_no_answer() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        for (allowed, expected) in [
+            (owner(), "steering: nothing to see yet"),
+            (owner() + 1, "steering: the run has closed the connection"),
+        ] {
+            let _server = listening(&path, allowed);
+            let mut client = Client::connect(&path, &[]).expect("a connection");
+            let refusal = client.snapshot().expect_err("no snapshot");
+            assert_eq!(refusal.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn an_answer_that_is_still_open_at_the_end_arrives() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let (_socket, listening, requests) = listening(&path, owner());
+        thread::scope(|scope| {
+            let caller = scope.spawn(|| {
+                let client = Client::connect(&path, &[]);
+                client.and_then(|mut client| client.resume())
+            });
+            let request = requests.recv_timeout(Duration::from_secs(60));
+            let request = request.expect("a request");
+            scope.spawn(move || drop(listening));
+            thread::sleep(Duration::from_millis(50));
+            let answer = answer::resumed(true);
+            request.reply.send(answer).expect("the caller");
+            assert_eq!(caller.join().expect("the caller"), Ok(true));
+        });
+    }
+
+    #[test]
+    fn a_socket_belongs_to_one_run_of_its_owner_and_goes_with_it() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let server = Server::start(&path, view()).expect("server");
+        let mode = fs::metadata(&path).expect("socket").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert!(is_taken(&path, owner()));
+        drop(server);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn only_a_socket_that_a_dead_run_has_left_is_replaced() {
+        let dir = Scratch::new();
+        let (path, file) = (dir.join("run.sock"), dir.join("results"));
+        // A listener of the standard library leaves its file behind.
+        drop(UnixListener::bind(&path).expect("socket"));
+        assert!(path.exists());
+        assert!(is_taken(&path, owner() + 1));
+        assert!(!is_taken(&path, owner()));
+
+        fs::write(&file, "energies").expect("file");
+        assert!(is_taken(&file, owner()));
+        assert_eq!(fs::read(&file).expect("file"), b"energies");
+    }
+
+    #[test]
+    fn a_file_that_has_taken_the_place_of_the_socket_stays() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let server = Server::start(&path, view()).expect("server");
+        fs::remove_file(&path).expect("socket");
+        fs::write(&path, "energies").expect("file");
+        drop(server);
+        assert_eq!(fs::read(&path).expect("file"), b"energies");
+    }
+}

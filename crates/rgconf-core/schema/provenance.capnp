@@ -376,6 +376,9 @@ struct HydratedRunArchive {
 # The run serves it on a Unix socket (`ServeConfig.controlUnixSocket`) that belongs to the user
 # who started the run. A connection of any other user is closed before a request is read. There
 # is no TCP form, because over TCP the interface could not tell who calls.
+#
+# A call that has no answer yet when it is cancelled, or when its connection ends, is dropped:
+# unless the run has begun with it, nothing of it happens.
 interface RuntimeControl {
   # Return current iteration counters, current signed C2SP checkpoint note, and serialized RgConf.
   # The values are those of the last step boundary. `rgconfBytes` is a message in the standard
@@ -398,7 +401,8 @@ interface RuntimeControl {
   # the consistency proof from the previous checkpoint head. `patchBytes` is an RgConfPatch in the
   # standard stream framing. A patch is applied as a whole or not at all. When it is refused,
   # `accepted` is false, `message` has the diagnostic that the same value gets in a configuration
-  # file, and neither the run nor its log changes.
+  # file, and neither the run nor its log changes. A patch for a later iteration is checked when
+  # it comes, and again when its iteration has come, because other changes can lie in between.
   applyPatch @1 (patchBytes :Data, reason :Text, actor :Text, applyAtIteration :UInt64) -> (
     accepted :Bool,
     message :Text,
@@ -409,8 +413,14 @@ interface RuntimeControl {
 
   # Pause stepping cleanly at the next step boundary so an external controller can inspect state.
   # The answer comes when the run has stopped. The pause belongs to the run: it lasts until
-  # `resume`, also when the connection that asked for it is gone. All other calls work during it.
-  pauseAtNextStep @2 () -> (pausedIteration :UInt64, pausedForceEvalCount :UInt64, checkpointNote :Rfc9162CheckpointNote);
+  # `resume`, or as long as the program lets a pause last, also when the connection that asked for
+  # it is gone. All other calls work during it.
+  pauseAtNextStep @2 () -> (
+    pausedIteration :UInt64,
+    pausedForceEvalCount :UInt64,
+    checkpointNote :Rfc9162CheckpointNote,
+    pausedInnerStep :UInt64
+  );
 
   # Resume stepping after pauseAtNextStep. `ok` is false when the run was not paused.
   resume @3 () -> (ok :Bool);

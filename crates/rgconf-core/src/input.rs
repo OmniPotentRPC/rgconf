@@ -865,7 +865,8 @@ fn coerce_for(
         .map_err(|err| Error::located(origin_path(origin), line, 1, via, err.to_string()))
 }
 
-fn origin_path(origin: &str) -> &str {
+/// The path in an origin such as `job.toml:4`.
+pub(crate) fn origin_path(origin: &str) -> &str {
     match origin.rsplit_once(':') {
         Some((path, tail)) if tail.chars().all(|ch| ch.is_ascii_digit()) => path,
         _ => origin,
