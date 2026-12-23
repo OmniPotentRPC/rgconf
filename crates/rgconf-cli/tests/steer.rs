@@ -160,7 +160,9 @@ fn a_run_is_steered_from_its_directory() {
         assert_eq!(saved, said(log(&record.checkpoint)));
         assert_eq!(record.edits.len(), 4);
         let again = steer(&dir, &["checkpoint", "saved"]);
-        let there = dir.join("saved");
+        // The command goes from its working directory, in whose path the system leaves no
+        // link. The temporary directory of macOS is behind one.
+        let there = dir.join("saved").canonicalize().unwrap();
         let why = format!("run archive: `{}` exists already", there.display());
         assert_eq!(again, refused(&why));
     });
