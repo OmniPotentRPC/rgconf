@@ -18,6 +18,7 @@ use crate::wire::finished;
 use crate::wire::records::{put_consistency, put_hashes, put_note};
 use capnp::message::{self, Builder};
 use capnp::serialize::OwnedSegments;
+use capnp::struct_list;
 use capnp::traits::HasTypeId;
 use rfc9162_log::store::{Logged, MANIFEST_MAGIC};
 use rfc9162_tiles::{Checkpoint, Hash, Note, Reader, TileStore, Verifier};
@@ -25,7 +26,7 @@ use std::ops::RangeInclusive;
 
 /// The kinds of records in the log of a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     /// The archive message as it is when the run starts.
     Run,
     Sbom,
@@ -61,15 +62,31 @@ impl Kind {
 }
 
 /// A record in the log.
-struct Leaf {
+pub(crate) struct Leaf {
     index: u64,
     hash: Hash,
     message: message::Reader<OwnedSegments>,
 }
 
-impl Leaf {
-    /// Reads the record of an entry.
-    fn read<S: TileStore>(store: &S, index: u64, entry: Vec<u8>) -> Result<(Kind, Self), Error> {
+/// The manifest of a sealed run of entries.
+pub(crate) struct Seal {
+    index: u64,
+    entries: RangeInclusive<u64>,
+}
+
+/// An entry in the log of a run.
+pub(crate) enum Entry {
+    Record(Kind, Leaf),
+    Seal(Seal),
+}
+
+impl Entry {
+    pub(crate) fn read<S: TileStore>(store: &S, index: u64, entry: Vec<u8>) -> Result<Self, Error> {
+        if entry.starts_with(MANIFEST_MAGIC) {
+            let logged = Logged::decode(&entry, index, true).map_err(log_error)?;
+            let entries = logged.run.entries;
+            return Ok(Self::Seal(Seal { index, entries }));
+        }
         let hash = rfc9162::leaf_hash(&entry);
         let record = record_of(store, index, entry)?;
         let parts = MessageRecord::parse(&record);
@@ -84,19 +101,13 @@ impl Leaf {
             )));
         };
         let message = canonical::read(&framed(parts.canonical)?)?;
-        let leaf = Self {
+        let leaf = Leaf {
             index,
             hash,
             message,
         };
-        Ok((kind, leaf))
+        Ok(Self::Record(kind, leaf))
     }
-}
-
-/// The manifest of a sealed run of entries. It is an entry of the log too.
-struct Seal {
-    index: u64,
-    entries: RangeInclusive<u64>,
 }
 
 /// Everything that the log of a run has up to one of its checkpoints.
@@ -112,16 +123,14 @@ impl Records {
     fn read<S: TileStore>(reader: &Reader<S>) -> Result<Self, Error> {
         let (mut run, mut sbom) = (None, None);
         let (mut artifacts, mut edits, mut seals) = (Vec::new(), Vec::new(), Vec::new());
-        each_entry(reader, |index, entry| {
-            if entry.starts_with(MANIFEST_MAGIC) {
-                let logged = Logged::decode(&entry, index, true).map_err(log_error)?;
-                seals.push(Seal {
-                    index,
-                    entries: logged.run.entries,
-                });
-                return Ok(());
-            }
-            let (kind, leaf) = Leaf::read(reader.store(), index, entry)?;
+        each_entry(reader, 0, |index, entry| {
+            let (kind, leaf) = match Entry::read(reader.store(), index, entry)? {
+                Entry::Record(kind, leaf) => (kind, leaf),
+                Entry::Seal(seal) => {
+                    seals.push(seal);
+                    return Ok(());
+                }
+            };
             match (index, kind) {
                 (0, Kind::Run) => run = Some(leaf),
                 (1, Kind::Sbom) => sbom = Some(leaf),
@@ -186,12 +195,24 @@ pub(super) fn archive_message<S: TileStore>(
         list.set_with_caveats(at, root::<artifact_record::Owned>(leaf)?)?;
         prove(leaf, list.reborrow().get(at).init_inclusion_proof())?;
     }
-    let mut list = to.init_edit_log(records.edits.len() as u32);
-    for (at, leaf) in (0..).zip(&records.edits) {
-        list.set_with_caveats(at, root::<param_edit::Owned>(leaf)?)?;
-        prove(leaf, list.reborrow().get(at).init_inclusion_proof())?;
-    }
+    let list = to.init_edit_log(records.edits.len() as u32);
+    put_edits(&reader, &records.edits, &records.seals, list)?;
     finished(&message)
+}
+
+/// Writes edits, each with the proof that the tree of `reader` has it.
+pub(crate) fn put_edits<S: TileStore>(
+    reader: &Reader<S>,
+    edits: &[Leaf],
+    seals: &[Seal],
+    mut to: struct_list::Builder<'_, param_edit::Owned>,
+) -> Result<(), Error> {
+    for (at, leaf) in (0..).zip(edits) {
+        to.set_with_caveats(at, root::<param_edit::Owned>(leaf)?)?;
+        let proof = to.reborrow().get(at).init_inclusion_proof();
+        put_proof(reader, leaf, seals, proof)?;
+    }
+    Ok(())
 }
 
 fn root<T: capnp::traits::Owned>(leaf: &Leaf) -> Result<T::Reader<'_>, Error> {
@@ -199,7 +220,7 @@ fn root<T: capnp::traits::Owned>(leaf: &Leaf) -> Result<T::Reader<'_>, Error> {
 }
 
 /// The proof that the tree of `reader` only appended to its first `old` entries.
-pub(super) fn consistency<S: TileStore>(reader: &Reader<S>, old: u64) -> Result<Vec<Hash>, Error> {
+pub(crate) fn consistency<S: TileStore>(reader: &Reader<S>, old: u64) -> Result<Vec<Hash>, Error> {
     let proof = reader.consistency(old).map_err(tiles_error)?;
     proof.ok_or_else(|| {
         Error::message(format!(

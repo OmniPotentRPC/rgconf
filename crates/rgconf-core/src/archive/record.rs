@@ -160,11 +160,10 @@ impl RunRecord {
                 "its checkpoints are not those of `{origin}`"
             )));
         }
-        check_growth(
-            archive.get_init_to_final_consistency()?,
-            &start.tree,
-            &end.tree,
-        )?;
+        let growth = archive.get_init_to_final_consistency()?;
+        if !grew(growth, &start.tree, &end.tree)? {
+            return Err(refused("its log did not only grow since the run started"));
+        }
         let parent = if archive.get_has_parent_checkpoint() {
             Some(signed(archive.get_parent_checkpoint_note()?, &[])?.note)
         } else {
@@ -346,14 +345,14 @@ fn below(path: &str) -> Result<PathBuf, Error> {
 }
 
 /// A checkpoint with the keys that signed it.
-struct Signed {
-    note: Note,
-    tree: Checkpoint,
-    signers: Vec<Verifier>,
+pub(crate) struct Signed {
+    pub note: Note,
+    pub tree: Checkpoint,
+    pub signers: Vec<Verifier>,
 }
 
 /// Reads a checkpoint and verifies its signatures.
-fn signed(
+pub(crate) fn signed(
     from: rfc9162_checkpoint_note::Reader<'_>,
     trusted: &[Verifier],
 ) -> Result<Signed, Error> {
@@ -414,23 +413,21 @@ fn extends(old: &Checkpoint, new: &Checkpoint, path: &[Hash]) -> Result<bool, Er
     ))
 }
 
-fn check_growth(
+/// Whether a proof shows that `new` is `old` with entries appended.
+pub(crate) fn grew(
     proof: rfc9162_consistency_proof::Reader<'_>,
     old: &Checkpoint,
     new: &Checkpoint,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let between_them = proof.get_old_size() == old.size
         && proof.get_new_size() == new.size
         && text(proof.get_old_root_hex())? == rfc9162::hex(&old.root)
         && text(proof.get_new_root_hex())? == rfc9162::hex(&new.root);
-    if !between_them || !extends(old, new, &hashes(proof.get_path()?)?)? {
-        return Err(refused("its log did not only grow since the run started"));
-    }
-    Ok(())
+    Ok(between_them && extends(old, new, &hashes(proof.get_path()?)?)?)
 }
 
 /// The entries of the log that a message accounts for.
-struct Entries {
+pub(crate) struct Entries {
     size: u64,
     root: String,
     records: BTreeSet<u64>,
@@ -438,7 +435,7 @@ struct Entries {
 }
 
 impl Entries {
-    fn of(tree: &Checkpoint) -> Self {
+    pub(crate) fn of(tree: &Checkpoint) -> Self {
         Self {
             size: tree.size,
             root: rfc9162::hex(&tree.root),
@@ -578,7 +575,10 @@ fn recorded_artifact(
     })
 }
 
-fn recorded_edit(from: param_edit::Reader<'_>, log: &mut Entries) -> Result<RecordedEdit, Error> {
+pub(crate) fn recorded_edit(
+    from: param_edit::Reader<'_>,
+    log: &mut Entries,
+) -> Result<RecordedEdit, Error> {
     let canonical = canonical_without::<param_edit::Owned>(from, &["inclusionProof"])?;
     let key = text(from.get_canonical_key())?.to_string();
     let record = Kind::Edit.record(&key, &canonical);

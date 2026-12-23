@@ -22,7 +22,7 @@ use crate::sbom::Component;
 use crate::value::ParamValue;
 use rfc9162_log::{AuthenticatedLog, Store};
 use rfc9162_tiles::index::identity;
-use rfc9162_tiles::layout::{Layout, MAX_ENTRY_LEN};
+use rfc9162_tiles::layout::{Layout, MAX_ENTRY_LEN, TILE_WIDTH};
 use rfc9162_tiles::{Hash, MemoryStore, Reader, TileStore};
 use std::ops::Range;
 use std::sync::Arc;
@@ -206,7 +206,7 @@ impl<S: TileStore> ProvenanceLog<S> {
 
     fn leaf_hashes(&self) -> Result<Vec<Hash>, Error> {
         let mut hashes = Vec::with_capacity(self.len());
-        each_entry(&self.reader()?, |_, entry| {
+        each_entry(&self.reader()?, 0, |_, entry| {
             hashes.push(rfc9162::leaf_hash(&entry));
             Ok(())
         })?;
@@ -322,18 +322,21 @@ pub(crate) fn reader_at<S: TileStore>(store: S, size: u64, root: Hash) -> Result
     Reader::at(store, size, root, Box::new(leaf_keys)).map_err(tiles_error)
 }
 
-/// Goes through the entries of a log in order. Every bundle is read once.
+/// Goes through the entries of a log in order, from `start` on. Every bundle is read
+/// once.
 pub(crate) fn each_entry<S: TileStore>(
     reader: &Reader<S>,
+    start: u64,
     mut see: impl FnMut(u64, Vec<u8>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let layout = Layout::new(reader.size());
     let partial = u64::from(layout.partial_bundle_width() > 0);
-    let mut index = 0;
-    for bundle in 0..layout.full_bundles() + partial {
-        for entry in reader.bundle(bundle).map_err(tiles_error)? {
-            see(index, entry)?;
-            index += 1;
+    for bundle in start / TILE_WIDTH..layout.full_bundles() + partial {
+        let entries = reader.bundle(bundle).map_err(tiles_error)?;
+        for (index, entry) in (bundle * TILE_WIDTH..).zip(entries) {
+            if index >= start {
+                see(index, entry)?;
+            }
         }
     }
     Ok(())

@@ -12,8 +12,8 @@
 //! one piece, with a proof for each part. It is written at the start, at a checkpoint
 //! and at the end of a run; [`hydrate`] brings it up to date after a run that stopped.
 
-mod message;
-mod record;
+pub(crate) mod message;
+pub(crate) mod record;
 mod sbom;
 
 pub use crate::provenance::{Note, Signer, Verifier};
