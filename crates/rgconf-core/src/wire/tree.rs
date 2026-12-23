@@ -144,7 +144,8 @@ fn reachable(at: dynamic_struct::Reader<'_>, field: Field) -> Result<bool> {
     Ok(selected(at)?.is_some_and(|member| member.get_index() == field.get_index()))
 }
 
-fn word(value: dynamic_value::Enum) -> Result<String> {
+/// The name of an enumerant.
+pub(super) fn word(value: dynamic_value::Enum) -> Result<String> {
     let Some(item) = value.get_enumerant()? else {
         return Err(Error::failed(format!(
             "an enumeration has the value {}, which this schema does not have",

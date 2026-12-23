@@ -116,3 +116,9 @@ impl From<capnp::Error> for Error {
         Self::message(format!("Cap'n Proto message: {err}"))
     }
 }
+
+impl From<capnp::NotInSchema> for Error {
+    fn from(err: capnp::NotInSchema) -> Self {
+        capnp::Error::from(err).into()
+    }
+}

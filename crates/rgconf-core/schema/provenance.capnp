@@ -151,27 +151,28 @@ enum StateTransitionAction {
 # form, without `inclusionProof`, which exists only once the leaf is in the log. In an archive
 # and in the answer to a call the proof is there, against the signed checkpoint next to it.
 # A value that follows from an edited one by a formula gets a record of its own, whose
-# `actorOrHookName` names what it follows from. The records replayed in order over the
-# parameters at the start therefore give the parameters at the end.
+# `derivedFrom` says what it follows from. The records replayed in order over the parameters
+# at the start therefore give the parameters at the end.
 # A post-transition state vector is a content-addressed blob `blob/<hex>` in the `PackStore`.
 struct ParamEdit {
-  editSeq @0 :UInt64;
+  editSeq @0 :UInt64;                     # Number of the record in the run, from 0
   outerIteration @1 :UInt64;
   innerStep @2 :UInt64;
   forceEvalCount @3 :UInt64;
-  wallTimeNanoseconds @4 :UInt64;
+  wallTimeNanoseconds @4 :UInt64;         # Time since the archive of the run was begun, by a clock that is never set back
   canonicalKey @5 :Text;
-  component @6 :Text;
+  component @6 :Text;                     # First name of the canonical key
   oldValue @7 :ParamValue;
   newValue @8 :ParamValue;
   unit @9 :Common.CanonicalUnit = none;
   mutabilityTier @10 :Common.MutabilityTier = mutableLive;
   origin @11 :EditOrigin;
-  actorOrHookName @12 :Text;
+  actorOrHookName @12 :Text;              # Who asked for the change, or the hook that made it
   reason @13 :Text;
-  stateActionsTaken @14 :List(StateTransitionAction);
+  stateActionsTaken @14 :List(StateTransitionAction); # What the program did before its next step, for the change as a whole
   stateBlobHex @15 :Text;                 # Lowercase hex SHA-256 of the post-transition state vector, at `blob/<hex>` in the PackStore
   inclusionProof @16 :Rfc9162InclusionProof; # Inclusion proof of this ParamEdit leaf in the run's rfc9162 log
+  derivedFrom @17 :Text;                  # Where a value comes from that was not assigned: it follows from an assigned one, such as "derived:optimizer.maxAtomMoveAngstrom", or the parameter was unset. Empty for an assigned value
 }
 
 enum PackageEcosystem {
@@ -328,18 +329,25 @@ struct EnvVarRecord {
 # file under `artifacts/sha256/<hex>`.
 #
 # The leaves of the log, in order. Each is a canonical message behind its kind, key and type id:
-#   - Leaf 0: this message with its resolved configuration only, which is every field except
-#     `sbom`, `editLog`, the checkpoint notes and the proofs. Proven by `resolvedConfigProof`.
-#   - Leaf 1: `sbom` (`SbomManifest`) without proofs, proven by `sbom.inclusionProof`.
-#   - Leaves 2..2+A-1: each `ArtifactRecord` in `sbom.artifacts`, proven by `artifact.inclusionProof`.
+#   - Leaf 0 (`run`, the UUID of the run): this message as it is when the run starts, which is
+#     every field except `sbom`, `editLog`, `initCheckpointNote`, `finalCheckpointNote` and the
+#     proofs. Proven by `resolvedConfigProof`.
+#   - Leaf 1 (`sbom`, the UUID of the run): `sbom` without `artifacts` and `inclusionProof`,
+#     proven by `sbom.inclusionProof`.
+#   - Leaves 2..2+A-1 (`artifact`, the logical name): each `ArtifactRecord` in `sbom.artifacts`
+#     that the run starts with, proven by `artifact.inclusionProof`.
 #   - Leaf 2+A: initial `RunManifest` sealed by `Store::seal()` (`initCheckpointNote` signs size `2+A+1`).
-#   - For each accepted change of parameters: its `ParamEdit` records in `editLog` (proven by
-#     `edit.inclusionProof`), then the `RunManifest` that seals them, because a change is
-#     answered with a signed checkpoint.
+#   - For each accepted change of parameters: its `ParamEdit` records in `editLog` (`edit`, the
+#     canonical key), proven by `edit.inclusionProof`, then the `RunManifest` that seals them,
+#     because a change is answered with a signed checkpoint.
+#   - For each `RuntimeControl.checkpointNow`: what the program restarts from, as further records
+#     of `sbom.artifacts` with the role `checkpointState`, then their `RunManifest`.
 #   - `finalCheckpointNote` signs the log when the archive is written: at the end of the run, or
 #     at a `RuntimeControl.checkpointNow`. All inclusion proofs are against this tree.
 #   - `initToFinalConsistency` (`Rfc9162ConsistencyProof`) proves via `rfc9162::verify_consistency`
 #     that the tree at `finalCheckpointNote` only appended to the tree at `initCheckpointNote`.
+# `resolvedParams` has the parameters at the start of the run; `editLog` has what changed. The
+# value of a secret is the text `redacted` in both.
 struct HydratedRunArchive {
   archiveVersion @0 :UInt16 = 1;
   runUuid @1 :Text;
@@ -354,8 +362,8 @@ struct HydratedRunArchive {
   resolvedConfigProof @10 :Rfc9162InclusionProof;      # Inclusion proof of the resolved-config leaf (index 0)
   resolvedParams @11 :List(ResolvedParam);
   sbom @12 :SbomManifest;
-  overriddenCanonicalKeys @13 :List(Text);
-  bypassedCanonicalKeys @14 :List(Text);
+  overriddenCanonicalKeys @13 :List(Text); # Parameters that a user gave a value when the run started
+  bypassedCanonicalKeys @14 :List(Text);   # Those of them that belong to a union member that is not selected
   editLog @15 :List(ParamEdit);
   configFileChain @16 :List(Text);
   redactedCliArgv @17 :List(Text);

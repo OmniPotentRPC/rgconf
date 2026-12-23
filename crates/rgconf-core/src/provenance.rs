@@ -23,9 +23,12 @@ use crate::value::ParamValue;
 use rfc9162_log::{AuthenticatedLog, Store};
 use rfc9162_tiles::index::identity;
 use rfc9162_tiles::layout::{Layout, MAX_ENTRY_LEN};
-use rfc9162_tiles::{MemoryStore, Reader, TileStore};
+use rfc9162_tiles::{Hash, MemoryStore, Reader, TileStore};
 use std::ops::Range;
 use std::sync::Arc;
+
+/// A signed checkpoint, the key that signs one and the key that checks one.
+pub use rfc9162_tiles::{Note, Signer, Verifier};
 
 /// Length-prefixed leaf framing. v1 separated kind, key, and body with newlines,
 /// so a newline in any field aliased a different record.
@@ -144,26 +147,10 @@ impl<S: TileStore> ProvenanceLog<S> {
     /// The bytes of the record at `index`: the entry, or the blob it stands for.
     /// Nothing past the end of the log.
     pub fn record(&self, index: u64) -> Result<Option<Vec<u8>>, Error> {
-        let Some(entry) = self.reader()?.get(index).map_err(tiles_error)? else {
-            return Ok(None);
-        };
-        let Some(pointer) = BlobPointer::parse(&entry) else {
-            return Ok(Some(entry));
-        };
-        let record = self.blob(&pointer.sha256)?.ok_or_else(|| {
-            Error::message(format!(
-                "rfc9162 log: the record of entry {index} is missing at `{}`",
-                blob_path(&pointer.sha256)
-            ))
-        })?;
-        // The keys of the leaf are what a lookup trusts, so they have to be the
-        // keys of the record.
-        if pointer != BlobPointer::to(&record, pointer.sha256) {
-            return Err(Error::message(format!(
-                "rfc9162 log: entry {index} does not describe its record"
-            )));
-        }
-        Ok(Some(record))
+        let entry = self.reader()?.get(index).map_err(tiles_error)?;
+        entry
+            .map(|entry| record_of(self.store.writer().store(), index, entry))
+            .transpose()
     }
 
     /// Sorts the keys of the records since the last seal into a run, so that a
@@ -176,6 +163,14 @@ impl<S: TileStore> ProvenanceLog<S> {
             return Ok(None);
         }
         Ok(self.store.seal().map_err(log_error)?.manifest_index)
+    }
+
+    /// Seals the log and publishes a checkpoint of it that `signer` signs. The name
+    /// of the signer is the origin of the log.
+    pub fn checkpoint(&mut self, signer: &Signer) -> Result<Note, Error> {
+        self.seal()?;
+        let log = self.store.writer();
+        log.checkpoint(signer, signer.name()).map_err(tiles_error)
     }
 
     /// Whether the root of the log is the RFC 9162 root of the entries that its
@@ -204,23 +199,17 @@ impl<S: TileStore> ProvenanceLog<S> {
         self.store.size() == 0
     }
 
-    /// Reads the entries that the log has now and checks them against its root.
     fn reader(&self) -> Result<Reader<&S>, Error> {
         let writer = self.store.writer();
-        let keys = Box::new(leaf_keys);
-        Reader::at(writer.store(), writer.size(), writer.root(), keys).map_err(tiles_error)
+        reader_at(writer.store(), writer.size(), writer.root())
     }
 
-    fn leaf_hashes(&self) -> Result<Vec<[u8; 32]>, Error> {
-        let reader = self.reader()?;
-        let layout = Layout::new(reader.size());
-        let partial = u64::from(layout.partial_bundle_width() > 0);
+    fn leaf_hashes(&self) -> Result<Vec<Hash>, Error> {
         let mut hashes = Vec::with_capacity(self.len());
-        for bundle in 0..layout.full_bundles() + partial {
-            for entry in reader.bundle(bundle).map_err(tiles_error)? {
-                hashes.push(rfc9162::leaf_hash(&entry));
-            }
-        }
+        each_entry(&self.reader()?, |_, entry| {
+            hashes.push(rfc9162::leaf_hash(&entry));
+            Ok(())
+        })?;
         Ok(hashes)
     }
 
@@ -243,23 +232,21 @@ impl<S: TileStore> ProvenanceLog<S> {
     }
 
     /// Appends records in one write, those that are too long as blobs.
-    fn append_records(&mut self, records: Vec<Vec<u8>>) -> Result<Range<u64>, Error> {
+    pub(crate) fn append_records(&mut self, records: Vec<Vec<u8>>) -> Result<Range<u64>, Error> {
         let mut entries = Vec::with_capacity(records.len());
         for record in records {
-            if record.len() <= MAX_ENTRY_LEN {
-                entries.push(record);
-                continue;
-            }
             // The blob goes first. An append that fails leaves a blob that no
             // leaf names, and never a leaf without its blob.
-            let sha256 = self.put_blob(&record)?;
-            entries.push(BlobPointer::to(&record, sha256).bytes());
+            if record.len() > MAX_ENTRY_LEN {
+                self.put_blob(&record)?;
+            }
+            entries.push(entry_of(record));
         }
         self.store.append_batch(entries).map_err(log_error)
     }
 
     /// Stores bytes under their SHA-256 next to the log and gives the hash.
-    pub fn put_blob(&self, bytes: &[u8]) -> Result<[u8; 32], Error> {
+    pub fn put_blob(&self, bytes: &[u8]) -> Result<Hash, Error> {
         let sha256 = identity(bytes);
         let store = self.store.writer().store();
         let path = blob_path(&sha256);
@@ -277,22 +264,79 @@ impl<S: TileStore> ProvenanceLog<S> {
     }
 
     /// The bytes with this SHA-256, checked against it, when the log has them.
-    pub fn blob(&self, sha256: &[u8; 32]) -> Result<Option<Vec<u8>>, Error> {
-        let path = blob_path(sha256);
-        match self
-            .store
-            .writer()
-            .store()
-            .get(&path)
-            .map_err(store_error)?
-        {
-            Some(bytes) if identity(&bytes) == *sha256 => Ok(Some(bytes)),
-            Some(_) => Err(Error::message(format!(
-                "rfc9162 log: the bytes at `{path}` have another hash"
-            ))),
-            None => Ok(None),
+    pub fn blob(&self, sha256: &Hash) -> Result<Option<Vec<u8>>, Error> {
+        read_blob(self.store.writer().store(), sha256)
+    }
+}
+
+/// The entry of a record: the record, or the leaf that stands for it when it is
+/// longer than an entry can be.
+pub(crate) fn entry_of(record: Vec<u8>) -> Vec<u8> {
+    if record.len() <= MAX_ENTRY_LEN {
+        return record;
+    }
+    BlobPointer::to(&record, identity(&record)).bytes()
+}
+
+/// The record of an entry of the log in `store`: the entry, or the blob it stands
+/// for.
+pub(crate) fn record_of<S: TileStore>(
+    store: &S,
+    index: u64,
+    entry: Vec<u8>,
+) -> Result<Vec<u8>, Error> {
+    let Some(pointer) = BlobPointer::parse(&entry) else {
+        return Ok(entry);
+    };
+    let record = read_blob(store, &pointer.sha256)?.ok_or_else(|| {
+        Error::message(format!(
+            "rfc9162 log: the record of entry {index} is missing at `{}`",
+            blob_path(&pointer.sha256)
+        ))
+    })?;
+    // The keys of the leaf are what a lookup trusts, so they have to be the
+    // keys of the record.
+    if pointer != BlobPointer::to(&record, pointer.sha256) {
+        return Err(Error::message(format!(
+            "rfc9162 log: entry {index} does not describe its record"
+        )));
+    }
+    Ok(record)
+}
+
+/// The bytes that `store` has under their SHA-256, checked against it.
+pub(crate) fn read_blob<S: TileStore>(store: &S, sha256: &Hash) -> Result<Option<Vec<u8>>, Error> {
+    let path = blob_path(sha256);
+    match store.get(&path).map_err(store_error)? {
+        Some(bytes) if identity(&bytes) == *sha256 => Ok(Some(bytes)),
+        Some(_) => Err(Error::message(format!(
+            "rfc9162 log: the bytes at `{path}` have another hash"
+        ))),
+        None => Ok(None),
+    }
+}
+
+/// Reads the first `size` entries of the log in `store` and checks them against
+/// `root`.
+pub(crate) fn reader_at<S: TileStore>(store: S, size: u64, root: Hash) -> Result<Reader<S>, Error> {
+    Reader::at(store, size, root, Box::new(leaf_keys)).map_err(tiles_error)
+}
+
+/// Goes through the entries of a log in order. Every bundle is read once.
+pub(crate) fn each_entry<S: TileStore>(
+    reader: &Reader<S>,
+    mut see: impl FnMut(u64, Vec<u8>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let layout = Layout::new(reader.size());
+    let partial = u64::from(layout.partial_bundle_width() > 0);
+    let mut index = 0;
+    for bundle in 0..layout.full_bundles() + partial {
+        for entry in reader.bundle(bundle).map_err(tiles_error)? {
+            see(index, entry)?;
+            index += 1;
         }
     }
+    Ok(())
 }
 
 impl<S: TileStore> CanonicalLeaf for ProvenanceLog<S> {
@@ -321,13 +365,13 @@ impl<S: TileStore> SharedAppend for ProvenanceLog<S> {
 struct BlobPointer {
     kind: Vec<u8>,
     key: Vec<u8>,
-    sha256: [u8; 32],
+    sha256: Hash,
     length: u64,
 }
 
 impl BlobPointer {
     /// The leaf for `record`, with the record's own kind and key.
-    fn to(record: &[u8], sha256: [u8; 32]) -> Self {
+    fn to(record: &[u8], sha256: Hash) -> Self {
         let (kind, key) = match take_record(record) {
             Some((kind, key, _)) => (kind.to_vec(), key.to_vec()),
             None => (UNKNOWN_KIND.to_vec(), Vec::new()),
@@ -364,7 +408,7 @@ impl BlobPointer {
 }
 
 /// The path of a blob in a tile store, as a sidecar of `rfc9162_log` names it.
-fn blob_path(sha256: &[u8; 32]) -> String {
+fn blob_path(sha256: &Hash) -> String {
     format!("blob/{}", rfc9162::hex(sha256))
 }
 
@@ -377,6 +421,30 @@ pub fn message_bytes(kind: &str, key: &str, type_id: u64, canonical: &[u8]) -> V
     out.extend_from_slice(&type_id.to_be_bytes());
     out.extend_from_slice(canonical);
     out
+}
+
+/// The parts of a record that [`message_bytes`] made, but for its key.
+#[cfg(feature = "capnp-wire")]
+pub(crate) struct MessageRecord<'a> {
+    pub(crate) kind: &'a str,
+    pub(crate) type_id: u64,
+    pub(crate) canonical: &'a [u8],
+}
+
+#[cfg(feature = "capnp-wire")]
+impl<'a> MessageRecord<'a> {
+    pub(crate) fn parse(record: &'a [u8]) -> Option<Self> {
+        if !record.starts_with(MESSAGE_MAGIC.as_bytes()) {
+            return None;
+        }
+        let (kind, _, rest) = take_record(record)?;
+        let (type_id, canonical) = rest.split_first_chunk()?;
+        Some(Self {
+            kind: std::str::from_utf8(kind).ok()?,
+            type_id: u64::from_be_bytes(*type_id),
+            canonical,
+        })
+    }
 }
 
 pub fn record_bytes(kind: &str, key: &str, body: &[u8]) -> Vec<u8> {
@@ -546,15 +614,15 @@ fn edit_body(edit: &ParamEdit) -> Vec<u8> {
     out
 }
 
-fn log_error(err: rfc9162_log::Error) -> Error {
+pub(crate) fn log_error(err: rfc9162_log::Error) -> Error {
     Error::message(format!("rfc9162 log: {err}"))
 }
 
-fn tiles_error(err: rfc9162_tiles::Error) -> Error {
+pub(crate) fn tiles_error(err: rfc9162_tiles::Error) -> Error {
     log_error(err.into())
 }
 
-fn store_error(err: std::io::Error) -> Error {
+pub(crate) fn store_error(err: std::io::Error) -> Error {
     log_error(err.into())
 }
 

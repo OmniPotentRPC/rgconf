@@ -96,6 +96,8 @@ pub mod descriptor_capnp {
 /// Packed C ABI version, with the major, minor, and patch bytes in descending order.
 pub const ABI_VERSION: u32 = 0x00_02_00;
 
+#[cfg(feature = "capnp-wire")]
+pub mod archive;
 pub mod canonical;
 pub mod catalog;
 pub mod change;

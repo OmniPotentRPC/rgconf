@@ -922,18 +922,27 @@ pub(crate) fn is_selected(
     fields: &BTreeMap<String, ResolvedField>,
     key: &str,
 ) -> bool {
-    key.match_indices('.').all(|(at, _)| {
+    hidden_by(cat, fields, key).is_none()
+}
+
+/// The key of the outermost union on the way to `key` that has another member
+/// selected than the one that the key lies in.
+pub(crate) fn hidden_by(
+    cat: &Catalog,
+    fields: &BTreeMap<String, ResolvedField>,
+    key: &str,
+) -> Option<String> {
+    key.match_indices('.').find_map(|(at, _)| {
         let arm = format!("{}.arm", &key[..at]);
         let member = key[at + 1..].split('.').next();
-        match (cat.get(&arm).map(|spec| &spec.kind), fields.get(&arm)) {
-            (Some(ScalarKind::Enum(names)), Some(selected)) => {
-                let selected = selected.value.to_string();
-                names
-                    .iter()
-                    .all(|name| Some(name.as_str()) != member || *name == selected)
-            }
-            _ => true,
-        }
+        let Some(ScalarKind::Enum(names)) = cat.get(&arm).map(|spec| &spec.kind) else {
+            return None;
+        };
+        let selected = fields.get(&arm)?.value.to_string();
+        names
+            .iter()
+            .any(|name| Some(name.as_str()) == member && *name != selected)
+            .then_some(arm)
     })
 }
 

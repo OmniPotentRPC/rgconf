@@ -571,11 +571,13 @@ version = "0.6.0"
 dependencies = [
  "capnp",
  "capnpc",
+ "ed25519-dalek",
  "proptest",
  "rfc9162",
  "rfc9162-log",
  "rfc9162-tiles",
  "serde_json",
+ "sha2",
  "toml",
 ]
 

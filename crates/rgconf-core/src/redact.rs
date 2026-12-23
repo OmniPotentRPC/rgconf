@@ -58,6 +58,39 @@ where
     out
 }
 
+/// A command line with the values of secrets as `redacted`. A value is taken for a
+/// secret by the name that it belongs to: in `NAME=VALUE`, `--name=VALUE`,
+/// `--set NAME=VALUE` and `--name VALUE`.
+pub fn redact_args<I>(args: I) -> Vec<String>
+where
+    I: IntoIterator,
+    I::Item: AsRef<str>,
+{
+    let mut out = Vec::new();
+    let mut value_is_secret = false;
+    for arg in args {
+        let arg = arg.as_ref();
+        if value_is_secret && !arg.starts_with("--") {
+            value_is_secret = false;
+            out.push(REDACTED.to_string());
+            continue;
+        }
+        value_is_secret = arg.starts_with('-') && !arg.contains('=') && is_secret_key(arg);
+        out.push(redact_assignment(arg));
+    }
+    out
+}
+
+/// `NAME=VALUE` without the value of a secret. The value can be an assignment too,
+/// as in `--set=NAME=VALUE`.
+fn redact_assignment(arg: &str) -> String {
+    match arg.split_once('=') {
+        Some((name, _)) if is_secret_key(name) => format!("{name}={REDACTED}"),
+        Some((name, value)) => format!("{name}={}", redact_assignment(value)),
+        None => arg.to_string(),
+    }
+}
+
 /// A credential name, matched on whole words so `SECRETARY` and `MONKEY` are
 /// not secrets, while `api_key`, `db.password`, `authToken`, and `TOKEN_FILE`
 /// are. A bare trailing `key` is a secret for underscore names (`RGCONF_KEY`)
@@ -163,7 +196,7 @@ fn kept(key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{camel_words, is_secret_key, redact_env};
+    use super::{camel_words, is_secret_key, redact_args, redact_env};
 
     #[test]
     fn case_nested_and_inner_segments_are_redacted() {
@@ -236,6 +269,47 @@ mod tests {
         ] {
             assert!(!is_secret_key(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_command_line_keeps_everything_but_the_values_of_secrets() {
+        let shown = redact_args([
+            "eonclient",
+            "job.toml",
+            "--set",
+            "ext.acme.apiKey=hunter2",
+            "--set=ext.acme.authToken=hunter2==",
+            "--set",
+            "optimizer.maxAtomMoveAngstrom=0.1",
+            "--password",
+            "-hunter2",
+            "-v",
+            "--token",
+            "--api-key=hunter2",
+            "--filter=a=b",
+            "RGCONF_KEY=hunter2",
+            "--secret",
+        ]);
+        assert_eq!(
+            shown,
+            [
+                "eonclient",
+                "job.toml",
+                "--set",
+                "ext.acme.apiKey=redacted",
+                "--set=ext.acme.authToken=redacted",
+                "--set",
+                "optimizer.maxAtomMoveAngstrom=0.1",
+                "--password",
+                "redacted",
+                "-v",
+                "--token",
+                "--api-key=redacted",
+                "--filter=a=b",
+                "RGCONF_KEY=redacted",
+                "--secret",
+            ]
+        );
     }
 
     #[test]

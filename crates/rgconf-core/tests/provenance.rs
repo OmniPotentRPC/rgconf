@@ -3,13 +3,14 @@
 //! The provenance log: the bytes of its leaves, the roots over them, and what
 //! comes back from a store.
 
+mod scratch;
+
 use rfc9162_log::AuthenticatedLog as _;
 use rfc9162_tiles::layout::MAX_ENTRY_LEN;
 use rfc9162_tiles::{MemoryStore, PackStore, PosixStore, TileStore};
 use rgconf::provenance::{message_bytes, record_bytes, BlobAppend, BLOB_MAGIC, MESSAGE_MAGIC};
 use rgconf::ProvenanceLog;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use scratch::Scratch;
 use std::sync::Arc;
 
 // The three roots come from a separate implementation of the leaf framings and
@@ -56,29 +57,6 @@ const TYPE_ID: u64 = 0x1122_3344_5566_7788;
 fn indices<S: TileStore>(log: &ProvenanceLog<S>, key: &str) -> Vec<u64> {
     let found = log.store().find(key.as_bytes()).unwrap();
     found.iter().map(|located| located.entry.index).collect()
-}
-
-/// A directory that goes away with the test.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new() -> Self {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let name = format!(
-            "rgconf-provenance-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        );
-        let path = std::env::temp_dir().join(name);
-        std::fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).unwrap();
-    }
 }
 
 #[test]
@@ -253,8 +231,8 @@ fn a_leaf_that_names_other_keys_than_its_record_is_an_error() {
 #[test]
 fn a_log_in_a_directory_or_a_pack_is_opened_again() {
     let scratch = Scratch::new();
-    let directory = || PosixStore::open(scratch.0.join("log")).unwrap();
-    let pack = || PackStore::open(scratch.0.join("pack")).unwrap();
+    let directory = || PosixStore::open(scratch.join("log")).unwrap();
+    let pack = || PackStore::open(scratch.join("pack")).unwrap();
     append_all(&mut ProvenanceLog::on(directory()).unwrap());
     append_all(&mut ProvenanceLog::on(pack()).unwrap());
 

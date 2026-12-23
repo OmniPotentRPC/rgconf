@@ -13,6 +13,7 @@
 //! one segment, in canonical form.
 
 mod patch;
+pub(crate) mod records;
 mod tree;
 
 #[cfg(test)]
@@ -113,17 +114,17 @@ pub fn take_value(from: param_value::Reader<'_>) -> capnp::Result<ParamValue> {
 }
 
 /// A finished message with one canonical segment.
-fn finished<A: Allocator>(message: &Builder<A>) -> Result<Vec<u8>, Error> {
+pub(crate) fn finished<A: Allocator>(message: &Builder<A>) -> Result<Vec<u8>, Error> {
     framed(&canonicalize(&serialize::write_message_to_words(message))?)
 }
 
-fn text(value: capnp::Result<capnp::text::Reader<'_>>) -> capnp::Result<&str> {
+pub(crate) fn text(value: capnp::Result<capnp::text::Reader<'_>>) -> capnp::Result<&str> {
     Ok(value?.to_str()?)
 }
 
 /// The enumerant with this name. A name of this crate for a profile, a unit or the
 /// like is the name in the schema.
-fn named<T: Introspect + TryFrom<u16>>(name: &str) -> capnp::Result<T> {
+pub(crate) fn named<T: Introspect + TryFrom<u16>>(name: &str) -> capnp::Result<T> {
     let number = match T::introspect().which() {
         TypeVariant::Enum(raw) => tree::enumerant(raw.into(), name)?,
         _ => None,
@@ -131,6 +132,11 @@ fn named<T: Introspect + TryFrom<u16>>(name: &str) -> capnp::Result<T> {
     number
         .and_then(|number| T::try_from(number).ok())
         .ok_or_else(|| capnp::Error::failed(format!("the schema has no enumerant `{name}` here")))
+}
+
+/// The name of an enumerant in the schema.
+pub(crate) fn name<'a>(of: impl Into<dynamic_value::Reader<'a>>) -> capnp::Result<String> {
+    tree::word(of.into().downcast())
 }
 
 fn write_config(
@@ -189,12 +195,14 @@ fn extension_names(key: &str) -> Option<(&str, &str)> {
 }
 
 /// The fields of a struct in a message, for access by name.
-fn fields<'a>(of: impl Into<dynamic_value::Reader<'a>>) -> dynamic_struct::Reader<'a> {
+pub(crate) fn fields<'a>(of: impl Into<dynamic_value::Reader<'a>>) -> dynamic_struct::Reader<'a> {
     of.into().downcast()
 }
 
 /// The fields of a struct that is being written, for access by name.
-fn fields_mut<'a>(of: impl Into<dynamic_value::Builder<'a>>) -> dynamic_struct::Builder<'a> {
+pub(crate) fn fields_mut<'a>(
+    of: impl Into<dynamic_value::Builder<'a>>,
+) -> dynamic_struct::Builder<'a> {
     of.into().downcast()
 }
 
