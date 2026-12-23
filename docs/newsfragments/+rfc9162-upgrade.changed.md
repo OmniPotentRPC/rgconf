@@ -1,0 +1,1 @@
+**Breaking:** rgconf builds with `rfc9162`, `rfc9162-log` and `rfc9162-tiles` 0.15.0. A program that gives `ProvenanceLog` a store, or signs a checkpoint, needs the same version of these crates. The bytes of the leaves and the roots of the logs stay the same. A log that lost its tree state is refused, where a new one was started in its place.
