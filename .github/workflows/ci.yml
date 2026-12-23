@@ -135,6 +135,12 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+      # pip asks `rustc` for its version and stops it after half a second. If rustup fetches
+      # the toolchain of rust-toolchain.toml for that call, half of it stays behind and the
+      # build fails, so the toolchain is there before pip runs.
+      - uses: dtolnay/rust-toolchain@9d8ce8d04e0f46cc2c817f1369e4bd480df4ccc6 # 1.85.0
+        with:
+          components: rustfmt, clippy
       - name: python extension
         shell: bash
         run: |

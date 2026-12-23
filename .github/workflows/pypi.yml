@@ -30,6 +30,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
+      # pip asks `rustc` for its version and stops it after half a second. If rustup fetches
+      # the toolchain of rust-toolchain.toml for that call, half of it stays behind and the
+      # build fails, so the toolchain is there before pip runs.
+      - uses: dtolnay/rust-toolchain@9d8ce8d04e0f46cc2c817f1369e4bd480df4ccc6 # 1.85.0
+        with:
+          components: rustfmt, clippy
       - name: Build the tagged source distribution
         id: source
         env:
@@ -65,6 +71,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
+      # On Linux the wheels are built in a container, which gets the toolchain below.
+      - uses: dtolnay/rust-toolchain@9d8ce8d04e0f46cc2c817f1369e4bd480df4ccc6 # 1.85.0
+        if: runner.os != 'Linux'
+        with:
+          components: rustfmt, clippy
       - name: Build wheels from the sdist and test each installed binding
         shell: bash
         env:
