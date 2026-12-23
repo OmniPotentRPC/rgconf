@@ -80,7 +80,7 @@ The [documentation site](https://rgconf.rgoswami.me/) (authored in Org-mode
 under `docs/orgmode/` and built with Sphinx + Shibuya) covers:
 
 - **Tutorials**: [CLI quickstart](https://rgconf.rgoswami.me/tutorials/resolve.html), [Rust](https://rgconf.rgoswami.me/tutorials/getting-started-rust.html), [Python & C11 ABI](https://rgconf.rgoswami.me/tutorials/getting-started-python-c.html), [Fixed-energy LI-NEB](https://rgconf.rgoswami.me/tutorials/fixed-energy-lineb.html)
-- **How-to guides**: [Ecosystem integration](https://rgconf.rgoswami.me/howto/ecosystem-integration.html), [Extending the schema](https://rgconf.rgoswami.me/howto/extend-schema.html), [Deprecation & migration](https://rgconf.rgoswami.me/howto/deprecation.html)
+- **How-to guides**: [Ecosystem integration](https://rgconf.rgoswami.me/howto/ecosystem-integration.html), [Extending the schema](https://rgconf.rgoswami.me/howto/extend-schema.html), [Archive of a run](https://rgconf.rgoswami.me/howto/archive-a-run.html), [Steering](https://rgconf.rgoswami.me/howto/steer-a-run.html), [Deprecation & migration](https://rgconf.rgoswami.me/howto/deprecation.html)
 - **Reference**: [Bundled schemas](https://rgconf.rgoswami.me/reference/schemas.html), [Parameters, profiles, units & APIs](https://rgconf.rgoswami.me/reference/parameters.html), [Rust API (rustdoc)](https://rgconf.rgoswami.me/api/rgconf/), [`include/rgconf.h`](include/rgconf.h)
 - **Explanation**: [Architecture & SSoT](https://rgconf.rgoswami.me/explanation/architecture.html), [Precedence & mutability hooks](https://rgconf.rgoswami.me/explanation/precedence.html), [Upstream RFC 9162 gaps](https://rgconf.rgoswami.me/explanation/upstream.html)
 

@@ -25,7 +25,8 @@ This page is kept for backward compatibility with earlier links to
   @@rst::doc:`/tutorials/getting-started-python-c`@@,
   @@rst::doc:`/tutorials/fixed-energy-lineb`@@.
 - *How-to guides*: @@rst::doc:`/howto/ecosystem-integration`@@,
-  @@rst::doc:`/howto/extend-schema`@@, @@rst::doc:`/howto/deprecation`@@.
+  @@rst::doc:`/howto/extend-schema`@@, @@rst::doc:`/howto/archive-a-run`@@,
+  @@rst::doc:`/howto/steer-a-run`@@, @@rst::doc:`/howto/deprecation`@@.
 - *Reference*: @@rst::doc:`/reference/schemas`@@,
   @@rst::doc:`/reference/parameters`@@,
   @@rst::doc:`/reference/source-parameter-map`@@.

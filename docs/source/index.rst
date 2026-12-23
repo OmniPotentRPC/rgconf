@@ -136,6 +136,20 @@ Capabilities
       ``gpridge.capnp``, ``eon.capnp``) or ``ext.<namespace>.<name>`` passthrough
       keys without forking core ordinals.
 
+   .. grid-item-card:: 7. Archive of a Run
+      :link: howto/archive-a-run
+      :link-type: doc
+
+      Parameters, software, input files and every change of a run in one
+      signed log, with a proof for each part and a command that checks it.
+
+   .. grid-item-card:: 8. Steering
+      :link: howto/steer-a-run
+      :link-type: doc
+
+      Look at a program while it runs, change its parameters, pause it and
+      have checkpoints written, through a Unix socket of the same user.
+
 Quickstart
 ----------
 
@@ -220,6 +234,8 @@ Documentation map
 
    howto/ecosystem-integration
    howto/extend-schema
+   howto/archive-a-run
+   howto/steer-a-run
    howto/deprecation
 
 .. toctree::

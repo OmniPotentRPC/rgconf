@@ -16,6 +16,70 @@
 //! A change goes through [`apply_change`] first. It is refused for the reasons, and
 //! with the message, that the same value gets in a configuration file. One that is
 //! accepted is in the log of the run, signed, before the caller has the answer.
+//!
+//! ```
+//! use rgconf::archive::{run_origin, Position, RunInputs, Signer};
+//! use rgconf::steer::{Client, Host, Outcome, Steering};
+//! use rgconf::wire::patch_message;
+//! use rgconf::{Edit, EditAction, Error, ParamValue, Profile, Resolution, Resolver};
+//!
+//! const MAX_MOVE: &str = "optimizer.maxAtomMoveAngstrom";
+//!
+//! struct Solver {
+//!     steps: u64,
+//!     max_move: f64,
+//! }
+//!
+//! impl Host for Solver {
+//!     fn position(&self) -> Position {
+//!         Position { outer_iteration: self.steps, ..Position::default() }
+//!     }
+//!
+//!     fn can_change(&self, key: &str) -> bool {
+//!         key == MAX_MOVE
+//!     }
+//!
+//!     fn apply(&mut self, _: &[Edit], run: &Resolution) -> Result<Vec<EditAction>, Error> {
+//!         match run.require(MAX_MOVE)?.value {
+//!             ParamValue::Float(value) => self.max_move = value,
+//!             ref other => return Err(Error::message(format!("{MAX_MOVE} is {other}"))),
+//!         }
+//!         Ok(Vec::new())
+//!     }
+//! }
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let dir = std::env::temp_dir().join(format!("rgconf-doc-steer-{}", std::process::id()));
+//! # let secret = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+//! # let uuid = "0b7c1f7e-2f0a-4a52-9f53-6f2c5a1f0c11";
+//! # let signer = Signer::new(&run_origin(uuid)?, secret)?;
+//! # let key = signer.verifier();
+//! let socket = dir.join("run.sock");
+//! let mut resolver = Resolver::new(Profile::RgconfCanonical);
+//! let listen = format!("serve.controlUnixSocket={}", socket.display());
+//! resolver.merge_args(&["--set".into(), listen])?;
+//! let mut solver = Solver { steps: 0, max_move: 0.2 };
+//! let mut steering = Steering::begin(&dir, &RunInputs::new(uuid), resolver.resolve()?, signer)?;
+//! steering.serve(&solver)?;
+//!
+//! // The user is in another process as a rule.
+//! let user = std::thread::spawn(move || {
+//!     let shorter = [(MAX_MOVE.to_string(), ParamValue::Float(0.05))];
+//!     let patch = patch_message("terminal", &shorter)?;
+//!     Client::connect(&socket, &[key])?.apply(&patch, "ada", "the atoms jump too far", 0)
+//! });
+//! while !user.is_finished() {
+//!     steering.boundary(&mut solver)?;
+//!     // One step of the computation.
+//!     solver.steps += 1;
+//! }
+//! steering.finish()?;
+//! assert!(matches!(user.join().unwrap()?, Outcome::Applied(_)));
+//! assert_eq!(solver.max_move, 0.05);
+//! # std::fs::remove_dir_all(&dir)?;
+//! # Ok(())
+//! # }
+//! ```
 
 mod answer;
 mod client;

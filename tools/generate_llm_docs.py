@@ -16,6 +16,8 @@ PAGES = [
     "tutorials/fixed-energy-lineb.org",
     "howto/ecosystem-integration.org",
     "howto/extend-schema.org",
+    "howto/archive-a-run.org",
+    "howto/steer-a-run.org",
     "howto/deprecation.org",
     "reference/schemas.org",
     "reference/parameters.org",

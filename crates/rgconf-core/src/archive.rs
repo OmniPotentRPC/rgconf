@@ -11,6 +11,39 @@
 //! The log is the record. The message `repro/archive.bin` has the same content in
 //! one piece, with a proof for each part. It is written at the start, at a checkpoint
 //! and at the end of a run; [`hydrate`] brings it up to date after a run that stopped.
+//!
+//! ```
+//! use rgconf::archive::{
+//!     run_origin, Occasion, Position, RunArchive, RunInputs, RunRecord, Signer,
+//! };
+//! use rgconf::input::assign_key;
+//! use rgconf::{apply_change, EditOrigin, ParamValue, Profile, Resolver};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let dir = std::env::temp_dir().join(format!("rgconf-doc-archive-{}", std::process::id()));
+//! # let secret = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+//! let uuid = "0b7c1f7e-2f0a-4a52-9f53-6f2c5a1f0c11";
+//! let signer = Signer::new(&run_origin(uuid)?, secret)?;
+//! let key = signer.verifier();
+//! let mut run = Resolver::new(Profile::RgconfCanonical).resolve()?;
+//! let mut archive = RunArchive::begin(&dir, &RunInputs::new(uuid), &run, signer)?;
+//!
+//! // At step 40 the program takes shorter steps.
+//! let position = Position { outer_iteration: 40, ..Position::default() };
+//! let shorter = ParamValue::Float(0.05);
+//! let shorter = assign_key("optimizer.maxAtomMoveAngstrom", shorter, "trust radius", 1)?;
+//! let edits = apply_change(&mut run, &[shorter], EditOrigin::TrustRadiusAdapt)?;
+//! let occasion = Occasion::new(position, "trust radius", "the energy went up");
+//! archive.record(&edits, &occasion)?;
+//! archive.finish()?;
+//!
+//! let record = RunRecord::open(&dir, &[key])?;
+//! assert_eq!(record.edits[0].position, position);
+//! assert_eq!(record.edits[0].next, ParamValue::Float(0.05));
+//! # std::fs::remove_dir_all(&dir)?;
+//! # Ok(())
+//! # }
+//! ```
 
 pub(crate) mod message;
 pub(crate) mod record;

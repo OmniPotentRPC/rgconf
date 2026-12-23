@@ -370,8 +370,8 @@ struct HydratedRunArchive {
   environmentVars @18 :List(EnvVarRecord);
 }
 
-# Live Cap'n Proto RPC steering interface exposed by a running eonclient,
-# rgsaddle, rgmin, or rgpot server.
+# What a user can ask of a program while it runs. A program in Rust serves this with
+# `rgconf::steer::Steering`. `rgconf::steer::Client` and the command `rgconf steer` call it.
 #
 # The run serves it on a Unix socket (`ServeConfig.controlUnixSocket`) that belongs to the user
 # who started the run. A connection of any other user is closed before a request is read. There

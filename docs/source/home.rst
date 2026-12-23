@@ -22,7 +22,8 @@ This page is kept for backward compatibility with earlier links to
   :doc:`/tutorials/fixed-energy-lineb`.
 
 - **How-to guides**: :doc:`/howto/ecosystem-integration`,
-  :doc:`/howto/extend-schema`, :doc:`/howto/deprecation`.
+  :doc:`/howto/extend-schema`, :doc:`/howto/archive-a-run`,
+  :doc:`/howto/steer-a-run`, :doc:`/howto/deprecation`.
 
 - **Reference**: :doc:`/reference/schemas`,
   :doc:`/reference/parameters`,
