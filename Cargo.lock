@@ -638,18 +638,18 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rfc9162"
-version = "0.14.5"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93e90914b59f1cb4de3eb5c003845cb289c5b1d7c1b84f70ab6a5d10cbb46dc3"
+checksum = "f8f30a945ef03239fcbe3a12dcb2e4bf96a69dd8bac2d2b50c8bb88770d0dd1e"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "rfc9162-log"
-version = "0.14.5"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "271719e50dacbe661a25a5a85082c6743e10867930a8efa167f25db42aeb0847"
+checksum = "9aa82d469c6d3380efae06243885278f074f795b0d168200f50a3576fbe2596f"
 dependencies = [
  "ed25519-dalek",
  "rfc9162",
@@ -662,13 +662,14 @@ dependencies = [
 
 [[package]]
 name = "rfc9162-tiles"
-version = "0.14.5"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb4da11f2e41dc17abd42642b303a3751448b70d74bcb75e45538228f72a9388"
+checksum = "d6900490880d3da652a3e6d6589ea05d343cbe007fce11a1b51dff639dedc814"
 dependencies = [
  "ed25519-dalek",
  "miniz_oxide",
  "rfc9162",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
