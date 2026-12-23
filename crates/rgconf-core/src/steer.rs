@@ -96,7 +96,7 @@ use crate::input::{origin_path, Assignment};
 use crate::resolve::Resolution;
 use crate::validate::located;
 use crate::wire::patch_assignments;
-use server::{Ask, Patch, Reply, Request, Server, View};
+use server::{Ask, Patch, Reply, Request, Server, View, MOST_WAITING};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
@@ -163,8 +163,8 @@ impl Steering {
         })
     }
 
-    /// Ends a pause after this time, whoever asked for it. Without a limit a run waits
-    /// until somebody lets it go on.
+    /// Ends a pause after this time, whoever asked for it, and whatever else is asked for
+    /// meanwhile. Without a limit a run waits until somebody lets it go on.
     pub fn with_longest_pause(mut self, limit: Duration) -> Self {
         self.longest_pause = limit;
         self
@@ -234,13 +234,18 @@ impl Steering {
             let ask = Ask::Patch(patch);
             self.answer(host, Request { ask, reply })?;
         }
+        let mut answered = 0;
         loop {
             let held = self.paused.is_some();
             let Some(request) = self.next_request()? else {
                 return Ok(());
             };
             self.answer(host, request)?;
-            if held && self.paused.is_none() {
+            answered += 1;
+            // Callers that never stop asking do not hold the run: what has come before the
+            // boundary is done by now.
+            let enough = held || answered == MOST_WAITING;
+            if enough && self.paused.is_none() {
                 return Ok(());
             }
         }
@@ -320,6 +325,11 @@ impl Steering {
         let wait = self.paused.map_or(Duration::ZERO, |since| {
             self.longest_pause.saturating_sub(since.elapsed())
         });
+        if self.paused.is_some() && wait.is_zero() {
+            // The requests that are there already do not make the pause longer.
+            self.set_paused(None);
+            return Ok(None);
+        }
         match server.requests.recv_timeout(wait) {
             Ok(request) => Ok(Some(request)),
             Err(RecvTimeoutError::Timeout) => {
@@ -383,6 +393,13 @@ impl Steering {
             }
         };
         if patch.at > host.position().outer_iteration {
+            // Whoever is gone does not wait any more.
+            self.later.retain(|(_, reply)| !reply.is_closed());
+            if self.later.len() == MOST_WAITING {
+                let why = format!("{MOST_WAITING} patches wait for a later iteration already");
+                let _ = reply.send(answer::refused(&Error::message(why)));
+                return Ok(());
+            }
             let before = |(other, _): &(Patch, Reply)| other.at <= patch.at;
             let place = self.later.partition_point(before);
             self.later.insert(place, (patch, reply));
@@ -473,9 +490,9 @@ mod scratch;
 
 #[cfg(test)]
 mod tests {
-    use super::answer::Answer;
+    use super::answer::{self, Answer};
     use super::scratch::Scratch;
-    use super::server::{Ask, Patch, Request};
+    use super::server::{Ask, Patch, Request, MOST_WAITING};
     use super::{Host, Steering};
     use crate::archive::{run_origin, Position, RunInputs, RunRecord, Signer};
     use crate::change::Edit;
@@ -488,6 +505,7 @@ mod tests {
     use ed25519_dalek::SigningKey;
     use std::cell::RefCell;
     use std::sync::mpsc;
+    use std::time::Duration;
     use tokio::sync::oneshot::{self, Receiver};
 
     const RUN: &str = "0b7c1f7e-2f0a-4a52-9f53-6f2c5a1f0c11";
@@ -594,6 +612,72 @@ mod tests {
             steering.boundary(&mut program).expect("a boundary");
             assert_eq!(steering.run().fields[MOVE].value, ParamValue::Float(far));
         }
+    }
+
+    /// Lets `steering` find these requests at its next boundary, and nobody else's.
+    fn ask(steering: &mut Steering, asks: Vec<Ask>) -> Vec<Receiver<Answer>> {
+        let (callers, requests) = mpsc::channel();
+        steering.server.as_mut().expect("a server").requests = requests;
+        let asks = asks.into_iter().map(|ask| {
+            let (reply, caller) = oneshot::channel();
+            callers.send(Request { ask, reply }).expect("the run");
+            caller
+        });
+        let answers = asks.collect();
+        // The run goes on listening although nobody can say anything here any more.
+        std::mem::forget(callers);
+        answers
+    }
+
+    #[test]
+    fn callers_that_never_stop_asking_do_not_hold_the_run() {
+        let dir = Scratch::new();
+        let mut steering = steering(&dir);
+        let mut program = Program::default();
+        let asks = (0..2 * MOST_WAITING + 1).map(|_| Ask::Resume).collect();
+        let mut waiting = ask(&mut steering, asks);
+        for left in [MOST_WAITING + 1, 1, 0] {
+            steering.boundary(&mut program).expect("a boundary");
+            waiting.retain_mut(|caller| caller.try_recv().is_err());
+            assert_eq!(waiting.len(), left);
+        }
+    }
+
+    #[test]
+    fn a_pause_ends_in_time_while_others_go_on_asking() {
+        let dir = Scratch::new();
+        let mut steering = steering(&dir).with_longest_pause(Duration::ZERO);
+        let mut program = Program::default();
+        let _answers = ask(&mut steering, vec![Ask::Pause, patch(0.1, 0)]);
+        for far in [0.2, 0.1] {
+            steering.boundary(&mut program).expect("a boundary");
+            assert!(steering.paused.is_none());
+            assert_eq!(steering.run().fields[MOVE].value, ParamValue::Float(far));
+        }
+    }
+
+    #[test]
+    fn a_patch_too_many_for_a_later_iteration_is_refused() {
+        let dir = Scratch::new();
+        let mut steering = steering(&dir);
+        let mut program = Program::default();
+        let mut one_more = || {
+            let (reply, mut caller) = oneshot::channel();
+            let ask = patch(0.1, 7);
+            let kept = steering.answer(&mut program, Request { ask, reply });
+            kept.expect("a run that goes on");
+            match caller.try_recv() {
+                Ok(refusal) => Err(refusal.expect("an answer")),
+                Err(_) => Ok(caller),
+            }
+        };
+        let waiting = (0..MOST_WAITING).map(|_| one_more());
+        let mut waiting: Vec<_> = waiting.collect::<Result<_, _>>().expect("room for all");
+        let why = Error::message("64 patches wait for a later iteration already");
+        assert_eq!(one_more().err(), answer::refused(&why).ok());
+        // The place of a caller that is gone is free.
+        waiting.pop();
+        assert!(one_more().is_ok());
     }
 
     #[test]

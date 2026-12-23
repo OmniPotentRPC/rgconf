@@ -31,7 +31,7 @@ use std::os::unix::net::{UnixListener as StdListener, UnixStream as StdStream};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-use std::sync::mpsc as std_mpsc;
+use std::sync::mpsc::{self as std_mpsc, TrySendError};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -50,6 +50,9 @@ const LAST_ANSWERS: Duration = Duration::from_secs(2);
 
 /// How many callers can be connected at once.
 const MOST_CALLERS: usize = 64;
+
+/// How many requests can wait for the program at once.
+pub(super) const MOST_WAITING: usize = 64;
 
 /// What only the program can do.
 pub(super) enum Ask {
@@ -106,7 +109,7 @@ impl Server {
         let (socket, listener) = Socket::bind(path, owner)?;
         let listener = UnixListener::from_std(listener)?;
         drop(entered);
-        let (to_program, requests) = std_mpsc::channel();
+        let (to_program, requests) = std_mpsc::sync_channel(MOST_WAITING);
         let (view, seen) = watch::channel(view);
         Ok(Self {
             requests,
@@ -189,7 +192,7 @@ impl Listening {
         runtime: Runtime,
         listener: UnixListener,
         owner: u32,
-        requests: std_mpsc::Sender<Request>,
+        requests: std_mpsc::SyncSender<Request>,
         view: watch::Receiver<View>,
     ) -> io::Result<Self> {
         let (stop, over) = oneshot::channel();
@@ -218,7 +221,7 @@ impl Drop for Listening {
 async fn listen(
     listener: UnixListener,
     owner: u32,
-    requests: std_mpsc::Sender<Request>,
+    requests: std_mpsc::SyncSender<Request>,
     view: watch::Receiver<View>,
     mut over: oneshot::Receiver<Infallible>,
 ) {
@@ -297,7 +300,7 @@ impl Connection {
 /// `RuntimeControl` as one connection has it.
 #[derive(Clone)]
 struct Control {
-    requests: std_mpsc::Sender<Request>,
+    requests: std_mpsc::SyncSender<Request>,
     view: watch::Receiver<View>,
     open: mpsc::WeakSender<Infallible>,
 }
@@ -314,7 +317,10 @@ impl Control {
         let open = self.open.upgrade();
         let (reply, answer) = oneshot::channel();
         // A program that takes no requests any more drops this one with its reply.
-        let _ = self.requests.send(Request { ask, reply });
+        if let Err(TrySendError::Full(_)) = self.requests.try_send(Request { ask, reply }) {
+            let why = format!("{MOST_WAITING} requests wait for the run already");
+            return Promise::err(capnp::Error::overloaded(why));
+        }
         Promise::from_future(async move {
             let answer = answer.await.map_err(|_| {
                 capnp::Error::failed("the run takes no requests any more".to_string())
@@ -393,7 +399,9 @@ fn put<T: Owned>(answer: &[u8], results: &mut Results<T>) -> capnp::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Listening, Request, Server, Socket, View, LAST_ANSWERS, MOST_CALLERS};
+    use super::{
+        Listening, Request, Server, Socket, View, LAST_ANSWERS, MOST_CALLERS, MOST_WAITING,
+    };
     use crate::archive::Position;
     use crate::error::Error;
     use crate::provenance_capnp::runtime_control;
@@ -401,10 +409,10 @@ mod tests {
     use crate::steer::client::Client;
     use crate::steer::scratch::Scratch;
     use crate::steer::socket::{runtime, user, LONGEST_MESSAGE};
-    use capnp::message::Builder;
+    use capnp::message::{Builder, ReaderOptions};
     use capnp::serialize;
     use capnp::traits::HasTypeId;
-    use capnp_rpc::rpc_capnp::message;
+    use capnp_rpc::rpc_capnp::{message, return_};
     use std::fs;
     use std::io::{self, Read, Write};
     use std::os::unix::fs::PermissionsExt;
@@ -452,7 +460,7 @@ mod tests {
         let entered = runtime.enter();
         let listener = tokio::net::UnixListener::from_std(listener).expect("listener");
         drop(entered);
-        let (to_program, requests) = mpsc::channel();
+        let (to_program, requests) = mpsc::sync_channel(MOST_WAITING);
         let (_, seen) = watch::channel(view());
         let thread = Listening::start(runtime, listener, allowed, to_program, seen);
         (socket, thread.expect("thread"), requests)
@@ -547,6 +555,39 @@ mod tests {
         let begun = Instant::now();
         drop(listening);
         assert!(begun.elapsed() < LAST_ANSWERS, "{:?}", begun.elapsed());
+    }
+
+    #[test]
+    fn a_request_too_many_is_refused_at_once() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let (_socket, _listening, requests) = listening(&path, owner());
+        let mut stream = connection(&path);
+        stream.write_all(&first_question()).expect("a question");
+        let last = u32::try_from(MOST_WAITING + 1).expect("a number");
+        for question in 1..=last {
+            stream.write_all(&resume(question)).expect("a call");
+        }
+        // Nobody answers the others.
+        let refusal = loop {
+            let answer = serialize::read_message(&mut stream, ReaderOptions::new());
+            let answer = answer.expect("an answer");
+            let answer: message::Reader<'_> = answer.get_root().expect("a message");
+            let Ok(message::Return(Ok(answer))) = answer.which() else {
+                continue;
+            };
+            if answer.get_answer_id() == 0 {
+                continue;
+            }
+            assert_eq!(answer.get_answer_id(), last);
+            let Ok(return_::Exception(Ok(refusal))) = answer.which() else {
+                panic!("the request was taken");
+            };
+            break refusal.get_reason().expect("a reason").to_string();
+        };
+        let expected = "64 requests wait for the run already";
+        assert_eq!(refusal.expect("a text"), expected);
+        assert_eq!(requests.try_iter().count(), MOST_WAITING);
     }
 
     #[test]
