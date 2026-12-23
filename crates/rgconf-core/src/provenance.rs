@@ -43,7 +43,7 @@ pub const MESSAGE_MAGIC: &str = "rgconf-leaf/v3\n";
 /// lengths, the SHA-256 of the record, and its length.
 pub const BLOB_MAGIC: &str = "rgconf-blob/v1\n";
 
-/// What rgconf still needs from `stackhands/rfc9162` v0.14.4.
+/// What rgconf still needs from `stackhands/rfc9162` v0.14.5.
 pub const UPSTREAM_PATCHES: &[(&str, &str)] = &[
     (
         "rfc9162_log::Store::open_concurrent",

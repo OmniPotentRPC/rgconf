@@ -33,7 +33,7 @@
 - **Breaking:** `rgconf_apply_edit` takes only 0 or 1 for `checkpoint`, and `rgconf_resolve_toml_with_cli_json` at most 4096 arguments. Every C function with `out_text` stores `NULL` there when it fails. The version of the C interface stays 0.2.0.
 - **Breaking:** `serve.controlPort` has to stay 0. A run is steered through the Unix socket `serve.controlUnixSocket`, where the user of a caller is known.
 - **Breaking:** `serve.controlUnixSocket` has to be an absolute path, because a run is steered from another directory than its own. An empty path still means that the run cannot be steered.
-- rgconf builds with `rfc9162`, `rfc9162-log` and `rfc9162-tiles` 0.14.4 instead of 0.11.0. The upgrade alone changes no root: a log of the same entries has the same one. `capnp` 0.20.6 is a dependency of every build, and the Cap'n Proto compiler is still needed only for the features `capnp-wire` and `steer`.
+- rgconf builds with `rfc9162`, `rfc9162-log` and `rfc9162-tiles` 0.14.5 instead of 0.11.0. The upgrade alone changes no root: a log of the same entries has the same one. `capnp` 0.20.6 is a dependency of every build, and the Cap'n Proto compiler is still needed only for the features `capnp-wire` and `steer`.
 
 ### Removed
 

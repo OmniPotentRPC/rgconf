@@ -1938,7 +1938,7 @@ hiding missing upstream features behind ad-hoc shims.
 * What rfc9162 does not have yet
 
 The constant =rgconf::UPSTREAM_PATCHES= lists what =rgconf= needs from
-=stackhands/rfc9162= and release 0.14.4 does not have. A call that needs one of
+=stackhands/rfc9162= and release 0.14.5 does not have. A call that needs one of
 these returns =Error::UpstreamPatch= with the text of the list:
 
 | Upstream symbol | Missing capability |
@@ -2083,7 +2083,7 @@ configuration file. =CHANGELOG.md= has the full text of each entry.
   function that fails stores =NULL= in =out_text=.
 - *Breaking:* The Python functions raise =ValueError= for an input that is
   refused, also without the compiled module.
-- =rfc9162= 0.14.4 instead of 0.11.0.
+- =rfc9162= 0.14.5 instead of 0.11.0.
 
 ** Removed
 

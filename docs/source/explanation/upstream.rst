@@ -10,7 +10,7 @@ What rfc9162 does not have yet
 ------------------------------
 
 The constant ``rgconf::UPSTREAM_PATCHES`` lists what ``rgconf`` needs from
-``stackhands/rfc9162`` and release 0.14.4 does not have. A call that needs one of
+``stackhands/rfc9162`` and release 0.14.5 does not have. A call that needs one of
 these returns ``Error::UpstreamPatch`` with the text of the list:
 
 .. table::

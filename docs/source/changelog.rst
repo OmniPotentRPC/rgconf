@@ -78,7 +78,7 @@ Changed
 - **Breaking:** The Python functions raise ``ValueError`` for an input that is
   refused, also without the compiled module.
 
-- ``rfc9162`` 0.14.4 instead of 0.11.0.
+- ``rfc9162`` 0.14.5 instead of 0.11.0.
 
 Removed
 ~~~~~~~
