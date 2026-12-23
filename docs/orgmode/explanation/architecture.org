@@ -120,9 +120,21 @@ existed as separate repositories with manual diffs across consumers:
 
 * RFC 9162 transparency log integration
 
-=ProvenanceLog= builds deterministic =rgconf-leaf/v1= records for resolved
-parameters, CycloneDX SBOM purls, archive digests, and live =ParamEdit=
-mutations, then delegates hashing and Merkle-tree storage directly to
-=rfc9162::leaf_hash= and =rfc9162_log::Store=. =rgconf= never reimplements
-cryptographic hashing; upstream gaps in =rfc9162= v0.11.0 are tracked
-explicitly in @@rst::doc:`/explanation/upstream`@@.
+=ProvenanceLog= builds deterministic records, then delegates hashing and
+Merkle-tree storage directly to =rfc9162::leaf_hash= and =rfc9162_log::Store=.
+=rgconf= never reimplements cryptographic hashing. An entry of the log has one
+of three forms:
+
+| Form | Content |
+|------+---------|
+| =rgconf-leaf/v2= | Kind, key, and the fields of a resolved parameter, CycloneDX SBOM purls, an archive digest or a live =ParamEdit=. |
+| =rgconf-leaf/v3= | Kind, key, the type of a Cap'n Proto message, and the message in its canonical form. |
+| =rgconf-blob/v1= | Kind and key of a record that is longer than an entry can be, with its SHA-256 and its length. |
+
+With the feature =capnp-wire=, =rgconf::archive= keeps the log of a whole run
+on the disk and signs it (@@rst::doc:`/howto/archive-a-run`@@). With the
+feature =steer=, the user of a program changes its parameters while it runs,
+and the log has each change (@@rst::doc:`/howto/steer-a-run`@@).
+
+What =rgconf= still needs from =rfc9162= is in
+@@rst::doc:`/explanation/upstream`@@.

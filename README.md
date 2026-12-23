@@ -18,8 +18,8 @@ RFC 9162 transparency log.
 
 The workspace ships four polyglot surfaces from one source:
 
-- **Rust** (`rgconf`, with optional `capnp-wire` feature compiling all 15 `.capnp` schemas)
-- **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`, `cite`)
+- **Rust** (`rgconf`, with optional `capnp-wire` feature compiling all 15 `.capnp` schemas, and `steer` for programs that a user can steer while they run)
+- **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`, `cite`, and as features `archive` and `steer`)
 - **C11 ABI 0.2.0 & Meson** (`rgconf-c-abi`, `include/rgconf.h`, plus Cargo-free `schema_only=true` Meson wrap `rgconf-schema`)
 - **Python** (`rgconf` PyO3 `_core` extension with automatic `ctypes` fallback and nanobind wrapper)
 
