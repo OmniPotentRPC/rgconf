@@ -7,24 +7,14 @@ use std::os::raw::{c_char, c_int};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 thread_local! {
-    static LAST_ERROR: RefCell<CString> = RefCell::new(match CString::new("") {
-        Ok(value) => value,
-        Err(_) => unreachable_empty(),
-    });
-}
-
-fn unreachable_empty() -> CString {
-    CString::new("").expect("empty C string")
+    static LAST_ERROR: RefCell<CString> = RefCell::default();
 }
 
 const MAX_CLI_ARGS: usize = 4096;
 
 fn set_error(text: &str) {
     let cleaned = text.replace('\0', " ");
-    let value = match CString::new(cleaned) {
-        Ok(value) => value,
-        Err(_) => CString::new("rgconf error").expect("ascii error"),
-    };
+    let value = CString::new(cleaned).unwrap_or_else(|_| c"rgconf error".to_owned());
     LAST_ERROR.with(|slot| *slot.borrow_mut() = value);
 }
 
