@@ -23,8 +23,8 @@ pub struct Edit {
     pub origin: EditOrigin,
     /// What the program has to do before its next step.
     pub actions: Vec<EditAction>,
-    /// Where the value comes from, for a value that was not assigned but follows
-    /// from one that was.
+    /// Where the value comes from, for a value that was not assigned: it follows from
+    /// one that was, or it is what the parameter has when nothing sets it.
     pub derived_from: Option<String>,
 }
 
@@ -98,7 +98,9 @@ pub fn apply_change(
     let mut edits: Vec<Edit> = Vec::with_capacity(assignments.len());
     for hit in assignments {
         if !edits.iter().any(|edit| edit.key == hit.key) {
-            edits.push(edit_of(&hit.key, None));
+            let unset = hit.value == ParamValue::Unset;
+            let field = resolution.fields.get(&hit.key).filter(|_| unset);
+            edits.push(edit_of(&hit.key, field.map(|field| field.origin.clone())));
         }
     }
     let assigned = edits.len();
@@ -260,8 +262,19 @@ mod tests {
         assert_eq!(
             values(&edits),
             [
-                (OFFSET, "0.7".into(), "0.2".into(), false),
-                (TOLERANCE, "0.01".into(), "0.01".into(), false),
+                (OFFSET, "0.7".into(), "0.2".into(), true),
+                (TOLERANCE, "0.01".into(), "0.01".into(), true),
+            ]
+        );
+        let sources: Vec<_> = edits
+            .iter()
+            .map(|edit| edit.derived_from.as_deref())
+            .collect();
+        assert_eq!(
+            sources,
+            [
+                Some("derived:optimizer.maxAtomMoveAngstrom"),
+                Some(run.fields[TOLERANCE].origin.as_str()),
             ]
         );
         assert_eq!(run.fields[OFFSET].status, ValueStatus::DerivedFromUnset);
