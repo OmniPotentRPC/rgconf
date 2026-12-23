@@ -131,6 +131,10 @@ of three forms:
 | =rgconf-leaf/v3= | Kind, key, the type of a Cap'n Proto message, and the message in its canonical form. |
 | =rgconf-blob/v1= | Kind and key of a record that is longer than an entry can be, with its SHA-256 and its length. |
 
+A log has one writer from open to drop (=ProvenanceLog::on=), or several that
+have it for one change at a time (=ProvenanceLog::shared=, see
+@@rst::doc:`/tutorials/getting-started-rust`@@).
+
 With the feature =capnp-wire=, =rgconf::archive= keeps the log of a whole run
 on the disk and signs it (@@rst::doc:`/howto/archive-a-run`@@). With the
 feature =steer=, the user of a program changes its parameters while it runs,

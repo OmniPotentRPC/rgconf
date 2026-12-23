@@ -7,12 +7,10 @@ hiding missing upstream features behind ad-hoc shims.
 * What rfc9162 does not have yet
 
 The constant =rgconf::UPSTREAM_PATCHES= lists what =rgconf= needs from
-=stackhands/rfc9162= and release 0.14.5 does not have. A call that needs one of
-these returns =Error::UpstreamPatch= with the text of the list:
+=stackhands/rfc9162= and release 0.15.0 does not have:
 
 | Upstream symbol | Missing capability |
 |-----------------+--------------------|
-| =rfc9162_log::Store::open_concurrent= | =Store= takes the writer lock of a log when it opens and gives it up when it is dropped, so one process at a time can append. =SharedAppend::append_shared= waits for a way to take the lock for one append. |
 | =rfc9162-c-abi= and =rfc9162-py= | C and Python bindings for the transparency log belong in the =rfc9162= repository rather than duplicating a second copy inside =rgconf=. |
 
 * What rgconf does on top of rfc9162

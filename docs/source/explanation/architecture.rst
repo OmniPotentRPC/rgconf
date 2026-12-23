@@ -140,6 +140,10 @@ of three forms:
     | ``rgconf-blob/v1`` | Kind and key of a record that is longer than an entry can be, with its SHA-256 and its length.                      |
     +--------------------+---------------------------------------------------------------------------------------------------------------------+
 
+A log has one writer from open to drop (``ProvenanceLog::on``), or several that
+have it for one change at a time (``ProvenanceLog::shared``, see
+:doc:`/tutorials/getting-started-rust`).
+
 With the feature ``capnp-wire``, ``rgconf::archive`` keeps the log of a whole run
 on the disk and signs it (:doc:`/howto/archive-a-run`). With the
 feature ``steer``, the user of a program changes its parameters while it runs,
