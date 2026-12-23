@@ -406,6 +406,29 @@ fn an_invalid_change_gets_the_message_of_a_file() {
     assert!(program.record().edits.is_empty());
 }
 
+#[test]
+fn a_patch_can_have_a_mebibyte_with_its_reason() {
+    let program = Program::new("");
+    program.steered(
+        |steering, host| minimize(steering, host, pause_at(0)),
+        |client| {
+            stopped(client);
+            let patch = number(MAX_MOVE, 0.1);
+            let mut reason = "r".repeat((1 << 20) - patch.len() - "operator".len());
+            let edits = applied(client.apply(&patch, "operator", &reason, 0).unwrap());
+            assert_eq!(edits[0].reason, reason);
+            reason.push('r');
+            let why = client.apply(&patch, "operator", &reason, 0).unwrap_err();
+            assert_eq!(
+                why.to_string(),
+                "steering: the patch has 1048577 bytes, and a run takes 1048576 at most"
+            );
+            assert!(client.resume().unwrap());
+        },
+    );
+    assert_eq!(program.record().values[MAX_MOVE], ParamValue::Float(0.1));
+}
+
 /// A program that cannot do what a change asks for.
 struct Unable(Minimization);
 

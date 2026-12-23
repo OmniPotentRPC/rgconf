@@ -46,6 +46,9 @@ const RETRY: Duration = Duration::from_millis(100);
 /// How long the end of a run waits for callers that do not read their answers.
 const LAST_ANSWERS: Duration = Duration::from_secs(2);
 
+/// How many callers can be connected at once.
+const MOST_CALLERS: usize = 64;
+
 /// What only the program can do.
 pub(super) enum Ask {
     Patch(Patch),
@@ -234,7 +237,8 @@ async fn listen(
         connections.retain(|connection| !connection.system.is_finished());
         match accepted {
             Ok((stream, _)) => {
-                if peer(&stream).is_ok_and(|user| user == owner) {
+                let is_owner = peer(&stream).is_ok_and(|user| user == owner);
+                if is_owner && connections.len() < MOST_CALLERS {
                     connections.push(Connection::serve(stream, control.clone()));
                 }
             }
@@ -376,22 +380,28 @@ fn put<T: Owned>(answer: &[u8], results: &mut Results<T>) -> capnp::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Listening, Request, Server, Socket, View};
+    use super::{Listening, Request, Server, Socket, View, MOST_CALLERS};
     use crate::archive::Position;
     use crate::error::Error;
     use crate::steer::answer;
     use crate::steer::client::Client;
     use crate::steer::scratch::Scratch;
-    use crate::steer::socket::{runtime, user};
+    use crate::steer::socket::{runtime, user, LONGEST_MESSAGE};
     use std::fs;
-    use std::io;
+    use std::io::{self, Read, Write};
     use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::UnixListener;
+    use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
     use std::sync::mpsc;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use tokio::sync::watch;
+
+    /// How long a test waits for something that has to happen.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// What a client gets that asks for a snapshot of [`view`].
+    const NOTHING: &str = "steering: nothing to see yet";
 
     fn view() -> View {
         View {
@@ -430,12 +440,59 @@ mod tests {
         (socket, thread.expect("thread"), requests)
     }
 
+    /// A connection that carries bytes and not calls.
+    fn connection(path: &Path) -> UnixStream {
+        let stream = UnixStream::connect(path).expect("a connection");
+        stream.set_read_timeout(Some(PATIENCE)).expect("a limit");
+        stream
+    }
+
+    /// Whether the run hangs up on somebody who says this.
+    fn is_hung_up(path: &Path, saying: &[u8]) -> bool {
+        let mut stream = connection(path);
+        stream.write_all(saying).expect("a connection");
+        let end = stream.read_to_end(&mut Vec::new());
+        // It is a reset when the run has not read all of it.
+        end.map_or_else(|err| err.kind() == io::ErrorKind::ConnectionReset, |_| true)
+    }
+
+    #[test]
+    fn a_message_that_is_too_long_is_not_waited_for() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let _server = listening(&path, owner());
+        // The number of segments less one, and the words in the only one.
+        let words = u32::try_from(LONGEST_MESSAGE + 1).expect("a length");
+        let announced = [0, words].map(u32::to_le_bytes).concat();
+        assert!(is_hung_up(&path, &announced));
+    }
+
+    #[test]
+    fn a_caller_too_many_is_hung_up() {
+        let dir = Scratch::new();
+        let path = dir.join("run.sock");
+        let _server = listening(&path, owner());
+        let silent: Vec<_> = (0..MOST_CALLERS).map(|_| connection(&path)).collect();
+        assert!(is_hung_up(&path, &[]));
+        drop(silent);
+        // There is room again as soon as the run has noticed that they are gone.
+        let begun = Instant::now();
+        loop {
+            let mut client = Client::connect(&path, &[]).expect("a connection");
+            if client.snapshot().expect_err("no snapshot").to_string() == NOTHING {
+                break;
+            }
+            assert!(begun.elapsed() < PATIENCE, "nobody gets an answer");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn another_user_gets_no_answer() {
         let dir = Scratch::new();
         let path = dir.join("run.sock");
         for (allowed, expected) in [
-            (owner(), "steering: nothing to see yet"),
+            (owner(), NOTHING),
             (owner() + 1, "steering: the run has closed the connection"),
         ] {
             let _server = listening(&path, allowed);
@@ -455,7 +512,7 @@ mod tests {
                 let client = Client::connect(&path, &[]);
                 client.and_then(|mut client| client.resume())
             });
-            let request = requests.recv_timeout(Duration::from_secs(60));
+            let request = requests.recv_timeout(PATIENCE);
             let request = request.expect("a request");
             scope.spawn(move || drop(listening));
             thread::sleep(Duration::from_millis(50));

@@ -2,7 +2,7 @@
 
 //! The end of the socket that the user has.
 
-use super::socket::{network, peer, runtime, user};
+use super::socket::{network, peer, runtime, user, LONGEST_PATCH};
 use crate::archive::record::{grew, recorded_edit, signed, Entries, Signed};
 use crate::archive::{Note, Position, RecordedEdit, Verifier};
 use crate::error::Error;
@@ -148,7 +148,7 @@ impl Client {
 
     /// Has parameters changed at the next step boundary, or at the one of iteration `at`
     /// when that comes later. [`crate::wire::patch_message`] writes a patch. `actor` and
-    /// `reason` go into the log with the change.
+    /// `reason` go into the log with the change. All three together can have 1 MiB.
     pub fn apply(
         &mut self,
         patch: &[u8],
@@ -156,6 +156,13 @@ impl Client {
         reason: &str,
         at: u64,
     ) -> Result<Outcome, Error> {
+        let length = patch.len() + actor.len() + reason.len();
+        if length > LONGEST_PATCH {
+            // The run hangs up on a longer one.
+            return Err(failed(format!(
+                "the patch has {length} bytes, and a run takes {LONGEST_PATCH} at most"
+            )));
+        }
         if self.seen.is_none() {
             self.snapshot()?;
         }
