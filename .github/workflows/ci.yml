@@ -88,10 +88,42 @@ jobs:
         with:
           path: docs/build
 
+  features:
+    # What needs the Cap'n Proto compiler: messages, the archive of a run, and steering.
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.85.0", "1.100.1"]
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: system packages
+        run: sudo apt-get update && sudo apt-get install -y capnproto
+      - name: toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - name: format
+        run: cargo fmt --all --check
+      - name: test
+        run: |
+          for features in rgconf/capnp-wire rgconf-cli/archive rgconf-cli/steer; do
+            cargo test --locked --workspace --features "$features"
+          done
+      - name: clippy
+        run: |
+          for features in rgconf/capnp-wire rgconf-cli/archive rgconf-cli/steer; do
+            cargo clippy --locked --workspace --all-targets --features "$features" -- -D warnings
+          done
+      - name: rustdoc
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --features rgconf-cli/steer
+
   publish:
     # The github-pages environment rejects tag deployments. Docs publish from main.
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: build
+    needs: [build, features]
     runs-on: ubuntu-latest
     concurrency: rgconf-release-pages
     permissions:
