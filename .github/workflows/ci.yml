@@ -146,6 +146,13 @@ jobs:
         run: |
           python -m pip install ./python
           python -c "from rgconf import resolve_lineb_ini_fields; assert resolve_lineb_ini_fields('eonLegacyIni', '[Lineb]\nenergy = 0.25\n')['lineb.energyEv'] == 0.25"
+      # Locks on files, sockets and the temporary directory are not the same on macOS as on
+      # Linux, where the other jobs run.
+      - name: test with every feature
+        if: runner.os == 'macOS'
+        run: |
+          brew install capnp
+          cargo test --locked --workspace --no-fail-fast --features rgconf-cli/steer
 
   publish:
     # The github-pages environment rejects tag deployments. Docs publish from main.
