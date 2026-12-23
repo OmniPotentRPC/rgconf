@@ -273,6 +273,11 @@ Limits
 
 - A change, a pause and a checkpoint wait for the next step boundary.
 
+- A run serves at most 64 callers at a time and 64 requests that wait for a step
+  boundary. It keeps at most 64 patches for a later iteration.
+
+- A patch has at most 1 MiB, with its name and its reason.
+
 - The socket is on the machine of the run. On a cluster, log in to that node.
 
 - The path of a socket has room for about 100 characters.
