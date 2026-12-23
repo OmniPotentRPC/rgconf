@@ -13,25 +13,25 @@ Eight precedence layers (ConfigLayer)
 
 .. table::
 
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | Ordinal | ``ConfigLayer`` variant  | Source                                                                                       |
-    +=========+==========================+==============================================================================================+
-    | @0      | ``schemaDefault``        | Literal default value declared in ``\*.capnp``.                                              |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @1      | ``compatibilityProfile`` | Profile defaults and derived-from-unset formulas (``eonLegacyIni``, ``gpridgePaper``, etc.). |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @2      | ``userGlobalToml``       | User-level configuration file (for example ``~/.config/rgconf/config.toml``).                |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @3      | ``projectToml``          | Project- or workspace-level configuration file.                                              |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @4      | ``jobConfigFile``        | Per-job INI, TOML, or JSON input file.                                                       |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @5      | ``environmentVar``       | ``RGCONF_*`` process environment variables.                                                  |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @6      | ``cliFlag``              | Command-line overrides (``386`` registered CLI flags).                                       |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
-    | @7      | ``liveRuntimeEdit``      | In-flight ``ParamEdit`` mutation via ``apply_edit`` / ``rgconf_apply_edit``.                 |
-    +---------+--------------------------+----------------------------------------------------------------------------------------------+
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | Ordinal | ``ConfigLayer`` variant  | Source                                                                                                                       |
+    +=========+==========================+==============================================================================================================================+
+    | @0      | ``schemaDefault``        | Literal default value declared in ``\*.capnp``.                                                                              |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @1      | ``compatibilityProfile`` | Profile defaults and derived-from-unset formulas (``eonLegacyIni``, ``gpridgePaper``, etc.).                                 |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @2      | ``userGlobalToml``       | User-level configuration file (for example ``~/.config/rgconf/config.toml``).                                                |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @3      | ``projectToml``          | Project- or workspace-level configuration file.                                                                              |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @4      | ``jobConfigFile``        | Per-job INI, TOML, or JSON input file.                                                                                       |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @5      | ``environmentVar``       | ``RGCONF_*`` process environment variables.                                                                                  |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @6      | ``cliFlag``              | Command-line overrides (``386`` registered CLI flags).                                                                       |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
+    | @7      | ``liveRuntimeEdit``      | Change while the program runs, via ``apply_change``, ``apply_edit``, ``rgconf_apply_edit``, or a request through its socket. |
+    +---------+--------------------------+------------------------------------------------------------------------------------------------------------------------------+
 
 Seven provenance statuses (ValueStatus)
 ---------------------------------------
@@ -56,7 +56,7 @@ was produced:
     +----------------------+--------------------------------------------------------------------------------------------------------------------------+
     | ``deprecatedAlias``  | Winning assignment arrived through a deprecated legacy alias (such as ``ci_stability_count`` or ``use_prune``).          |
     +----------------------+--------------------------------------------------------------------------------------------------------------------------+
-    | ``mutatedMidRun``    | Updated after initial resolution through ``apply_edit`` at ``liveRuntimeEdit``.                                          |
+    | ``mutatedMidRun``    | Updated after initial resolution through ``apply_change`` or ``apply_edit`` at ``liveRuntimeEdit``.                      |
     +----------------------+--------------------------------------------------------------------------------------------------------------------------+
 
 Same-layer conflict detection
@@ -79,12 +79,12 @@ Runtime mutability tiers and EditAction hooks
 ---------------------------------------------
 
 Each schema field carries a ``$Common.mutability(...)`` tier enforced by
-``apply_edit``:
+``apply_change`` and ``apply_edit``:
 
 .. table::
 
     +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
-    | ``MutabilityTier``       | Live edit (``EditOrigin::LiveCall``)                                              | Checkpoint restart (``EditOrigin::CheckpointRestart``) |
+    | ``MutabilityTier``       | Live edit (every other ``EditOrigin``, such as ``LiveCall`` and ``RpcControl``)   | Checkpoint restart (``EditOrigin::CheckpointRestart``) |
     +==========================+===================================================================================+========================================================+
     | ``mutableLive``          | Allowed; returns ``[EditAction::None]``.                                          | Allowed.                                               |
     +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
@@ -93,8 +93,17 @@ Each schema field carries a ``$Common.mutability(...)`` tier enforced by
     | ``restartOnly``          | Rejected with an error.                                                           | Allowed.                                               |
     +--------------------------+-----------------------------------------------------------------------------------+--------------------------------------------------------+
 
-When a ``betweenStepsWithHook`` parameter changes, ``apply_edit`` computes the
-exact transition actions from the canonical key:
+A new value has to pass the type and range checks of a value in a file, and
+the rules between parameters hold afterwards. ``apply_change`` changes several
+parameters together, or none of them. It returns every parameter that has
+another value afterwards, so also one that follows from an assigned one by a
+formula. ``apply_edit`` changes one parameter and returns that one only.
+
+``rgconf::steer`` takes such changes from outside the program, and gives them to
+it at a step boundary (:doc:`/howto/steer-a-run`).
+
+When a ``betweenStepsWithHook`` parameter changes, the exact transition actions
+follow from the canonical key:
 
 .. table::
 

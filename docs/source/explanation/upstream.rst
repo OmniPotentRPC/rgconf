@@ -6,28 +6,42 @@ Upstream gaps and design notes
 ``rgconf`` keeps its cryptographic and wire boundaries explicit rather than
 hiding missing upstream features behind ad-hoc shims.
 
-Upstream rfc9162 v0.11.0 patch list
------------------------------------
+What rfc9162 does not have yet
+------------------------------
 
-The constant ``rgconf::UPSTREAM_PATCHES`` tracks four operations that belong in
-``stackhands/rfc9162`` v0.11.0. Calling the corresponding trait stubs
-(``CanonicalLeaf``, ``BlobAppend`` for payloads exceeding ``MAX_ENTRY_LEN`` = 65,535
-bytes, and ``SharedAppend``) returns ``Error::UpstreamPatch`` with the exact
-upstream requirement:
+The constant ``rgconf::UPSTREAM_PATCHES`` lists what ``rgconf`` needs from
+``stackhands/rfc9162`` and release 0.14.4 does not have. A call that needs one of
+these returns ``Error::UpstreamPatch`` with the text of the list:
 
 .. table::
 
-    +---------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | Upstream symbol                             | Missing capability                                                                                                                                                                                                |
-    +=============================================+===================================================================================================================================================================================================================+
-    | ``rfc9162::canonicalize_capnp``             | ``leaf_hash`` hashes raw bytes without canonicalizing Cap'n Proto messages. Upstream should pack segments, land pointers, and drop trailing zeroes before hashing.                                                |
-    +---------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``rfc9162_log::Store::put_blob_and_append`` | ``append`` refuses entries longer than 65,535 bytes. Upstream should store large payloads as blobs and append a short pointer leaf returning its index (``Sidecar::put`` writes a file without appending a leaf). |
-    +---------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``rfc9162_tiles::Writer::append_shared``    | ``Writer`` holds ``treeState.lock`` from open until drop. Upstream should provide an append path that releases the lock across idle time so concurrent tasks can append cleanly.                                  |
-    +---------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | ``rfc9162-c-abi`` and ``rfc9162-py``        | C and Python bindings for the transparency log belong in the ``rfc9162`` repository rather than duplicating a second copy inside ``rgconf``.                                                                      |
-    +---------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    +-----------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | Upstream symbol                         | Missing capability                                                                                                                                                                                               |
+    +=========================================+==================================================================================================================================================================================================================+
+    | ``rfc9162_log::Store::open_concurrent`` | ``Store`` takes the writer lock of a log when it opens and gives it up when it is dropped, so one process at a time can append. ``SharedAppend::append_shared`` waits for a way to take the lock for one append. |
+    +-----------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | ``rfc9162-c-abi`` and ``rfc9162-py``    | C and Python bindings for the transparency log belong in the ``rfc9162`` repository rather than duplicating a second copy inside ``rgconf``.                                                                     |
+    +-----------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+What rgconf does on top of rfc9162
+----------------------------------
+
+RFC 9162 hashes the bytes of an entry and leaves open what they mean. What an
+entry of ``rgconf`` means is decided in ``rgconf``:
+
+- **Canonical form of a message**: one Cap'n Proto message can have many byte
+  strings. ``rgconf::canonical`` gives the one that the encoding specification of
+  Cap'n Proto picks, and ``ProvenanceLog::append_message`` logs it
+  (``CanonicalLeaf``). The tests compare the bytes with
+  ``capnp convert binary:canonical``.
+
+- **Records of any length**: an entry has at most 65,535 bytes. ``ProvenanceLog``
+  stores a longer record under its SHA-256 next to the log. The entry then has
+  the hash, the length, the kind and the key of the record (``BlobAppend``), and
+  ``ProvenanceLog::record`` checks the record against it.
+
+- **Archive of a run**: ``rgconf::archive`` keeps the log of a run on the disk and
+  signs it. See :doc:`/howto/archive-a-run`.
 
 Schema design notes
 -------------------

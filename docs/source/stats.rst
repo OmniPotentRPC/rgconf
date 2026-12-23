@@ -18,7 +18,7 @@ Machine-readable snapshot (including longitudinal history): `stats.json <https:/
      - Value
      - Scope
    * - **Total Downloads**
-     - **3,081**
+     - **8,076**
      - crates.io + PyPI + GitHub
    * - **GitHub Community**
      - **0 stars | 1 forks**
@@ -27,15 +27,15 @@ Machine-readable snapshot (including longitudinal history): `stats.json <https:/
      - **0**
      - 0 tracked DOI(s)
    * - **Docs Traffic (30d)**
-     - **48 views**
-     - 29 visitor-days (Antics)
+     - **179 views**
+     - 65 visitor-days (Antics)
 
 .. figure:: /_static/adoption_summary.svg
    :alt: Bar chart of rgconf cumulative downloads by distribution channel
    :align: center
    :width: 100%
 
-   Cumulative tracked downloads as of 2026-12-18 UTC (updated weekly via GitHub Actions).
+   Cumulative tracked downloads as of 2026-12-21 UTC (updated weekly via GitHub Actions).
 
 Package Registries & Releases
 -----------------------------
@@ -45,13 +45,13 @@ Package Registries & Releases
     +------------------------------------------------------------------------+---------------------------------+------------+-----------------+-------------------------+
     | Channel                                                                | Package / Artifact              | Latest     | Total Downloads | Recent / Notes          |
     +========================================================================+=================================+============+=================+=========================+
-    | `crates.io <https://crates.io/crates/rgconf>`__                        | ``rgconf``                      | ``0.4.0``  |             456 | 456 (90d), 4 versions   |
+    | `crates.io <https://crates.io/crates/rgconf>`__                        | ``rgconf``                      | ``0.6.0``  |           1,844 | 1,844 (90d), 6 versions |
     +------------------------------------------------------------------------+---------------------------------+------------+-----------------+-------------------------+
-    | `crates.io <https://crates.io/crates/rgconf-cli>`__                    | ``rgconf-cli``                  | ``0.4.0``  |               9 | 9 (90d), 4 versions     |
+    | `crates.io <https://crates.io/crates/rgconf-cli>`__                    | ``rgconf-cli``                  | ``0.6.0``  |              16 | 16 (90d), 6 versions    |
     +------------------------------------------------------------------------+---------------------------------+------------+-----------------+-------------------------+
-    | `crates.io <https://crates.io/crates/rgconf-c-abi>`__                  | ``rgconf-c-abi``                | ``0.4.0``  |              10 | 10 (90d), 4 versions    |
+    | `crates.io <https://crates.io/crates/rgconf-c-abi>`__                  | ``rgconf-c-abi``                | ``0.6.0``  |              18 | 18 (90d), 6 versions    |
     +------------------------------------------------------------------------+---------------------------------+------------+-----------------+-------------------------+
-    | `PyPI <https://pypi.org/project/rgconf/>`__                            | ``rgconf``                      | ``0.4.1``  |           2,606 | 2,606 (30d), 4 releases |
+    | `PyPI <https://pypi.org/project/rgconf/>`__                            | ``rgconf``                      | ``0.6.0``  |           6,198 | 6,198 (30d), 6 releases |
     +------------------------------------------------------------------------+---------------------------------+------------+-----------------+-------------------------+
     | `GitHub Releases <https://github.com/OmniPotentRPC/rgconf/releases>`__ | ``Release assets & installers`` | ``v0.3.0`` |               0 | 2 tagged releases       |
     +------------------------------------------------------------------------+---------------------------------+------------+-----------------+-------------------------+
@@ -66,9 +66,9 @@ Documentation pages on ``rgconf.rgoswami.me`` use cookieless, privacy-respecting
     +-----------------------+-------+
     | Metric (30d snapshot) | Count |
     +=======================+=======+
-    | Visitor-days          |    29 |
+    | Visitor-days          |    65 |
     +-----------------------+-------+
-    | Pageviews             |    48 |
+    | Pageviews             |   179 |
     +-----------------------+-------+
 
 .. table::
@@ -76,9 +76,9 @@ Documentation pages on ``rgconf.rgoswami.me`` use cookieless, privacy-respecting
     +-------------------------+--------------+-----------+
     | Top Documentation Pages | Visitor-days | Pageviews |
     +=========================+==============+===========+
-    | ``/``                   |           16 |        30 |
+    | ``Crawler``             |           33 |       133 |
     +-------------------------+--------------+-----------+
-    | ``Crawler``             |            8 |        16 |
+    | ``/``                   |           21 |        44 |
     +-------------------------+--------------+-----------+
     | ``/home.html``          |            1 |         2 |
     +-------------------------+--------------+-----------+
@@ -87,4 +87,4 @@ Updating These Statistics
 -------------------------
 
 This page and ``docs/source/_static/stats.json`` are regenerated automatically each week by ``.github/workflows/update_stats.yml`` using ``TurtleTech-ehf/meerkat``.
-Last updated: **2026-12-18T06:12:54Z**.
+Last updated: **2026-12-21T14:04:45Z**.

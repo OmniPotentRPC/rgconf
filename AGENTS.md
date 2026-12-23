@@ -202,6 +202,10 @@ rgconf = { version = "0.6", features = ["capnp-wire"] }
 capnp = "0.20"
 ```
 
+The feature =capnp-wire= also has =rgconf::archive=, the signed archive of a
+run. The feature =steer= includes it and adds the socket through which a
+program can be steered while it runs, on Unix.
+
 * Resolve layered inputs
 
 Create a =Resolver= with a =Profile=, merge one or more input layers
@@ -279,6 +283,13 @@ fn update_and_audit() -> Result<(), rgconf::Error> {
     Ok(())
 }
 ```
+
+=apply_change= changes several parameters together, or none of them, and also
+returns those that follow from the new ones by a formula. This log is in
+memory; =ProvenanceLog::on= opens one in a directory or a pack file. To keep the
+log of a run on the disk and sign it, see :doc:`/howto/archive-a-run`.
+To let a user change the parameters from outside, see
+:doc:`/howto/steer-a-run`.
 
 * Convert physical units with CODATA 2018 constants
 
@@ -1541,21 +1552,36 @@ by exact CODATA 2018 conversion constants (~BOHR_IN_ANGSTROM = 0.529177210903~,
 | =rgconf explain [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Prints all 1,803 resolved fields, appends them to an RFC 9162 log, and verifies =inclusion_ok(0)=. |
 | =rgconf validate [--profile NAME] [--ini PATH] [--toml PATH] [--lineb-* ...]= | Runs full resolution and bounds validation, exiting non-zero on any error. |
 | =rgconf describe <canonical-key>= | Prints the catalog entry (type, documentation, unit, bounds, CLI flags) for one key. |
-| =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain= records =rgconf_software= and =rfc9162_ct=. |
+| =rgconf cite=, =rgconf cite --list=, =rgconf cite --bibtex= | Prints Meerkat citation entries (=--list= and the bare subcommand) or BibTeX (=--bibtex=). Global =--no-cite= and =RGCONF_NO_CITE= / =RG_NO_CITE= / =NO_CITE= suppress emission. =explain=, =archive= and =steer= record =rgconf_software= and =rfc9162_ct=. |
+| =rgconf archive verify DIR [--key LINE]...= | Checks the archive of a run against its signed log, and prints its files, its changes and its key. Feature =archive=. |
+| =rgconf archive hydrate DIR= | Completes the archive of a run that stopped. Feature =archive=. |
+| =rgconf steer SOCKET snapshot [KEY]...= | Prints how far a running program is and the parameters that differ from the schema, or those that are named. Feature =steer=. |
+| =rgconf steer SOCKET set KEY=VALUE... [--reason TEXT] [--at ITERATION]=, =unset KEY...= | Changes parameters of a running program at its next step boundary. Feature =steer=. |
+| =rgconf steer SOCKET pause=, =resume=, =checkpoint DIR= | Pauses a running program, lets it go on, or has the archive of the run so far written to =DIR=. Feature =steer=. |
+
+=archive= and =steer= are features of =rgconf-cli= that need the Cap'n Proto
+compiler =capnp= for the build; =steer= includes =archive= and works on Unix
+only. Every =steer= command also takes =--wait SECONDS= and =--key LINE=. See
+:doc:`/howto/archive-a-run` and :doc:`/howto/steer-a-run`.
 
 * Public Rust crate exports (rgconf)
 
 - Core resolver: =Resolver=, =Resolution=, =ResolvedField=, =Profile=,
   =ConfigLayer=, =ValueStatus=, =ParamValue=, =Error=, =Located=.
-- Runtime edits and provenance: =apply_edit=, =ParamEdit=, =EditOrigin=,
-  =EditAction=, =ProvenanceLog=, =UPSTREAM_PATCHES=.
+- Runtime edits and provenance: =apply_change=, =Edit=, =apply_edit=,
+  =ParamEdit=, =EditOrigin=, =EditAction=, =ProvenanceLog=,
+  =UPSTREAM_PATCHES=, and =canonical= for the canonical form of a Cap'n Proto
+  message.
 - Units: =Unit=, =StressSign=, =convert=, =convert_stress=.
 - Typed config structs (all =#[non_exhaustive]=, implementing =Default= and
   =with_*= setters): =RuntimeConfig=, =ConvergenceConfig=, =OptimizerConfig=,
   =LbfgsConfig=, =FireConfig=, =HandoffConfig=, =BandConfig=, =SpringConfig=,
   =ClimbingImageConfig=, =UnitSystem=, =RgConf=.
 - Feature-gated =capnp-wire=: all 15 generated =*_capnp= modules (see
-  :doc:`/reference/schemas`).
+  :doc:`/reference/schemas`), =wire= (parameters and patches as messages)
+  and =archive= (=RunArchive=, =RunRecord=, =hydrate=).
+- Feature-gated =steer= (includes =capnp-wire=; Unix only): =steer= (=Host=,
+  =Steering=, =Client=).
 
 * C11 ABI 0.2.0 (include/rgconf.h)
 
@@ -1783,12 +1809,24 @@ existed as separate repositories with manual diffs across consumers:
 
 * RFC 9162 transparency log integration
 
-=ProvenanceLog= builds deterministic =rgconf-leaf/v1= records for resolved
-parameters, CycloneDX SBOM purls, archive digests, and live =ParamEdit=
-mutations, then delegates hashing and Merkle-tree storage directly to
-=rfc9162::leaf_hash= and =rfc9162_log::Store=. =rgconf= never reimplements
-cryptographic hashing; upstream gaps in =rfc9162= v0.11.0 are tracked
-explicitly in :doc:`/explanation/upstream`.
+=ProvenanceLog= builds deterministic records, then delegates hashing and
+Merkle-tree storage directly to =rfc9162::leaf_hash= and =rfc9162_log::Store=.
+=rgconf= never reimplements cryptographic hashing. An entry of the log has one
+of three forms:
+
+| Form | Content |
+|------+---------|
+| =rgconf-leaf/v2= | Kind, key, and the fields of a resolved parameter, CycloneDX SBOM purls, an archive digest or a live =ParamEdit=. |
+| =rgconf-leaf/v3= | Kind, key, the type of a Cap'n Proto message, and the message in its canonical form. |
+| =rgconf-blob/v1= | Kind and key of a record that is longer than an entry can be, with its SHA-256 and its length. |
+
+With the feature =capnp-wire=, =rgconf::archive= keeps the log of a whole run
+on the disk and signs it (:doc:`/howto/archive-a-run`). With the
+feature =steer=, the user of a program changes its parameters while it runs,
+and the log has each change (:doc:`/howto/steer-a-run`).
+
+What =rgconf= still needs from =rfc9162= is in
+:doc:`/explanation/upstream`.
 
 # explanation/precedence.org
 
@@ -1811,7 +1849,7 @@ an explicit legacy precedence rule.
 | @4 | =jobConfigFile= | Per-job INI, TOML, or JSON input file. |
 | @5 | =environmentVar= | =RGCONF_*= process environment variables. |
 | @6 | =cliFlag= | Command-line overrides (=386= registered CLI flags). |
-| @7 | =liveRuntimeEdit= | In-flight =ParamEdit= mutation via =apply_edit= / =rgconf_apply_edit=. |
+| @7 | =liveRuntimeEdit= | Change while the program runs, via =apply_change=, =apply_edit=, =rgconf_apply_edit=, or a request through its socket. |
 
 * Seven provenance statuses (ValueStatus)
 
@@ -1826,7 +1864,7 @@ was produced:
 | =explicitlySet= | Supplied by exactly one user layer (=userGlobalToml= through =cliFlag=). |
 | =layeredOverride= | Supplied by multiple user layers; the highest layer won and earlier origins stay recorded in =history=. |
 | =deprecatedAlias= | Winning assignment arrived through a deprecated legacy alias (such as =ci_stability_count= or =use_prune=). |
-| =mutatedMidRun= | Updated after initial resolution through =apply_edit= at =liveRuntimeEdit=. |
+| =mutatedMidRun= | Updated after initial resolution through =apply_change= or =apply_edit= at =liveRuntimeEdit=. |
 
 * Same-layer conflict detection
 
@@ -1842,16 +1880,25 @@ Two aliases in the *same* =ConfigLayer= that map to the same canonical key:
 * Runtime mutability tiers and EditAction hooks
 
 Each schema field carries a =$Common.mutability(...)= tier enforced by
-=apply_edit=:
+=apply_change= and =apply_edit=:
 
-| =MutabilityTier= | Live edit (=EditOrigin::LiveCall=) | Checkpoint restart (=EditOrigin::CheckpointRestart=) |
-|------------------+------------------------------------+------------------------------------------------------|
+| =MutabilityTier= | Live edit (every other =EditOrigin=, such as =LiveCall= and =RpcControl=) | Checkpoint restart (=EditOrigin::CheckpointRestart=) |
+|------------------+---------------------------------------------------------------------------+------------------------------------------------------|
 | =mutableLive= | Allowed; returns =[EditAction::None]=. | Allowed. |
 | =betweenStepsWithHook= | Allowed; returns deterministic =EditAction= hooks for the solver step boundary. | Allowed. |
 | =restartOnly= | Rejected with an error. | Allowed. |
 
-When a =betweenStepsWithHook= parameter changes, =apply_edit= computes the
-exact transition actions from the canonical key:
+A new value has to pass the type and range checks of a value in a file, and
+the rules between parameters hold afterwards. =apply_change= changes several
+parameters together, or none of them. It returns every parameter that has
+another value afterwards, so also one that follows from an assigned one by a
+formula. =apply_edit= changes one parameter and returns that one only.
+
+=rgconf::steer= takes such changes from outside the program, and gives them to
+it at a step boundary (:doc:`/howto/steer-a-run`).
+
+When a =betweenStepsWithHook= parameter changes, the exact transition actions
+follow from the canonical key:
 
 | Canonical key pattern | Emitted =EditAction= hooks |
 |-----------------------+----------------------------|
@@ -1885,20 +1932,33 @@ uppercase letter following a lowercase letter:
 =rgconf= keeps its cryptographic and wire boundaries explicit rather than
 hiding missing upstream features behind ad-hoc shims.
 
-* Upstream rfc9162 v0.11.0 patch list
+* What rfc9162 does not have yet
 
-The constant =rgconf::UPSTREAM_PATCHES= tracks four operations that belong in
-=stackhands/rfc9162= v0.11.0. Calling the corresponding trait stubs
-(=CanonicalLeaf=, =BlobAppend= for payloads exceeding =MAX_ENTRY_LEN= = 65,535
-bytes, and =SharedAppend=) returns =Error::UpstreamPatch= with the exact
-upstream requirement:
+The constant =rgconf::UPSTREAM_PATCHES= lists what =rgconf= needs from
+=stackhands/rfc9162= and release 0.14.4 does not have. A call that needs one of
+these returns =Error::UpstreamPatch= with the text of the list:
 
 | Upstream symbol | Missing capability |
 |-----------------+--------------------|
-| =rfc9162::canonicalize_capnp= | =leaf_hash= hashes raw bytes without canonicalizing Cap'n Proto messages. Upstream should pack segments, land pointers, and drop trailing zeroes before hashing. |
-| =rfc9162_log::Store::put_blob_and_append= | =append= refuses entries longer than 65,535 bytes. Upstream should store large payloads as blobs and append a short pointer leaf returning its index (=Sidecar::put= writes a file without appending a leaf). |
-| =rfc9162_tiles::Writer::append_shared= | =Writer= holds =treeState.lock= from open until drop. Upstream should provide an append path that releases the lock across idle time so concurrent tasks can append cleanly. |
+| =rfc9162_log::Store::open_concurrent= | =Store= takes the writer lock of a log when it opens and gives it up when it is dropped, so one process at a time can append. =SharedAppend::append_shared= waits for a way to take the lock for one append. |
 | =rfc9162-c-abi= and =rfc9162-py= | C and Python bindings for the transparency log belong in the =rfc9162= repository rather than duplicating a second copy inside =rgconf=. |
+
+* What rgconf does on top of rfc9162
+
+RFC 9162 hashes the bytes of an entry and leaves open what they mean. What an
+entry of =rgconf= means is decided in =rgconf=:
+
+- *Canonical form of a message*: one Cap'n Proto message can have many byte
+  strings. =rgconf::canonical= gives the one that the encoding specification of
+  Cap'n Proto picks, and =ProvenanceLog::append_message= logs it
+  (=CanonicalLeaf=). The tests compare the bytes with
+  =capnp convert binary:canonical=.
+- *Records of any length*: an entry has at most 65,535 bytes. =ProvenanceLog=
+  stores a longer record under its SHA-256 next to the log. The entry then has
+  the hash, the length, the kind and the key of the record (=BlobAppend=), and
+  =ProvenanceLog::record= checks the record against it.
+- *Archive of a run*: =rgconf::archive= keeps the log of a run on the disk and
+  signs it. See :doc:`/howto/archive-a-run`.
 
 * Schema design notes
 
@@ -1935,10 +1995,10 @@ Machine-readable snapshot (including longitudinal history): [[https://rgconf.rgo
 
 | Channel | Package / Artifact | Latest | Total Downloads | Recent / Notes |
 |---------+--------------------+--------+-----------------+----------------|
-| [[https://crates.io/crates/rgconf][crates.io]] | =rgconf= | =0.4.0= | 456 | 456 (90d), 4 versions |
-| [[https://crates.io/crates/rgconf-cli][crates.io]] | =rgconf-cli= | =0.4.0= | 9 | 9 (90d), 4 versions |
-| [[https://crates.io/crates/rgconf-c-abi][crates.io]] | =rgconf-c-abi= | =0.4.0= | 10 | 10 (90d), 4 versions |
-| [[https://pypi.org/project/rgconf/][PyPI]] | =rgconf= | =0.4.1= | 2,606 | 2,606 (30d), 4 releases |
+| [[https://crates.io/crates/rgconf][crates.io]] | =rgconf= | =0.6.0= | 1,844 | 1,844 (90d), 6 versions |
+| [[https://crates.io/crates/rgconf-cli][crates.io]] | =rgconf-cli= | =0.6.0= | 16 | 16 (90d), 6 versions |
+| [[https://crates.io/crates/rgconf-c-abi][crates.io]] | =rgconf-c-abi= | =0.6.0= | 18 | 18 (90d), 6 versions |
+| [[https://pypi.org/project/rgconf/][PyPI]] | =rgconf= | =0.6.0= | 6,198 | 6,198 (30d), 6 releases |
 | [[https://github.com/OmniPotentRPC/rgconf/releases][GitHub Releases]] | =Release assets & installers= | =v0.3.0= | 0 | 2 tagged releases |
 
 * Documentation Traffic
@@ -1947,19 +2007,19 @@ Documentation pages on =rgconf.rgoswami.me= use cookieless, privacy-respecting [
 
 | Metric (30d snapshot) | Count |
 |---+---|
-| Visitor-days | 29 |
-| Pageviews | 48 |
+| Visitor-days | 65 |
+| Pageviews | 179 |
 
 | Top Documentation Pages | Visitor-days | Pageviews |
 |---+---+---|
-| =/= | 16 | 30 |
-| =Crawler= | 8 | 16 |
+| =Crawler= | 33 | 133 |
+| =/= | 21 | 44 |
 | =/home.html= | 1 | 2 |
 
 * Updating These Statistics
 
 This page and =docs/source/_static/stats.json= are regenerated automatically each week by =.github/workflows/update_stats.yml= using =TurtleTech-ehf/meerkat=.
-Last updated: *2026-12-18T06:12:54Z*.
+Last updated: *2026-12-21T14:04:45Z*.
 
 # changelog.org
 
