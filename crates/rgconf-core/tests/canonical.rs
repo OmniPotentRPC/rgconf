@@ -82,6 +82,8 @@ mod reference {
             .arg("convert")
             .args(arguments)
             .current_dir(schemas)
+            // capnp warns on stderr when PWD names another directory than its own.
+            .env_remove("PWD")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
