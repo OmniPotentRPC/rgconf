@@ -137,21 +137,6 @@ impl std::fmt::Display for Resolution {
     }
 }
 
-fn param_value_json(value: &ParamValue) -> serde_json::Value {
-    use serde_json::Value;
-    match value {
-        ParamValue::Unset => Value::Null,
-        ParamValue::Bool(v) => Value::from(*v),
-        ParamValue::Int(v) => Value::from(*v),
-        ParamValue::Uint(v) => Value::from(*v),
-        ParamValue::Float(v) => Value::from(*v),
-        ParamValue::Text(v) => Value::from(v.as_str()),
-        ParamValue::IntList(v) => serde_json::json!(v),
-        ParamValue::FloatList(v) => serde_json::json!(v),
-        ParamValue::TextList(v) => serde_json::json!(v),
-    }
-}
-
 impl Resolution {
     /// Canonical parameters with their resolved scalar and list types.
     pub fn values_json(&self) -> serde_json::Value {
@@ -164,23 +149,16 @@ impl Resolution {
             .fields
             .iter()
             .map(|(key, field)| {
-                let mutability = match field.mutability {
-                    Mutability::MutableLive => "mutableLive",
-                    Mutability::BetweenStepsWithHook => "betweenStepsWithHook",
-                    Mutability::RestartOnly => "restartOnly",
-                };
-                (
-                    key.clone(),
-                    serde_json::json!({
-                        "value": param_value_json(&field.value),
-                        "status": field.status.name(),
-                        "layer": field.layer.name(),
-                        "origin": field.origin,
-                        "via": field.via,
-                        "unit": field.unit,
-                        "mutability": mutability,
-                    }),
-                )
+                let detail = serde_json::json!({
+                    "value": field.value.to_json(),
+                    "status": field.status.name(),
+                    "layer": field.layer.name(),
+                    "origin": field.origin,
+                    "via": field.via,
+                    "unit": field.unit,
+                    "mutability": field.mutability.name(),
+                });
+                (key.clone(), detail)
             })
             .collect();
         serde_json::json!({
@@ -198,7 +176,7 @@ impl Resolution {
         self.fields
             .iter()
             .filter(|(key, _)| keep(key))
-            .map(|(key, field)| (key.clone(), param_value_json(&field.value)))
+            .map(|(key, field)| (key.clone(), field.value.to_json()))
             .collect::<serde_json::Map<_, _>>()
             .into()
     }

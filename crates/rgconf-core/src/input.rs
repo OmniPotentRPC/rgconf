@@ -1,10 +1,11 @@
 // Copyright 2023--present rgconf developers
 
-use crate::catalog::{catalog, Alias, Catalog, ParamSpec};
+use crate::catalog::{catalog, join_key, Alias, Catalog, ParamSpec};
 use crate::error::Error;
 use crate::value::{parse_loose_number, ParamValue};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
+use std::fmt::Display;
 use toml::Value as Toml;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,6 +46,39 @@ pub struct Assignment {
     pub deprecated: bool,
     pub deprecation_note: String,
     pub refine_suffix: Option<String>,
+}
+
+impl Assignment {
+    /// An assignment of `value` as it stands, to a key that nothing deprecates.
+    fn plain(key: &str, value: ParamValue, origin: &str, line: u32, via: &str) -> Self {
+        Self {
+            key: key.to_string(),
+            value,
+            origin: origin.to_string(),
+            line,
+            column: 1,
+            via: via.to_string(),
+            deprecated: false,
+            deprecation_note: String::new(),
+            refine_suffix: None,
+        }
+    }
+
+    /// An assignment of `value` in the type of the parameter, if it is in its range.
+    fn checked(
+        spec: &ParamSpec,
+        value: &ParamValue,
+        origin: &str,
+        line: u32,
+        via: &str,
+    ) -> Result<Self, Error> {
+        let value = coerce_for(spec, value, origin, line, via)?;
+        Ok(Self {
+            deprecated: spec.deprecated,
+            deprecation_note: spec.deprecation_reason.clone(),
+            ..Self::plain(&spec.key, value, origin, line, via)
+        })
+    }
 }
 
 pub fn parse_ini(text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
@@ -102,16 +136,13 @@ fn parse_ini_with_scope(text: &str, path: &str, scoped: bool) -> Result<Vec<Assi
 /// values, while native JSON documents retain their scalar types.
 pub fn parse_lineb_sections(text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
     let cat = catalog()?;
-    let document: serde_json::Map<String, Json> = serde_json::from_str(text)
-        .map_err(|e| Error::located(path, e.line() as u32, e.column() as u32, "", e.to_string()))?;
+    let document: serde_json::Map<String, Json> =
+        serde_json::from_str(text).map_err(|err| json_error(path, &err))?;
     let names = lineb_names(cat);
     let mut out = Vec::new();
     for (section, fields) in document {
-        let owned = LINEB_GROUPS
-            .iter()
-            .any(|group| section.eq_ignore_ascii_case(group));
         let Some(fields) = fields.as_object() else {
-            if owned {
+            if is_lineb_section(&section) {
                 return Err(Error::located(
                     path,
                     1,
@@ -123,7 +154,7 @@ pub fn parse_lineb_sections(text: &str, path: &str) -> Result<Vec<Assignment>, E
             continue;
         };
         for (key, value) in fields {
-            lineb_assignment(&names, &section, key, json_scalar(value), path, 1, &mut out)?;
+            lineb_assignment(&names, &section, key, scalar(value), path, 1, &mut out)?;
         }
     }
     Ok(out)
@@ -137,6 +168,12 @@ const LINEB_GROUPS: &[&str] = &[
     "uncertainty",
 ];
 type LinebNames<'a> = BTreeMap<(String, String), (&'a ParamSpec, Option<&'a Alias>)>;
+
+fn is_lineb_section(section: &str) -> bool {
+    LINEB_GROUPS
+        .iter()
+        .any(|group| section.eq_ignore_ascii_case(group))
+}
 
 pub(crate) fn is_lineb_field(name: &str) -> bool {
     name == "gpridge.bandExtensions.maxInnerIterations"
@@ -188,19 +225,19 @@ fn lineb_assignment(
         if let Some(hit) = named_assignment(spec, alias, value, path, line, section, key)? {
             out.push(hit);
         }
-    } else if LINEB_GROUPS
-        .iter()
-        .any(|group| section.eq_ignore_ascii_case(group))
-    {
-        return Err(Error::located(
-            path,
-            line,
-            1,
-            format!("[{section}] {key}"),
-            "unknown parameter",
-        ));
+    } else if is_lineb_section(section) {
+        return Err(unknown(path, line, named(section, key)));
     }
     Ok(())
+}
+
+/// How a message names a key of a section.
+fn named(section: &str, key: &str) -> String {
+    format!("[{section}] {key}")
+}
+
+fn unknown(path: &str, line: u32, name: impl Into<String>) -> Error {
+    Error::located(path, line, 1, name, "unknown parameter")
 }
 
 pub fn parse_toml(text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
@@ -213,23 +250,26 @@ pub fn parse_toml(text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
         Error::located(path, line, 1, "", err.to_string())
     })?;
     let mut out = Vec::new();
-    walk_toml(&parsed, "", text, path, cat, &mut out)?;
+    walk(&parsed, "", text, path, cat, &mut out)?;
     Ok(out)
+}
+
+/// Where and why a text cannot be read as JSON.
+fn json_error(path: &str, err: &serde_json::Error) -> Error {
+    Error::located(
+        path,
+        err.line() as u32,
+        err.column() as u32,
+        "",
+        err.to_string(),
+    )
 }
 
 pub fn parse_json(text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
     let cat = catalog()?;
-    let parsed: Json = serde_json::from_str(text).map_err(|err| {
-        Error::located(
-            path,
-            err.line() as u32,
-            err.column() as u32,
-            "",
-            err.to_string(),
-        )
-    })?;
+    let parsed: Json = serde_json::from_str(text).map_err(|err| json_error(path, &err))?;
     let mut out = Vec::new();
-    walk_json(&parsed, "", text, path, cat, &mut out)?;
+    walk(&parsed, "", text, path, cat, &mut out)?;
     Ok(out)
 }
 
@@ -238,29 +278,22 @@ where
     I: IntoIterator<Item = (&'a str, &'a str)>,
 {
     let cat = catalog()?;
-    let mut wanted: BTreeMap<String, String> = BTreeMap::new();
-    for spec in &cat.params {
-        wanted.insert(Catalog::env_name(&spec.key), spec.key.clone());
-    }
+    let wanted: BTreeMap<String, &ParamSpec> = cat
+        .params
+        .iter()
+        .map(|spec| (Catalog::env_name(&spec.key), spec))
+        .collect();
     let mut out = Vec::new();
     for (name, raw) in pairs {
-        if let Some(key) = wanted.get(name) {
-            let value = parse_scalar(raw);
-            let spec = cat
-                .get(key)
-                .ok_or_else(|| Error::message(format!("missing spec {key}")))?;
-            let coerced = coerce_for(spec, &value, &format!("ENV:{name}"), 1, name)?;
-            out.push(Assignment {
-                key: key.clone(),
-                value: coerced,
-                origin: format!("ENV:{name}"),
-                line: 1,
-                column: 1,
-                via: name.to_string(),
-                deprecated: spec.deprecated,
-                deprecation_note: spec.deprecation_reason.clone(),
-                refine_suffix: None,
-            });
+        if let Some(spec) = wanted.get(name) {
+            let origin = format!("ENV:{name}");
+            out.push(Assignment::checked(
+                spec,
+                &parse_scalar(raw),
+                &origin,
+                1,
+                name,
+            )?);
         }
     }
     Ok(out)
@@ -284,7 +317,7 @@ pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
         if arg == "--set" {
             let pair = args.get(index + 1).map_or("", String::as_str);
             let (key, value) = parse_pair(pair, arg)?;
-            assign_canonical(cat, &key, value, "CLI:--set", &mut out)?;
+            out.push(assign_canonical(cat, &key, value, "CLI:--set")?);
             index += 2;
             continue;
         }
@@ -318,18 +351,8 @@ pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
                 if matches!(transformed, ParamValue::Unset) {
                     continue;
                 }
-                let coerced = coerce_for(spec, &transformed, &format!("CLI:{arg}"), 1, arg)?;
-                out.push(Assignment {
-                    key: key.clone(),
-                    value: coerced,
-                    origin: format!("CLI:{arg}"),
-                    line: 1,
-                    column: 1,
-                    via: arg.clone(),
-                    deprecated: spec.deprecated,
-                    deprecation_note: spec.deprecation_reason.clone(),
-                    refine_suffix: None,
-                });
+                let origin = format!("CLI:{arg}");
+                out.push(Assignment::checked(spec, &transformed, &origin, 1, arg)?);
             }
             index += consumed;
             continue;
@@ -359,23 +382,15 @@ fn named_assignment(
     if matches!(transformed, ParamValue::Unset) {
         return Ok(None);
     }
-    let coerced = coerce_for(spec, &transformed, &origin, line, key)?;
-    let deprecated = alias.is_some_and(|item| item.deprecated) || spec.deprecated;
-    let note = alias
-        .map(|item| item.deprecation_note.clone())
-        .filter(|note| !note.is_empty())
-        .unwrap_or_else(|| spec.deprecation_reason.clone());
-    Ok(Some(Assignment {
-        key: spec.key.clone(),
-        value: coerced,
-        origin: origin.clone(),
-        line,
-        column: 1,
-        via: format!("[{section}] {key}"),
-        deprecated,
-        deprecation_note: note,
-        refine_suffix: None,
-    }))
+    let mut hit = Assignment::checked(spec, &transformed, &origin, line, key)?;
+    hit.via = named(section, key);
+    if let Some(alias) = alias {
+        hit.deprecated |= alias.deprecated;
+        if !alias.deprecation_note.is_empty() {
+            hit.deprecation_note.clone_from(&alias.deprecation_note);
+        }
+    }
+    Ok(Some(hit))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -390,6 +405,7 @@ fn push_named(
     out: &mut Vec<Assignment>,
 ) -> Result<(), Error> {
     let origin = format!("{path}:{line}");
+    let via = named(section, key);
     let formats: &[&str] = if format == "json" {
         &["json", "toml", "ini", "yaml"]
     } else {
@@ -415,58 +431,24 @@ fn push_named(
             return Ok(());
         }
         if let Some(suffix) = indexed_refine(cat, candidate_format, section, key) {
+            let pending = format!("refine.pending.{suffix}");
             out.push(Assignment {
-                key: format!("refine.pending.{suffix}"),
-                value,
-                origin,
-                line,
-                column: 1,
-                via: format!("[{section}] {key}"),
-                deprecated: false,
-                deprecation_note: String::new(),
                 refine_suffix: Some(suffix.clone()),
+                ..Assignment::plain(&pending, value, &origin, line, &via)
             });
             return Ok(());
         }
     }
-    let canonical = if section.is_empty() {
-        key.to_string()
-    } else {
-        format!("{section}.{key}")
-    };
+    let canonical = join_key(section, key);
     if cat.get(&canonical).is_some() {
-        assign_at(
-            cat,
-            &canonical,
-            value,
-            &origin,
-            line,
-            &format!("[{section}] {key}"),
-            out,
-        )?;
+        out.push(assign_at(cat, &canonical, value, &origin, line, &via)?);
         return Ok(());
     }
     if let Some(extension) = extension_key(section, key) {
-        out.push(Assignment {
-            key: extension,
-            value,
-            origin,
-            line,
-            column: 1,
-            via: format!("[{section}] {key}"),
-            deprecated: false,
-            deprecation_note: String::new(),
-            refine_suffix: None,
-        });
+        out.push(Assignment::plain(&extension, value, &origin, line, &via));
         return Ok(());
     }
-    Err(Error::located(
-        path,
-        line,
-        1,
-        format!("[{section}] {key}"),
-        "unknown parameter",
-    ))
+    Err(unknown(path, line, via))
 }
 
 fn assign_canonical(
@@ -474,13 +456,11 @@ fn assign_canonical(
     key: &str,
     value: ParamValue,
     origin: &str,
-    out: &mut Vec<Assignment>,
-) -> Result<(), Error> {
+) -> Result<Assignment, Error> {
     if cat.get(key).is_some() || is_extension_key(key) {
-        assign_at(cat, key, value, origin, 1, key, out)?;
-        return Ok(());
+        return assign_at(cat, key, value, origin, 1, key);
     }
-    Err(Error::located("CLI", 1, 1, key, "unknown parameter"))
+    Err(unknown("CLI", 1, key))
 }
 
 /// The assignment of a value to a canonical key, with the checks and the messages
@@ -494,21 +474,18 @@ pub fn assign_key(
 ) -> Result<Assignment, Error> {
     let cat = catalog()?;
     let via = match key.rsplit_once('.') {
-        Some((section, name)) => format!("[{section}] {name}"),
-        None => format!("[] {key}"),
+        Some((section, name)) => named(section, name),
+        None => named("", key),
     };
     let known = cat.get(key).is_some() || is_extension_key(key);
     if !known {
-        return Err(Error::located(path, line, 1, via, "unknown parameter"));
+        return Err(unknown(path, line, via));
     }
     let origin = format!("{path}:{line}");
     if value == ParamValue::Unset {
-        return Ok(edit_assignment(key, value, origin, line, via));
+        return Ok(Assignment::plain(key, value, &origin, line, &via));
     }
-    let mut hits = Vec::new();
-    assign_at(cat, key, value, &origin, line, &via, &mut hits)?;
-    hits.pop()
-        .ok_or_else(|| Error::message(format!("missing spec {key}")))
+    assign_at(cat, key, value, &origin, line, &via)
 }
 
 /// The assignment that [`crate::apply_edit`] makes for `origin`.
@@ -518,33 +495,8 @@ pub(crate) fn assign_edit(key: &str, value: ParamValue, origin: &str) -> Result<
         Some(spec) if value != ParamValue::Unset => coerce_for(spec, &value, &path, 0, key)?,
         _ => value,
     };
-    Ok(edit_assignment(
-        key,
-        value,
-        path,
-        0,
-        format!("ParamEdit {origin}"),
-    ))
-}
-
-fn edit_assignment(
-    key: &str,
-    value: ParamValue,
-    origin: String,
-    line: u32,
-    via: String,
-) -> Assignment {
-    Assignment {
-        key: key.to_string(),
-        value,
-        origin,
-        line,
-        column: 1,
-        via,
-        deprecated: false,
-        deprecation_note: String::new(),
-        refine_suffix: None,
-    }
+    let via = format!("ParamEdit {origin}");
+    Ok(Assignment::plain(key, value, &path, 0, &via))
 }
 
 fn assign_at(
@@ -554,38 +506,12 @@ fn assign_at(
     origin: &str,
     line: u32,
     via: &str,
-    out: &mut Vec<Assignment>,
-) -> Result<(), Error> {
-    if let Some(spec) = cat.get(key) {
-        let coerced = coerce_for(spec, &value, origin, line, via)?;
-        out.push(Assignment {
-            key: key.to_string(),
-            value: coerced,
-            origin: origin.to_string(),
-            line,
-            column: 1,
-            via: via.to_string(),
-            deprecated: spec.deprecated,
-            deprecation_note: spec.deprecation_reason.clone(),
-            refine_suffix: None,
-        });
-        return Ok(());
+) -> Result<Assignment, Error> {
+    match cat.get(key) {
+        Some(spec) => Assignment::checked(spec, &value, origin, line, via),
+        None if is_extension_key(key) => Ok(Assignment::plain(key, value, origin, line, via)),
+        None => Err(unknown(origin, line, key)),
     }
-    if is_extension_key(key) {
-        out.push(Assignment {
-            key: key.to_string(),
-            value,
-            origin: origin.to_string(),
-            line,
-            column: 1,
-            via: via.to_string(),
-            deprecated: false,
-            deprecation_note: String::new(),
-            refine_suffix: None,
-        });
-        return Ok(());
-    }
-    Err(Error::located(origin, line, 1, key, "unknown parameter"))
 }
 
 fn extension_key(section: &str, key: &str) -> Option<String> {
@@ -662,14 +588,21 @@ fn apply_flag_transform(
     }
 }
 
-fn spring_kind_flag(value: ParamValue, kind: &str) -> Result<ParamValue, Error> {
+/// A flag in place of a name: `on` for true and `off` for false, or no value at all
+/// where `off` is missing. A text is the name itself. `what` begins the refusal of
+/// every other value.
+fn flag_name(
+    value: ParamValue,
+    on: &str,
+    off: Option<&str>,
+    what: &str,
+) -> Result<ParamValue, Error> {
+    let name = |name: &str| ParamValue::Text(name.to_string());
     match value {
-        ParamValue::Bool(true) => Ok(ParamValue::Text(kind.to_string())),
-        ParamValue::Bool(false) => Ok(ParamValue::Text("uniform".to_string())),
+        ParamValue::Bool(true) => Ok(name(on)),
+        ParamValue::Bool(false) => Ok(off.map_or(ParamValue::Unset, name)),
         ParamValue::Text(text) => Ok(ParamValue::Text(text)),
-        other => Err(Error::message(format!(
-            "spring kind flag must be boolean or a spring kind, not {other}"
-        ))),
+        other => Err(Error::message(format!("{what}, not {other}"))),
     }
 }
 
@@ -711,11 +644,30 @@ pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Erro
     if name == "eon_potential_selection" {
         return eon_potential_selection(value);
     }
-    if name == "bool_to_spring_energy_weighted" {
-        return spring_kind_flag(value, "energyWeighted");
-    }
-    if name == "bool_to_spring_onsager" {
-        return spring_kind_flag(value, "onsagerMachlup");
+    let kind = "spring kind flag must be boolean or a spring kind";
+    let flag = match name {
+        "bool_to_spring_energy_weighted" => Some(("energyWeighted", Some("uniform"), kind)),
+        "bool_to_spring_onsager" => Some(("onsagerMachlup", Some("uniform"), kind)),
+        "bool_to_geometric_spring" => Some((
+            "geometric",
+            Some("uniform"),
+            "geometric_spring must be boolean or spring kind",
+        )),
+        "bool_to_path_init_idpp" => {
+            Some(("idpp", None, "idpp must be boolean or path init method"))
+        }
+        "bool_to_path_init_sidpp" => {
+            Some(("sidpp", None, "sidpp must be boolean or path init method"))
+        }
+        "bool_to_torch_determinism" => Some((
+            "deterministic",
+            Some("fast"),
+            "torch_determinism_strict must be boolean or determinism mode",
+        )),
+        _ => None,
+    };
+    if let Some((on, off, what)) = flag {
+        return flag_name(value, on, off, what);
     }
     if name == "all_as_empty_int_list" {
         return match value {
@@ -723,46 +675,6 @@ pub fn apply_transform(name: &str, value: ParamValue) -> Result<ParamValue, Erro
                 Ok(ParamValue::IntList(Vec::new()))
             }
             other => Ok(other),
-        };
-    }
-    if name == "bool_to_geometric_spring" {
-        return match value {
-            ParamValue::Bool(true) => Ok(ParamValue::Text("geometric".to_string())),
-            ParamValue::Bool(false) => Ok(ParamValue::Text("uniform".to_string())),
-            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
-            other => Err(Error::message(format!(
-                "geometric_spring must be boolean or spring kind, not {other}"
-            ))),
-        };
-    }
-    if name == "bool_to_path_init_idpp" {
-        return match value {
-            ParamValue::Bool(true) => Ok(ParamValue::Text("idpp".to_string())),
-            ParamValue::Bool(false) => Ok(ParamValue::Unset),
-            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
-            other => Err(Error::message(format!(
-                "idpp must be boolean or path init method, not {other}"
-            ))),
-        };
-    }
-    if name == "bool_to_path_init_sidpp" {
-        return match value {
-            ParamValue::Bool(true) => Ok(ParamValue::Text("sidpp".to_string())),
-            ParamValue::Bool(false) => Ok(ParamValue::Unset),
-            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
-            other => Err(Error::message(format!(
-                "sidpp must be boolean or path init method, not {other}"
-            ))),
-        };
-    }
-    if name == "bool_to_torch_determinism" {
-        return match value {
-            ParamValue::Bool(true) => Ok(ParamValue::Text("deterministic".to_string())),
-            ParamValue::Bool(false) => Ok(ParamValue::Text("fast".to_string())),
-            ParamValue::Text(text) => Ok(ParamValue::Text(text)),
-            other => Err(Error::message(format!(
-                "torch_determinism_strict must be boolean or determinism mode, not {other}"
-            ))),
         };
     }
     if name == "negative_as_unset" {
@@ -1003,158 +915,116 @@ fn parse_scalar(raw: &str) -> ParamValue {
     ParamValue::Text(trimmed.to_string())
 }
 
-fn walk_toml(
-    value: &Toml,
-    section: &str,
-    text: &str,
-    path: &str,
-    cat: &Catalog,
-    out: &mut Vec<Assignment>,
-) -> Result<(), Error> {
-    let Toml::Table(table) = value else {
-        return Ok(());
-    };
-    for (key, child) in table {
-        match child {
-            Toml::Table(_) => {
-                let next = if section.is_empty() {
-                    key.clone()
-                } else {
-                    format!("{section}.{key}")
-                };
-                walk_toml(child, &next, text, path, cat, out)?;
-            }
-            _ => {
-                let parsed = toml_scalar(child);
-                let line = line_of_key(text, key);
-                push_named(cat, "toml", section, key, parsed, path, line, out)?;
-            }
-        }
-    }
-    Ok(())
+/// A value of a document that nests tables, as TOML and JSON do.
+trait Node: Display + Sized {
+    const FORMAT: &'static str;
+
+    /// The members of a table, or nothing for another value.
+    fn members(&self) -> Option<impl Iterator<Item = (&String, &Self)>>;
+
+    /// The items of an array, or nothing for another value.
+    fn items(&self) -> Option<&[Self]>;
+
+    /// A truth value, a number or a text, or nothing for another value.
+    fn leaf(&self) -> Option<ParamValue>;
 }
 
-fn walk_json(
-    value: &Json,
+impl Node for Toml {
+    const FORMAT: &'static str = "toml";
+
+    fn members(&self) -> Option<impl Iterator<Item = (&String, &Self)>> {
+        self.as_table().map(|table| table.iter())
+    }
+
+    fn items(&self) -> Option<&[Self]> {
+        self.as_array().map(Vec::as_slice)
+    }
+
+    fn leaf(&self) -> Option<ParamValue> {
+        Some(match self {
+            Self::Boolean(bit) => ParamValue::Bool(*bit),
+            Self::Integer(number) => ParamValue::Int(*number),
+            Self::Float(number) => ParamValue::Float(*number),
+            Self::String(text) => ParamValue::Text(text.clone()),
+            Self::Datetime(_) | Self::Array(_) | Self::Table(_) => return None,
+        })
+    }
+}
+
+impl Node for Json {
+    const FORMAT: &'static str = "json";
+
+    fn members(&self) -> Option<impl Iterator<Item = (&String, &Self)>> {
+        self.as_object().map(|map| map.iter())
+    }
+
+    fn items(&self) -> Option<&[Self]> {
+        self.as_array().map(Vec::as_slice)
+    }
+
+    fn leaf(&self) -> Option<ParamValue> {
+        Some(match self {
+            Self::Bool(bit) => ParamValue::Bool(*bit),
+            Self::Number(number) => match number.as_i64() {
+                Some(integer) => ParamValue::Int(integer),
+                None => ParamValue::Float(number.as_f64()?),
+            },
+            Self::String(text) => ParamValue::Text(text.clone()),
+            Self::Null | Self::Array(_) | Self::Object(_) => return None,
+        })
+    }
+}
+
+/// Collects the assignments of a document. The names of nested tables make the section.
+fn walk<N: Node>(
+    node: &N,
     section: &str,
     text: &str,
     path: &str,
     cat: &Catalog,
     out: &mut Vec<Assignment>,
 ) -> Result<(), Error> {
-    let Json::Object(map) = value else {
-        return Ok(());
-    };
-    for (key, child) in map {
-        if child.is_object() {
-            let next = if section.is_empty() {
-                key.clone()
-            } else {
-                format!("{section}.{key}")
-            };
-            walk_json(child, &next, text, path, cat, out)?;
+    for (key, child) in node.members().into_iter().flatten() {
+        if child.members().is_some() {
+            walk(child, &join_key(section, key), text, path, cat, out)?;
         } else {
-            push_named(
-                cat,
-                "json",
-                section,
-                key,
-                json_scalar(child),
-                path,
-                line_of_key(text, key),
-                out,
-            )?;
+            let line = line_of_key(text, key);
+            push_named(cat, N::FORMAT, section, key, scalar(child), path, line, out)?;
         }
     }
     Ok(())
 }
 
-fn toml_scalar(value: &Toml) -> ParamValue {
-    match value {
-        Toml::Boolean(bit) => ParamValue::Bool(*bit),
-        Toml::Integer(number) => ParamValue::Int(*number),
-        Toml::Float(number) => ParamValue::Float(*number),
-        Toml::String(text) => ParamValue::Text(text.clone()),
-        Toml::Array(items) => toml_array(items),
-        other => ParamValue::Text(other.to_string()),
-    }
+/// The value of a parameter. What has no type of its own keeps the text of the document.
+fn scalar<N: Node>(node: &N) -> ParamValue {
+    node.leaf()
+        .or_else(|| node.items().and_then(list))
+        .unwrap_or_else(|| ParamValue::Text(node.to_string()))
 }
 
-fn toml_array(items: &[Toml]) -> ParamValue {
-    if items.iter().all(|item| matches!(item, Toml::Integer(_))) {
-        return ParamValue::IntList(
-            items
-                .iter()
-                .filter_map(|item| match item {
-                    Toml::Integer(number) => Some(*number),
-                    _ => None,
-                })
-                .collect(),
-        );
+/// The items as one list, if all of them are whole numbers, numbers or texts.
+fn list<N: Node>(items: &[N]) -> Option<ParamValue> {
+    let leaves: Vec<ParamValue> = items.iter().map(N::leaf).collect::<Option<_>>()?;
+    let whole = leaves.iter().map(|leaf| match leaf {
+        ParamValue::Int(number) => Some(*number),
+        _ => None,
+    });
+    if let Some(numbers) = whole.collect() {
+        return Some(ParamValue::IntList(numbers));
     }
-    if items
-        .iter()
-        .all(|item| matches!(item, Toml::Float(_) | Toml::Integer(_)))
-    {
-        return ParamValue::FloatList(
-            items
-                .iter()
-                .filter_map(|item| match item {
-                    Toml::Float(number) => Some(*number),
-                    Toml::Integer(number) => Some(*number as f64),
-                    _ => None,
-                })
-                .collect(),
-        );
+    let real = leaves.iter().map(|leaf| match leaf {
+        ParamValue::Int(number) => Some(*number as f64),
+        ParamValue::Float(number) => Some(*number),
+        _ => None,
+    });
+    if let Some(numbers) = real.collect() {
+        return Some(ParamValue::FloatList(numbers));
     }
-    if items.iter().all(|item| matches!(item, Toml::String(_))) {
-        return ParamValue::TextList(
-            items
-                .iter()
-                .filter_map(|item| match item {
-                    Toml::String(text) => Some(text.clone()),
-                    _ => None,
-                })
-                .collect(),
-        );
-    }
-    ParamValue::Text(Toml::Array(items.to_vec()).to_string())
-}
-
-fn json_scalar(value: &Json) -> ParamValue {
-    match value {
-        Json::Bool(bit) => ParamValue::Bool(*bit),
-        Json::Number(number) => {
-            if let Some(integer) = number.as_i64() {
-                ParamValue::Int(integer)
-            } else if let Some(float) = number.as_f64() {
-                ParamValue::Float(float)
-            } else {
-                ParamValue::Text(number.to_string())
-            }
-        }
-        Json::String(text) => ParamValue::Text(text.clone()),
-        Json::Array(items) => json_array(items),
-        other => ParamValue::Text(other.to_string()),
-    }
-}
-
-fn json_array(items: &[Json]) -> ParamValue {
-    if items.iter().all(|item| item.is_i64()) {
-        return ParamValue::IntList(items.iter().filter_map(Json::as_i64).collect());
-    }
-    if items.iter().all(|item| item.is_number()) {
-        return ParamValue::FloatList(items.iter().filter_map(Json::as_f64).collect());
-    }
-    if items.iter().all(|item| item.is_string()) {
-        return ParamValue::TextList(
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(ToOwned::to_owned))
-                .collect(),
-        );
-    }
-    ParamValue::Text(Json::Array(items.to_vec()).to_string())
+    let texts = leaves.into_iter().map(|leaf| match leaf {
+        ParamValue::Text(text) => Some(text),
+        _ => None,
+    });
+    texts.collect::<Option<_>>().map(ParamValue::TextList)
 }
 
 fn line_of_key(text: &str, key: &str) -> u32 {
