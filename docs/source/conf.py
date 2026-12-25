@@ -15,13 +15,15 @@ intersphinx_mapping = {
 }
 
 html_theme_options = {"accent_color": "amber", "color_mode": "dark"}
+meerkat_api_pages = {"api": "target/doc"}
 meerkat_nav_links = [
     {
         "title": "API",
         "children": [
             {
                 "title": "Rust API (rustdoc)",
-                "url": "https://rgconf.rgoswami.me/api/rgconf/",
+                "url": "api/rgconf/index.html",
+                "resource": True,
                 "summary": "Generated rustdoc for rgconf and capnp-wire modules",
             },
             {
