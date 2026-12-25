@@ -61,27 +61,59 @@ def _encode_c_str(value: str, what: str) -> bytes:
     return raw
 
 
-def _raise_abi_error(lib, out, fallback: str) -> None:
-    lib.rgconf_last_error.restype = ctypes.c_char_p
-    err = lib.rgconf_last_error()
-    message = err.decode() if err else fallback
-    if out:
-        lib.rgconf_free(out)
-    raise ValueError(message)
-
-
-def abi_version() -> int:
-    try:
-        from rgconf._core import abi_version as native
-    except ImportError:
-        pass
-    else:
-        return native()
+def _c_abi():
     lib = _load_c_abi()
     if lib is None:
         raise RuntimeError("neither rgconf._core nor librgconf_c_abi is available")
     lib.rgconf_abi_version.restype = ctypes.c_uint32
-    return int(lib.rgconf_abi_version())
+    lib.rgconf_last_error.restype = ctypes.c_char_p
+    lib.rgconf_free.argtypes = [ctypes.c_char_p]
+    return lib
+
+
+def _call_c_abi(function: str, words: dict[str, str], argv: list[str] | None) -> str:
+    """Call ``rgconf_<function>`` of the C ABI and return the text that it writes."""
+    args = [ctypes.c_char_p(_encode_c_str(word, what)) for what, word in words.items()]
+    if argv is not None:
+        flags = [_encode_c_str(flag, "argv") for flag in argv]
+        args += [ctypes.c_int(len(flags)), (ctypes.c_char_p * len(flags))(*flags)]
+    lib = _c_abi()
+    out = ctypes.c_char_p()
+    code = getattr(lib, "rgconf_" + function)(*args, ctypes.byref(out))
+    try:
+        if code != 0 or not out:
+            err = lib.rgconf_last_error()
+            raise ValueError(err.decode() if err else f"{function} failed")
+        return out.value.decode()
+    finally:
+        if out:
+            lib.rgconf_free(out)
+
+
+def _call(function: str, argv: list[str] | None = None, **words: str) -> str:
+    """The text of a function that the extension and the C ABI both have.
+
+    The words are in the order of the C ABI, where the flags follow them.
+    """
+    try:
+        from rgconf import _core
+    except ImportError:
+        return _call_c_abi(function, words, argv)
+    flags = {} if argv is None else {"argv": argv}
+    return getattr(_core, function)(**words, **flags)
+
+
+def _resolve(function: str, profile: str, text: str, path: str, argv: list[str] | None = None) -> str:
+    cite("rgconf_software")
+    return _call(function, argv, profile=profile, text=text, path=path)
+
+
+def abi_version() -> int:
+    try:
+        from rgconf import _core
+    except ImportError:
+        return _c_abi().rgconf_abi_version()
+    return _core.abi_version()
 
 
 def resolve_ini(profile: str, text: str, path: str = "stdin.ini") -> str:
@@ -123,48 +155,9 @@ def resolve_toml_with_cli(
     path: str = "stdin.toml",
 ) -> dict:
     """Return detailed TOML resolution layered with CLI flag overrides."""
-    cite("rgconf_software")
     if isinstance(argv, (str, bytes)):
         raise TypeError("argv must be a list or tuple of str")
-    args_list = list(argv)
-    encoded_args = [_encode_c_str(arg, "argv") for arg in args_list]
-    try:
-        from rgconf import _core
-    except ImportError:
-        pass
-    else:
-        return json.loads(_core.resolve_toml_with_cli_json(profile, text, args_list, path))
-    lib = _load_c_abi()
-    if lib is None:
-        raise RuntimeError("neither rgconf._core nor librgconf_c_abi is available")
-    c_argv_type = ctypes.c_char_p * len(encoded_args)
-    c_argv = c_argv_type(*encoded_args)
-    lib.rgconf_resolve_toml_with_cli_json.argtypes = [
-        ctypes.c_char_p,
-        ctypes.c_char_p,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.POINTER(ctypes.c_char_p),
-        ctypes.POINTER(ctypes.c_char_p),
-    ]
-    lib.rgconf_resolve_toml_with_cli_json.restype = ctypes.c_int
-    lib.rgconf_free.argtypes = [ctypes.c_char_p]
-    out = ctypes.c_char_p()
-    code = lib.rgconf_resolve_toml_with_cli_json(
-        _encode_c_str(profile, "profile"),
-        _encode_c_str(text, "text"),
-        _encode_c_str(path, "path"),
-        len(encoded_args),
-        c_argv if encoded_args else None,
-        ctypes.byref(out),
-    )
-    if code != 0 or not out:
-        _raise_abi_error(lib, out, "resolve_toml_with_cli failed")
-    try:
-        return json.loads(out.value.decode())
-    finally:
-        if out:
-            lib.rgconf_free(out)
+    return json.loads(_resolve("resolve_toml_with_cli_json", profile, text, path, list(argv)))
 
 
 def resolve_json_fields(profile: str, text: str, path: str = "stdin.json") -> dict:
@@ -172,95 +165,16 @@ def resolve_json_fields(profile: str, text: str, path: str = "stdin.json") -> di
     return json.loads(_resolve("resolve_json_fields_json", profile, text, path))
 
 
-def catalog() -> dict:
-    """Return the complete schema-derived parameter catalog."""
-    try:
-        from rgconf import _core
-    except ImportError:
-        pass
-    else:
-        return json.loads(_core.catalog_json())
-    lib = _load_c_abi()
-    if lib is None:
-        raise RuntimeError("neither rgconf._core nor librgconf_c_abi is available")
-    lib.rgconf_catalog_json.argtypes = [ctypes.POINTER(ctypes.c_char_p)]
-    lib.rgconf_catalog_json.restype = ctypes.c_int
-    lib.rgconf_free.argtypes = [ctypes.c_char_p]
-    out = ctypes.c_char_p()
-    code = lib.rgconf_catalog_json(ctypes.byref(out))
-    if code != 0 or not out:
-        _raise_abi_error(lib, out, "catalog failed")
-    try:
-        return json.loads(out.value.decode())
-    finally:
-        if out:
-            lib.rgconf_free(out)
-
-
-def profile_defaults(profile: str) -> dict:
-    """Return resolved default values for a named compatibility profile."""
-    try:
-        from rgconf import _core
-    except ImportError:
-        pass
-    else:
-        return json.loads(_core.profile_defaults_json(profile))
-    lib = _load_c_abi()
-    if lib is None:
-        raise RuntimeError("neither rgconf._core nor librgconf_c_abi is available")
-    lib.rgconf_profile_defaults_json.argtypes = [
-        ctypes.c_char_p,
-        ctypes.POINTER(ctypes.c_char_p),
-    ]
-    lib.rgconf_profile_defaults_json.restype = ctypes.c_int
-    lib.rgconf_free.argtypes = [ctypes.c_char_p]
-    out = ctypes.c_char_p()
-    code = lib.rgconf_profile_defaults_json(_encode_c_str(profile, "profile"), ctypes.byref(out))
-    if code != 0 or not out:
-        _raise_abi_error(lib, out, "profile defaults failed")
-    try:
-        return json.loads(out.value.decode())
-    finally:
-        if out:
-            lib.rgconf_free(out)
-
-
 def resolve_lineb_ini_fields(profile: str, text: str, path: str = "stdin.ini") -> dict:
     """Return typed LI search fields from a host INI, including profile defaults."""
     return json.loads(_resolve("resolve_lineb_ini_fields_json", profile, text, path))
 
 
-def _resolve(function, profile, text, path):
-    cite("rgconf_software")
-    try:
-        from rgconf import _core
-    except ImportError:
-        pass
-    else:
-        return getattr(_core, function)(profile, text, path)
-    lib = _load_c_abi()
-    if lib is None:
-        raise RuntimeError("neither rgconf._core nor librgconf_c_abi is available")
-    native = getattr(lib, "rgconf_" + function)
-    native.argtypes = [
-        ctypes.c_char_p,
-        ctypes.c_char_p,
-        ctypes.c_char_p,
-        ctypes.POINTER(ctypes.c_char_p),
-    ]
-    native.restype = ctypes.c_int
-    lib.rgconf_free.argtypes = [ctypes.c_char_p]
-    out = ctypes.c_char_p()
-    code = native(
-        _encode_c_str(profile, "profile"),
-        _encode_c_str(text, "text"),
-        _encode_c_str(path, "path"),
-        ctypes.byref(out),
-    )
-    if code != 0 or not out:
-        _raise_abi_error(lib, out, "resolve failed")
-    try:
-        return out.value.decode()
-    finally:
-        if out:
-            lib.rgconf_free(out)
+def catalog() -> dict:
+    """Return the complete schema-derived parameter catalog."""
+    return json.loads(_call("catalog_json"))
+
+
+def profile_defaults(profile: str) -> dict:
+    """Return resolved default values for a named compatibility profile."""
+    return json.loads(_call("profile_defaults_json", profile=profile))
