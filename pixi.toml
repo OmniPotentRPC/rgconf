@@ -20,4 +20,4 @@ meerkat-stats = { git = "https://github.com/TurtleTech-ehf/meerkat", rev = "937d
 [feature.docs.tasks]
 parameters = "python3 tools/parameter_reference.py"
 manual = { cmd = "sphinx-build -W --keep-going -n docs/source docs/build", depends-on = ["parameters"] }
-docbld = { cmd = "cargo doc --locked --workspace --no-deps && mkdir -p docs/build/api && cp -R target/doc/. docs/build/api", depends-on = ["manual"] }
+docbld = { cmd = "cargo doc --locked --workspace --exclude rgconf-python --no-deps && mkdir -p docs/build/api && cp -R target/doc/. docs/build/api", depends-on = ["manual"] }
