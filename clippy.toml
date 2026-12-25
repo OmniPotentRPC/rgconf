@@ -1,0 +1,8 @@
+# The rules of CONTRIBUTING.md that Clippy checks.
+disallowed-methods = [
+    { path = "std::option::Option::unwrap_or", reason = "give a missing value a branch of its own" },
+    { path = "std::result::Result::unwrap_or", reason = "give an error a branch of its own" },
+    { path = "std::cmp::Ord::clamp", reason = "refuse a value that is out of bounds" },
+    { path = "f32::clamp", reason = "refuse a value that is out of bounds" },
+    { path = "f64::clamp", reason = "refuse a value that is out of bounds" },
+]

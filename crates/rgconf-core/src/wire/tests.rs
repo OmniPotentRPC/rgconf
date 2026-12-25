@@ -98,7 +98,10 @@ fn another(spec: &ParamSpec) -> ParamValue {
         (ScalarKind::Text, _) if count => text("7"),
         (ScalarKind::Text, ParamValue::Text(value)) => ParamValue::Text(format!("{value}x")),
         (ScalarKind::Enum(names), ParamValue::Text(value)) => {
-            text(names.iter().find(|name| *name != value).unwrap_or(value))
+            match names.iter().find(|name| *name != value) {
+                Some(other) => text(other),
+                None => text(value),
+            }
         }
         (ScalarKind::IntList, _) => ParamValue::IntList(vec![1, 2]),
         (ScalarKind::FloatList, _) => ParamValue::FloatList(vec![1.5, 0.0]),
