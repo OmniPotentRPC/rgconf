@@ -1,9 +1,16 @@
 #+TITLE: Overview
-#+OPTIONS: toc:nil num:nil
+#+OPTIONS: toc:nil num:nil title:nil
 
 #+BEGIN_EXPORT rst
 :orphan:
-#+END_EXPORT
+:nosearch:
 
-This page keeps the address =/home.html= for old links. The manual begins on
-[[file:index.org][its first page]].
+Overview
+========
+
+.. raw:: html
+
+   <meta http-equiv="refresh" content="0; url=index.html">
+
+The manual begins on :doc:`its first page <index>`.
+#+END_EXPORT
