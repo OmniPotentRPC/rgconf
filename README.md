@@ -16,7 +16,7 @@ profiles, INI/TOML/JSON files, environment variables, CLI flags, and runtime
 edits into one validated configuration, and audits snapshots and edits in an
 RFC 9162 transparency log.
 
-The workspace ships four polyglot surfaces from one source:
+The workspace has four interfaces from one source:
 
 - **Rust** (`rgconf`, with optional `capnp-wire` feature compiling all 15 `.capnp` schemas, and `steer` for programs that a user can steer while they run)
 - **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`, `cite`, and as features `archive` and `steer`)
@@ -98,7 +98,8 @@ for citation metadata.
 | `docs/orgmode` | the pages of the manual |
 
 `cargo test --workspace` runs the tests of the library, the program and the C interface.
-[CONTRIBUTING.md](CONTRIBUTING.md) has the other commands, the rules for code and commits, and how a release is made.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the other commands and the rules for code.
+[RELEASING.md](https://github.com/stackhands/.github/blob/main/RELEASING.md) describes a release.
 
 ## License
 

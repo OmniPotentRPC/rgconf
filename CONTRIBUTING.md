@@ -39,14 +39,12 @@ pixi run -e docs docbld
 
 ## Commits and pull requests
 
-1. Branch from `develop`.
-2. Write each message as a [Conventional Commit](https://www.conventionalcommits.org/), such as `fix(input): read a tab in an INI key`.
-3. Describe what a user notices in a file `docs/newsfragments/+NAME.KIND.md`. `KIND` is `added`, `changed`, `deprecated`, `removed`, `fixed` or `security`.
-
-The workflow `policy` checks the size of new files, the workflows, the dependencies in each `Cargo.lock` and the commit messages.
+The [shared guide](https://github.com/stackhands/.github/blob/main/CONTRIBUTING.md) covers branches, commit messages, changelog fragments and the checks of the workflow `policy`.
+A fragment of this project is a file `docs/newsfragments/+NAME.KIND.md`.
+`KIND` is `added`, `changed`, `deprecated`, `removed`, `fixed` or `security`.
 
 ## Releases
 
-A release is a tag `vX.Y.Z` on `main`.
-towncrier collects the files in `docs/newsfragments` into [CHANGELOG.md](CHANGELOG.md).
+A maintainer releases as [RELEASING.md](https://github.com/stackhands/.github/blob/main/RELEASING.md) describes.
 The tag publishes the crates on crates.io and the Python package on PyPI.
+It also makes a GitHub release with the wheels, a bill of materials, checksums and signed statements.
