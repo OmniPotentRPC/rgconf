@@ -3,6 +3,8 @@
 /docs/build
 # The pages come from docs/orgmode.
 /docs/source/**/*.rst
+/docs/source/changelog.md
+/docs/source/CITATION.cff
 **/*.rs.bk
 .pixi
 __pycache__

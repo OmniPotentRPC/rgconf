@@ -5,23 +5,15 @@
 software metadata live in =CITATION.cff= and =codemeta.json= at the root of
 the repository.
 
-* BibTeX
+* Cite this software
 
-#+BEGIN_SRC bibtex
-@software{goswami_rgconf_2026,
-  author       = {Goswami, Rohit},
-  title        = {{rgconf}: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance},
-  version      = {0.8.0},
-  year         = {2026},
-  month        = dec,
-  license      = {MIT},
-  url          = {https://rgconf.rgoswami.me},
-  repository   = {https://github.com/OmniPotentRPC/rgconf}
-}
-#+END_SRC
+#+begin_export rst
+.. ookcite-cite::
+   :cff: CITATION.cff
+#+end_export
 
-=rgconf cite --bibtex= prints this =goswami_rgconf_2026= entry and the
-=rfc9162_ct= entry stored in =citations.toml=.
+=rgconf cite --bibtex= prints the entry =goswami_rgconf_2026= for this software and the
+=rfc9162_ct= entry, both stored in =citations.toml=.
 
 * Packages and repositories
 
@@ -61,19 +53,21 @@ From Python, =rgconf.cite=, =rgconf.get_citations=, and
 =rgconf.write_bibtex= expose the same registry. =RGCONF_NO_CITE=1=
 suppresses the process-exit notice.
 
-#+begin_export rst
-References for an eOn calculation
-----------------------------------
+* References for an eOn calculation
 
 The registry above covers the configuration and its provenance. For a
 saddle search, also cite the method that moved the atoms. Match the
 estimator in the resolved settings to the paper in the
-`eOn bibliography <https://ookcite.turtletech.us/shared/vHUlEf95XzN2>`_.
-The `ethane example <https://chemparseplot.rgoswami.me/tutorials/eon/saddle.html>`_
+[[https://ookcite.turtletech.us/shared/vHUlEf95XzN2][eOn bibliography]].
+The [[https://chemparseplot.rgoswami.me/tutorials/eon/saddle.html][ethane example]]
 shows how a saved configuration and its trajectory go together.
 
-.. raw:: html
+#+begin_export rst
+.. ookcite-collection:: eon
+   :title: Search eOn methods and export BibTeX
+   :group: year
+   :facets: true
 
-   <iframe class="method-references" loading="lazy" title="Search eOn methods and export BibTeX"
-     src="https://ookcite-api.turtletech.us/api/v1/shared/vHUlEf95XzN2/embed?theme=auto&amp;group=year&amp;search=true&amp;bibtex=true&amp;export=true"></iframe>
+.. ookcite-bib:: eon
+   :collapsed: true
 #+end_export

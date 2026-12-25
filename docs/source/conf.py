@@ -1,10 +1,10 @@
 # Copyright 2023--present rgconf developers
 """The manual of rgconf. CITATION.cff and meerkat.toml give what is not here."""
 
-extensions = ["meerkat.sphinx_site"]
+extensions = ["sphinx_ookcite", "meerkat.sphinx_site"]
 copyright = "2023--present rgconf developers"
 
-intersphinx_timeout = 5
+ookcite_collections = {"eon": "vHUlEf95XzN2"}
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
     "rgpot": ("https://rgpot.rgoswami.me", None),
