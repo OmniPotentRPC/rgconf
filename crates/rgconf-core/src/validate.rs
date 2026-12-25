@@ -5,6 +5,7 @@ mod serve;
 
 use crate::catalog::{catalog, Bounds, Catalog, ParamSpec};
 use crate::error::Error;
+use crate::input::origin_path;
 use crate::resolve::{is_selected, Profile, ResolvedField, ValueStatus};
 use crate::value::{ParamValue, ScalarKind};
 use std::collections::BTreeMap;
@@ -270,13 +271,6 @@ fn as_number(value: &ParamValue) -> Option<f64> {
 }
 
 pub(crate) fn located(field: &ResolvedField, message: impl Into<String>) -> Error {
-    let (path, line) = split_origin(&field.origin, field.line);
-    Error::located(path, line, 1, &field.key, message)
-}
-
-fn split_origin(origin: &str, fallback: u32) -> (String, u32) {
-    match origin.rsplit_once(':') {
-        Some((path, line)) => (path.to_string(), line.parse().unwrap_or(fallback)),
-        None => (origin.to_string(), fallback),
-    }
+    let path = origin_path(&field.origin);
+    Error::located(path, field.line, 1, &field.key, message)
 }
