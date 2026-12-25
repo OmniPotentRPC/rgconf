@@ -338,7 +338,8 @@ mod tests {
         assert_eq!(field["value"], 77);
         assert_eq!(field["layer"], "cliFlag");
 
-        let catalog = json(|out| rgconf_catalog_json(out));
+        // A function of the C ABI is no `FnOnce`, so it needs the closure around it.
+        let catalog = json(|out: *mut *mut c_char| rgconf_catalog_json(out));
         assert!(catalog["paramCount"].as_u64().unwrap() > 100);
 
         let defaults = json(|out| rgconf_profile_defaults_json(profile.as_ptr(), out));
