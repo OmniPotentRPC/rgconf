@@ -16,4 +16,4 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: stackhands/.github/.github/workflows/docs-pages.yml@5f32bbaf32c05f02b53ee0672ddd13ac9c021e3d # main
+    uses: stackhands/.github/.github/workflows/docs-pages.yml@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main

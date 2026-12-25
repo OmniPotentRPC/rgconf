@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   tag:
-    uses: stackhands/.github/.github/workflows/release-tag.yml@5f32bbaf32c05f02b53ee0672ddd13ac9c021e3d # main
+    uses: stackhands/.github/.github/workflows/release-tag.yml@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main
 
   crates:
     needs: tag
@@ -23,6 +23,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: stackhands/.github/.github/actions/publish-crates@5f32bbaf32c05f02b53ee0672ddd13ac9c021e3d # main
+      - uses: stackhands/.github/.github/actions/publish-crates@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main
         with:
           crates: rgconf rgconf-c-abi rgconf-cli
