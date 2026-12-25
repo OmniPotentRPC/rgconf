@@ -31,3 +31,24 @@ author = "Rohit Goswami"
 privacy_note = "``rgconf``, ``rgconf-cli``, and ``rgconf-c-abi`` contain **zero** runtime telemetry and never phone home. All figures below come exclusively from public package registries (crates.io, PyPI), GitHub, and cookieless Antics documentation aggregates."
 workflow_path = ".github/workflows/update_stats.yml"
 stats_json_url = "https://rgconf.rgoswami.me/_static/stats.json"
+
+[version]
+files = [
+  "README.md",
+  { path = "README.md", text = 'version = "{minor}", features = ["capnp-wire"]' },
+  "citations.toml",
+  "crates/rgconf-core/src/citations.rs",
+  "python/rgconf/_citations.py",
+  "docs/orgmode/index.org",
+  "docs/orgmode/explanation/architecture.org",
+  { path = "docs/orgmode/explanation/architecture.org", text = 'version = "{minor}", features = ["capnp-wire"]' },
+  "docs/orgmode/howto/deprecation.org",
+  "docs/orgmode/howto/ecosystem-integration.org",
+  { path = "docs/orgmode/howto/ecosystem-integration.org", text = 'version = "{minor}", features = ["capnp-wire"]' },
+  "docs/orgmode/reference/parameters.org",
+  "docs/orgmode/tutorials/getting-started-python-c.org",
+  { path = "docs/orgmode/tutorials/getting-started-rust.org", text = 'rgconf = "{minor}"' },
+  { path = "docs/orgmode/tutorials/getting-started-rust.org", text = 'version = "{minor}", features = ["capnp-wire"]' },
+  "docs/orgmode/tutorials/resolve.org",
+  "docs/source/_static/rgconf-layer-architecture.svg",
+]
