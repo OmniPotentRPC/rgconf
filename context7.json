@@ -3,7 +3,7 @@
   "projectTitle": "rgconf",
   "description": "Cap'n Proto parameter resolution and provenance for OmniPotentRPC.",
   "folders": ["docs/orgmode", "include", "crates/rgconf-core/schema"],
-  "excludeFiles": ["changelog.org", "stats.org"],
+  "excludeFiles": ["stats.org"],
   "rules": [
     "Public config structs are non_exhaustive: build them from Default and the with_* setters.",
     "Records of provenance go through the rfc9162 crates."
