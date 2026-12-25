@@ -1,9 +1,6 @@
 // Copyright 2023--present rgconf developers
 
-use rgconf::{
-    apply_edit, resolve_text, EditOrigin, Error, ParamValue, Profile, Resolution, Resolver,
-    TextFormat, View,
-};
+use rgconf::{edit_defaults, profile_defaults, resolve_text, EditOrigin, Error, TextFormat, View};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
@@ -55,11 +52,6 @@ fn c_args(argc: c_int, argv: *const *const c_char) -> Result<Vec<String>, Error>
     (0..count)
         .map(|index| Ok(c_str(unsafe { *argv.add(index) }, "argv[i]")?.to_string()))
         .collect()
-}
-
-/// The parameters of a profile, before a file or a flag changes them.
-fn defaults(profile: *const c_char) -> Result<Resolution, Error> {
-    Resolver::new(Profile::parse(c_str(profile, "profile")?)?).resolve()
 }
 
 fn export_text(text: String) -> *mut c_char {
@@ -170,7 +162,9 @@ pub extern "C" fn rgconf_profile_defaults_json(
     profile: *const c_char,
     out_text: *mut *mut c_char,
 ) -> c_int {
-    export(out_text, || Ok(defaults(profile)?.show(View::Values)))
+    export(out_text, || {
+        Ok(profile_defaults(c_str(profile, "profile")?)?.show(View::Values))
+    })
 }
 
 /// Runs `body` for a C function: 0 with the text of `body` in `out_text`, or 1 with
@@ -232,17 +226,13 @@ pub extern "C" fn rgconf_apply_edit(
     out_text: *mut *mut c_char,
 ) -> c_int {
     export(out_text, || {
-        let mut resolution = defaults(profile)?;
-        let key = c_str(key, "key")?;
-        let value = ParamValue::Text(c_str(value, "value")?.to_string());
         let origin = match checkpoint {
             0 => EditOrigin::LiveCall,
             1 => EditOrigin::CheckpointRestart,
             _ => return Err(Error::message("checkpoint must be 0 or 1")),
         };
-        let edit = apply_edit(&mut resolution, key, value, origin)?;
-        let actions: Vec<&str> = edit.actions.iter().map(|action| action.name()).collect();
-        Ok(format!("{} {} {}", edit.key, edit.next, actions.join(",")))
+        let (key, value) = (c_str(key, "key")?, c_str(value, "value")?);
+        edit_defaults(c_str(profile, "profile")?, key, value, origin)
     })
 }
 
@@ -338,7 +328,6 @@ mod tests {
         assert_eq!(field["value"], 77);
         assert_eq!(field["layer"], "cliFlag");
 
-        // A function of the C ABI is no `FnOnce`, so it needs the closure around it.
         let catalog = json(|out: *mut *mut c_char| rgconf_catalog_json(out));
         assert!(catalog["paramCount"].as_u64().unwrap() > 100);
 
@@ -353,7 +342,6 @@ mod tests {
         let err = refused(|out| rgconf_resolve_ini(null(), text.as_ptr(), path.as_ptr(), out));
         assert!(err.contains("null"), "{err}");
 
-        // `exported` checks that the call clears the error.
         let profile = c("eonLegacyIni");
         exported(|out| rgconf_resolve_ini(profile.as_ptr(), text.as_ptr(), path.as_ptr(), out));
         rgconf_free(null_mut());

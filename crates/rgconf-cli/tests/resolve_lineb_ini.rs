@@ -76,7 +76,6 @@ molecular = false
     let stdout = resolve(&path);
     for expected in [
         "lineb.resultCache=my-results.db",
-        // Unset opt_tol / perp_tol resolve to eOn 1e-3 (derivedFromUnset).
         "lineb.optTolSqrtEv=0.001",
         "derivedFromUnset",
         "lineb.energyEv=0.5",

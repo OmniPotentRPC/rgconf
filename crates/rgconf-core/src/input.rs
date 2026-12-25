@@ -94,10 +94,10 @@ pub enum TextFormat {
 }
 
 impl TextFormat {
-    /// The assignments in `text`. An empty file has none.
+    /// The assignments in `text`. An empty file has none. A program writes the object of
+    /// [`TextFormat::LinebSections`], so an empty text is an error there.
     pub fn parse(self, text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
         match self {
-            // A program writes the object, so an empty text is a mistake there.
             Self::LinebSections => parse_lineb_sections(text, path),
             _ if text.is_empty() => Ok(Vec::new()),
             Self::Ini => parse_ini(text, path),

@@ -1055,7 +1055,6 @@ impl Scan<'_> {
                     self.bump();
                     return;
                 }
-                // A bracket that nothing opened.
                 Some(b')' | b']') => self.bump(),
                 Some(_) => {}
             }

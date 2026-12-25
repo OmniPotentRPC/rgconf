@@ -29,8 +29,10 @@ __all__ = [
     "resolve_toml_with_cli",
     "resolve_json_fields",
     "resolve_lineb_ini_fields",
+    "resolve_lineb_sections",
     "catalog",
     "profile_defaults",
+    "apply_edit",
     "abi_version",
     "cite",
     "get_citations",
@@ -71,12 +73,16 @@ def _c_abi():
     return lib
 
 
-def _call_c_abi(function: str, words: dict[str, str], argv: list[str] | None) -> str:
+def _call_c_abi(
+    function: str, words: dict[str, str], argv: list[str] | None, checkpoint: bool | None
+) -> str:
     """Call ``rgconf_<function>`` of the C ABI and return the text that it writes."""
     args = [ctypes.c_char_p(_encode_c_str(word, what)) for what, word in words.items()]
     if argv is not None:
         flags = [_encode_c_str(flag, "argv") for flag in argv]
         args += [ctypes.c_int(len(flags)), (ctypes.c_char_p * len(flags))(*flags)]
+    if checkpoint is not None:
+        args.append(ctypes.c_int(checkpoint))
     lib = _c_abi()
     out = ctypes.c_char_p()
     code = getattr(lib, "rgconf_" + function)(*args, ctypes.byref(out))
@@ -90,17 +96,20 @@ def _call_c_abi(function: str, words: dict[str, str], argv: list[str] | None) ->
             lib.rgconf_free(out)
 
 
-def _call(function: str, argv: list[str] | None = None, **words: str) -> str:
+def _call(
+    function: str, argv: list[str] | None = None, checkpoint: bool | None = None, **words: str
+) -> str:
     """The text of a function that the extension and the C ABI both have.
 
-    The words are in the order of the C ABI, where the flags follow them.
+    The words are in the order of the C ABI, where ``argv`` or ``checkpoint`` follows them.
     """
     try:
         from rgconf import _core
     except ImportError:
-        return _call_c_abi(function, words, argv)
-    flags = {} if argv is None else {"argv": argv}
-    return getattr(_core, function)(**words, **flags)
+        return _call_c_abi(function, words, argv, checkpoint)
+    last = {"argv": argv, "checkpoint": checkpoint}
+    last = {name: value for name, value in last.items() if value is not None}
+    return getattr(_core, function)(**words, **last)
 
 
 def _resolve(function: str, profile: str, text: str, path: str, argv: list[str] | None = None) -> str:
@@ -170,6 +179,11 @@ def resolve_lineb_ini_fields(profile: str, text: str, path: str = "stdin.ini") -
     return json.loads(_resolve("resolve_lineb_ini_fields_json", profile, text, path))
 
 
+def resolve_lineb_sections(profile: str, text: str, path: str = "stdin.json") -> dict:
+    """Return typed LI search fields from the JSON sections of a host, with profile defaults."""
+    return json.loads(_resolve("resolve_lineb_sections_json", profile, text, path))
+
+
 def catalog() -> dict:
     """Return the complete schema-derived parameter catalog."""
     return json.loads(_call("catalog_json"))
@@ -178,3 +192,12 @@ def catalog() -> dict:
 def profile_defaults(profile: str) -> dict:
     """Return resolved default values for a named compatibility profile."""
     return json.loads(_call("profile_defaults_json", profile=profile))
+
+
+def apply_edit(profile: str, key: str, value: str, *, checkpoint: bool = False) -> str:
+    """Try one runtime edit on the defaults of a profile.
+
+    Returns the parameter, its new value and the actions that the change needs. A restart
+    from a ``checkpoint`` can change more parameters than a program that runs.
+    """
+    return _call("apply_edit", checkpoint=bool(checkpoint), profile=profile, key=key, value=value)

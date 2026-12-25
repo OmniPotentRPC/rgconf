@@ -65,10 +65,12 @@ pub use config::{
     BandConfig, ClimbingImageConfig, ConvergenceConfig, FireConfig, HandoffConfig, LbfgsConfig,
     OptimizerConfig, RgConf, RuntimeConfig, SpringConfig, UnitSystem,
 };
-pub use edit::{apply_edit, EditAction, EditOrigin, ParamEdit};
+pub use edit::{apply_edit, edit_defaults, EditAction, EditOrigin, ParamEdit};
 pub use error::{Error, Located};
 pub use input::{ConfigLayer, TextFormat};
 pub use provenance::{ProvenanceLog, UPSTREAM_PATCHES};
-pub use resolve::{resolve_text, Profile, Resolution, Resolver, ValueStatus, View};
+pub use resolve::{
+    profile_defaults, resolve_text, Profile, Resolution, Resolver, ValueStatus, View,
+};
 pub use units::{convert, convert_stress, StressSign, Unit};
 pub use value::ParamValue;

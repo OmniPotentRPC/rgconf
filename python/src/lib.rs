@@ -2,20 +2,20 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use rgconf::{resolve_text, Profile, Resolver, TextFormat, View};
+use rgconf::{edit_defaults, profile_defaults, resolve_text, EditOrigin, TextFormat, View};
 
 /// The exception for an input that rgconf refuses.
 fn refused(err: rgconf::Error) -> PyErr {
     PyValueError::new_err(err.to_string())
 }
 
-fn no_nul(what: &str, value: &str) -> PyResult<()> {
-    if value.as_bytes().contains(&0) {
-        return Err(PyValueError::new_err(format!(
+fn no_nul(words: &[(&str, &str)]) -> PyResult<()> {
+    match words.iter().find(|(_, word)| word.contains('\0')) {
+        Some((what, _)) => Err(PyValueError::new_err(format!(
             "{what} contains an interior NUL byte"
-        )));
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn resolved(
@@ -26,11 +26,9 @@ fn resolved(
     argv: &[String],
     view: View,
 ) -> PyResult<String> {
-    for (what, value) in [("profile", profile), ("text", text), ("path", path)] {
-        no_nul(what, value)?;
-    }
+    no_nul(&[("profile", profile), ("text", text), ("path", path)])?;
     for arg in argv {
-        no_nul("argv", arg)?;
+        no_nul(&[("argv", arg)])?;
     }
     let found = resolve_text(profile, format, text, path, argv).map_err(refused)?;
     Ok(found.show(view))
@@ -59,11 +57,20 @@ fn catalog_json() -> PyResult<String> {
 
 #[pyfunction]
 fn profile_defaults_json(profile: &str) -> PyResult<String> {
-    no_nul("profile", profile)?;
-    let found = Profile::parse(profile)
-        .and_then(|profile| Resolver::new(profile).resolve())
-        .map_err(refused)?;
+    no_nul(&[("profile", profile)])?;
+    let found = profile_defaults(profile).map_err(refused)?;
     Ok(found.show(View::Values))
+}
+
+#[pyfunction]
+fn apply_edit(profile: &str, key: &str, value: &str, checkpoint: bool) -> PyResult<String> {
+    no_nul(&[("profile", profile), ("key", key), ("value", value)])?;
+    let origin = if checkpoint {
+        EditOrigin::CheckpointRestart
+    } else {
+        EditOrigin::LiveCall
+    };
+    edit_defaults(profile, key, value, origin).map_err(refused)
 }
 
 /// Defines the module: the functions above, and those that resolve one text, with how it
@@ -87,7 +94,7 @@ macro_rules! module {
 }
 
 module! {
-    [abi_version, resolve_toml_with_cli_json, catalog_json, profile_defaults_json]
+    [abi_version, resolve_toml_with_cli_json, catalog_json, profile_defaults_json, apply_edit]
     resolve_ini: Ini => Lines;
     resolve_ini_fields_json: Ini => Values;
     resolve_ini_detailed_json: Ini => Detailed;
@@ -96,4 +103,5 @@ module! {
     resolve_toml_detailed_json: Toml => Detailed;
     resolve_json_fields_json: Json => Values;
     resolve_lineb_ini_fields_json: LinebIni => LinebValues;
+    resolve_lineb_sections_json: LinebSections => LinebValues;
 }

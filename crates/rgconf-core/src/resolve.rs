@@ -356,6 +356,11 @@ pub fn resolve_text(
     resolver.resolve()
 }
 
+/// The parameters of the profile with this name, before a file or a flag changes them.
+pub fn profile_defaults(profile: &str) -> Result<Resolution, Error> {
+    Resolver::new(Profile::parse(profile)?).resolve()
+}
+
 fn legacy_toml_precedence(
     profile: Profile,
     key: &str,
