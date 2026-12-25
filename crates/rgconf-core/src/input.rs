@@ -149,10 +149,16 @@ fn parse_ini_with_scope(text: &str, path: &str, scoped: bool) -> Result<Vec<Assi
         } else {
             parse_scalar(raw_value)
         };
-        if let Some(names) = &names {
-            lineb_assignment(names, &section, key, value, path, line_no, &mut out)?;
-        } else {
-            push_named(cat, "ini", &section, key, value, path, line_no, &mut out)?;
+        let entry = Entry {
+            section: &section,
+            key,
+            value,
+            path,
+            line: line_no,
+        };
+        match &names {
+            Some(names) => out.extend(lineb_assignment(names, &entry)?),
+            None => out.extend(assignments(cat, "ini", &entry)?),
         }
     }
     Ok(out)
@@ -181,7 +187,14 @@ pub fn parse_lineb_sections(text: &str, path: &str) -> Result<Vec<Assignment>, E
             continue;
         };
         for (key, value) in fields {
-            lineb_assignment(&names, &section, key, scalar(value), path, 1, &mut out)?;
+            let entry = Entry {
+                section: &section,
+                key,
+                value: scalar(value),
+                path,
+                line: 1,
+            };
+            out.extend(lineb_assignment(&names, &entry)?);
         }
     }
     Ok(out)
@@ -237,25 +250,19 @@ fn lineb_names(cat: &Catalog) -> LinebNames<'_> {
     names
 }
 
-fn lineb_assignment(
-    names: &LinebNames,
-    section: &str,
-    key: &str,
-    value: ParamValue,
-    path: &str,
-    line: u32,
-    out: &mut Vec<Assignment>,
-) -> Result<(), Error> {
-    if let Some(&(spec, alias)) =
-        names.get(&(section.to_ascii_lowercase(), key.to_ascii_lowercase()))
-    {
-        if let Some(hit) = named_assignment(spec, alias, value, path, line, section, key)? {
-            out.push(hit);
+/// What a value gives to the LI-NEB and GP parameters. The host owns the other sections.
+fn lineb_assignment(names: &LinebNames, entry: &Entry) -> Result<Option<Assignment>, Error> {
+    let name = (
+        entry.section.to_ascii_lowercase(),
+        entry.key.to_ascii_lowercase(),
+    );
+    match names.get(&name) {
+        Some(&(spec, alias)) => entry.assigned(spec, alias),
+        None if is_lineb_section(entry.section) => {
+            Err(unknown(entry.path, entry.line, entry.name()))
         }
-    } else if is_lineb_section(section) {
-        return Err(unknown(path, line, named(section, key)));
+        None => Ok(None),
     }
-    Ok(())
 }
 
 /// How a message names a key of a section.
@@ -392,90 +399,92 @@ pub fn parse_cli(args: &[String]) -> Result<Vec<Assignment>, Error> {
     Ok(out)
 }
 
-fn named_assignment(
-    spec: &ParamSpec,
-    alias: Option<&Alias>,
+/// A value in a configuration text, with its section, its key and its place there.
+struct Entry<'a> {
+    section: &'a str,
+    key: &'a str,
     value: ParamValue,
-    path: &str,
+    path: &'a str,
     line: u32,
-    section: &str,
-    key: &str,
-) -> Result<Option<Assignment>, Error> {
-    let origin = format!("{path}:{line}");
-    let transformed = match alias {
-        Some(alias) => apply_named_transform(alias, value, path, line, key)?,
-        None => value,
-    };
-    if matches!(transformed, ParamValue::Unset) {
-        return Ok(None);
-    }
-    let mut hit = Assignment::checked(spec, &transformed, &origin, line, key)?;
-    hit.via = named(section, key);
-    if let Some(alias) = alias {
-        hit.deprecated |= alias.deprecated;
-        if !alias.deprecation_note.is_empty() {
-            hit.deprecation_note.clone_from(&alias.deprecation_note);
-        }
-    }
-    Ok(Some(hit))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn push_named(
-    cat: &Catalog,
-    format: &str,
-    section: &str,
-    key: &str,
-    value: ParamValue,
-    path: &str,
-    line: u32,
-    out: &mut Vec<Assignment>,
-) -> Result<(), Error> {
-    let origin = format!("{path}:{line}");
-    let via = named(section, key);
+impl Entry<'_> {
+    fn name(&self) -> String {
+        named(self.section, self.key)
+    }
+
+    fn origin(&self) -> String {
+        format!("{}:{}", self.path, self.line)
+    }
+
+    /// What it gives to a parameter, which the text can call by an `alias`. Nothing if
+    /// the value means that the parameter stays unset.
+    fn assigned(
+        &self,
+        spec: &ParamSpec,
+        alias: Option<&Alias>,
+    ) -> Result<Option<Assignment>, Error> {
+        let mut value = self.value.clone();
+        if let Some(alias) = alias {
+            value = apply_named_transform(alias, value, self.path, self.line, self.key)?;
+        }
+        if value == ParamValue::Unset {
+            return Ok(None);
+        }
+        let mut hit = Assignment::checked(spec, &value, &self.origin(), self.line, self.key)?;
+        hit.via = self.name();
+        if let Some(alias) = alias {
+            hit.deprecated |= alias.deprecated;
+            if !alias.deprecation_note.is_empty() {
+                hit.deprecation_note.clone_from(&alias.deprecation_note);
+            }
+        }
+        Ok(Some(hit))
+    }
+}
+
+/// What a value gives to the parameters that its name in this format stands for.
+fn assignments(cat: &Catalog, format: &str, entry: &Entry) -> Result<Vec<Assignment>, Error> {
+    let &Entry {
+        section, key, line, ..
+    } = entry;
+    let (origin, via) = (entry.origin(), entry.name());
     let formats: &[&str] = if format == "json" {
         &["json", "toml", "ini", "yaml"]
     } else {
         &[format]
     };
-    for &candidate_format in formats {
-        if let Some(hit) = indexed_alias(cat, candidate_format, section, key) {
-            for target in hit.targets {
+    for &format in formats {
+        if let Some(hit) = indexed_alias(cat, format, section, key) {
+            let hits = hit.targets.iter().map(|target| {
                 let spec = cat
                     .get(target)
                     .ok_or_else(|| Error::message(format!("missing spec {target}")))?;
                 let alias = spec.aliases.iter().find(|item| {
-                    item.format == candidate_format
-                        && item.section == hit.section
-                        && item.key == hit.key
+                    item.format == format && item.section == hit.section && item.key == hit.key
                 });
-                if let Some(assignment) =
-                    named_assignment(spec, alias, value.clone(), path, line, section, key)?
-                {
-                    out.push(assignment);
-                }
-            }
-            return Ok(());
-        }
-        if let Some(suffix) = indexed_refine(cat, candidate_format, section, key) {
-            let pending = format!("refine.pending.{suffix}");
-            out.push(Assignment {
-                refine_suffix: Some(suffix.clone()),
-                ..Assignment::plain(&pending, value, &origin, line, &via)
+                entry.assigned(spec, alias)
             });
-            return Ok(());
+            return hits.filter_map(Result::transpose).collect();
+        }
+        if let Some(suffix) = indexed_refine(cat, format, section, key) {
+            let pending = format!("refine.pending.{suffix}");
+            return Ok(vec![Assignment {
+                refine_suffix: Some(suffix.clone()),
+                ..Assignment::plain(&pending, entry.value.clone(), &origin, line, &via)
+            }]);
         }
     }
     let canonical = join_key(section, key);
-    if cat.get(&canonical).is_some() {
-        out.push(assign_at(cat, &canonical, value, &origin, line, &via)?);
-        return Ok(());
-    }
-    if let Some(extension) = extension_key(section, key) {
-        out.push(Assignment::plain(&extension, value, &origin, line, &via));
-        return Ok(());
-    }
-    Err(unknown(path, line, via))
+    let value = entry.value.clone();
+    let hit = if cat.get(&canonical).is_some() {
+        assign_at(cat, &canonical, value, &origin, line, &via)?
+    } else if let Some(extension) = extension_key(section, key) {
+        Assignment::plain(&extension, value, &origin, line, &via)
+    } else {
+        return Err(unknown(entry.path, line, via));
+    };
+    Ok(vec![hit])
 }
 
 fn assign_canonical(
@@ -1015,8 +1024,14 @@ fn walk<N: Node>(
         if child.members().is_some() {
             walk(child, &join_key(section, key), text, path, cat, out)?;
         } else {
-            let line = line_of_key(text, key);
-            push_named(cat, N::FORMAT, section, key, scalar(child), path, line, out)?;
+            let entry = Entry {
+                section,
+                key,
+                value: scalar(child),
+                path,
+                line: line_of_key(text, key),
+            };
+            out.extend(assignments(cat, N::FORMAT, &entry)?);
         }
     }
     Ok(())

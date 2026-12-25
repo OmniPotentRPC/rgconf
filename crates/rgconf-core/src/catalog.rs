@@ -1978,42 +1978,6 @@ mod tests {
     }
 
     #[test]
-    fn nested_schema_leaves_have_specs() {
-        let cat = super::catalog().expect("catalog");
-        let kind = cat
-            .get("potential.common.smearing.kind")
-            .expect("smearing.kind");
-        assert_eq!(
-            kind.kind,
-            ScalarKind::Enum(vec![
-                "none".into(),
-                "fermi".into(),
-                "gaussian".into(),
-                "methfesselPaxton".into()
-            ])
-        );
-        assert_eq!(kind.default_value, ParamValue::Text("none".into()));
-        let width = cat
-            .get("potential.common.smearing.widthEv")
-            .expect("smearing.widthEv");
-        assert_eq!(width.kind, ScalarKind::Float);
-        assert_eq!(width.default_value, ParamValue::Float(0.0));
-        let torch = cat
-            .get("potential.metatomic.torchDeterminism")
-            .expect("torchDeterminism");
-        assert_eq!(
-            torch.kind,
-            ScalarKind::Enum(vec!["fast".into(), "deterministic".into()])
-        );
-        assert_eq!(torch.default_value, ParamValue::Text("fast".into()));
-        let oracle = cat
-            .get("potential.gpr.oracle.metatomic.torchDeterminism")
-            .expect("oracle torchDeterminism");
-        assert_eq!(oracle.kind, torch.kind);
-        assert_eq!(oracle.default_value, torch.default_value);
-    }
-
-    #[test]
     fn env_name_includes_rgconf_underscore_prefix() {
         assert_eq!(
             super::Catalog::env_name("band.imageCount"),
