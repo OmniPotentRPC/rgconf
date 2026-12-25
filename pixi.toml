@@ -15,7 +15,7 @@ python = ">=3.12"
 rust = ">=1.85"
 
 [feature.docs.pypi-dependencies]
-meerkat-stats = { git = "https://github.com/TurtleTech-ehf/meerkat", rev = "2e2bcba", extras = ["site"] }
+meerkat-stats = { git = "https://github.com/TurtleTech-ehf/meerkat", tag = "v0.8.0", extras = ["site"] }
 
 [feature.docs.tasks]
 parameters = "python3 tools/parameter_reference.py"
