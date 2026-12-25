@@ -250,9 +250,44 @@ pub extern "C" fn rgconf_apply_edit(
 mod tests {
     use super::*;
     use std::ffi::CString;
+    use std::ptr::{null, null_mut, without_provenance_mut};
 
     fn c(text: &str) -> CString {
         CString::new(text).expect("ascii")
+    }
+
+    fn read(ptr: *const c_char) -> String {
+        unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn last_error() -> String {
+        read(rgconf_last_error())
+    }
+
+    /// The text of a call that succeeds.
+    fn exported(call: impl FnOnce(*mut *mut c_char) -> c_int) -> String {
+        let mut out = null_mut();
+        let code = call(&mut out);
+        assert_eq!(code, 0, "{}", last_error());
+        assert!(!out.is_null());
+        assert_eq!(last_error(), "");
+        let body = read(out);
+        rgconf_free(out);
+        body
+    }
+
+    /// The reason of a call that fails. It leaves no text, whatever `out` was before.
+    fn refused(call: impl FnOnce(*mut *mut c_char) -> c_int) -> String {
+        let mut out = without_provenance_mut(1);
+        assert_eq!(call(&mut out), 1);
+        assert!(out.is_null());
+        last_error()
+    }
+
+    fn json(call: impl FnOnce(*mut *mut c_char) -> c_int) -> serde_json::Value {
+        serde_json::from_str(&exported(call)).unwrap()
     }
 
     #[test]
@@ -265,19 +300,9 @@ mod tests {
         let profile = c("eonLegacyIni");
         let text = c("[Optimizer]\nconverged_force = 0.03\n");
         let path = c("client.ini");
-        let mut out = std::ptr::null_mut();
-        let code = rgconf_resolve_ini(profile.as_ptr(), text.as_ptr(), path.as_ptr(), &mut out);
-        assert_eq!(
-            code,
-            0,
-            "{}",
-            unsafe { CStr::from_ptr(rgconf_last_error()) }.to_string_lossy()
-        );
-        let body = unsafe { CStr::from_ptr(out) }
-            .to_string_lossy()
-            .into_owned();
+        let body =
+            exported(|out| rgconf_resolve_ini(profile.as_ptr(), text.as_ptr(), path.as_ptr(), out));
         assert!(body.contains("optimizer.convergence.forceToleranceEvPerAngstrom=0.03"));
-        rgconf_free(out);
     }
 
     #[test]
@@ -285,12 +310,9 @@ mod tests {
         let profile = c("rgconfCanonical");
         let key = c("runtime.job");
         let value = c("saddleSearch");
-        let mut out = std::ptr::null_mut();
-        let code = rgconf_apply_edit(profile.as_ptr(), key.as_ptr(), value.as_ptr(), 0, &mut out);
-        assert_eq!(code, 1);
-        let err = unsafe { CStr::from_ptr(rgconf_last_error()) }
-            .to_string_lossy()
-            .into_owned();
+        let err = refused(|out| {
+            rgconf_apply_edit(profile.as_ptr(), key.as_ptr(), value.as_ptr(), 0, out)
+        });
         assert!(err.contains("restartOnly"), "{err}");
     }
 
@@ -299,84 +321,41 @@ mod tests {
         let profile = c("gpridgeLegacyToml");
         let toml = c("[run]\nmax_iterations = 25\n[oracle]\npotential = \"lj\"\n");
         let path = c("gpr.toml");
-        let arg0 = c("--max-iterations");
-        let arg1 = c("77");
-        let argv = [arg0.as_ptr(), arg1.as_ptr()];
-        let mut out = std::ptr::null_mut();
-        let code = rgconf_resolve_toml_with_cli_json(
-            profile.as_ptr(),
-            toml.as_ptr(),
-            path.as_ptr(),
-            argv.len() as c_int,
-            argv.as_ptr(),
-            &mut out,
-        );
-        assert_eq!(
-            code,
-            0,
-            "{}",
-            unsafe { CStr::from_ptr(rgconf_last_error()) }.to_string_lossy()
-        );
-        let body = unsafe { CStr::from_ptr(out) }
-            .to_string_lossy()
-            .into_owned();
-        rgconf_free(out);
-        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let args = [c("--max-iterations"), c("77")];
+        let argv = args.each_ref().map(|arg| arg.as_ptr());
+        let parsed = json(|out| {
+            rgconf_resolve_toml_with_cli_json(
+                profile.as_ptr(),
+                toml.as_ptr(),
+                path.as_ptr(),
+                argv.len() as c_int,
+                argv.as_ptr(),
+                out,
+            )
+        });
         assert_eq!(parsed["profile"], "gpridgeLegacyToml");
-        assert_eq!(
-            parsed["fields"]["band.convergence.maxIterations"]["value"],
-            77
-        );
-        assert_eq!(
-            parsed["fields"]["band.convergence.maxIterations"]["layer"],
-            "cliFlag"
-        );
+        let field = &parsed["fields"]["band.convergence.maxIterations"];
+        assert_eq!(field["value"], 77);
+        assert_eq!(field["layer"], "cliFlag");
 
-        let mut cat_out = std::ptr::null_mut();
-        assert_eq!(rgconf_catalog_json(&mut cat_out), 0);
-        let cat_body = unsafe { CStr::from_ptr(cat_out) }
-            .to_string_lossy()
-            .into_owned();
-        rgconf_free(cat_out);
-        let cat_json: serde_json::Value = serde_json::from_str(&cat_body).unwrap();
-        assert!(cat_json["paramCount"].as_u64().unwrap() > 100);
+        let catalog = json(rgconf_catalog_json);
+        assert!(catalog["paramCount"].as_u64().unwrap() > 100);
 
-        let mut def_out = std::ptr::null_mut();
-        assert_eq!(
-            rgconf_profile_defaults_json(profile.as_ptr(), &mut def_out),
-            0
-        );
-        let def_body = unsafe { CStr::from_ptr(def_out) }
-            .to_string_lossy()
-            .into_owned();
-        rgconf_free(def_out);
-        let def_json: serde_json::Value = serde_json::from_str(&def_body).unwrap();
-        assert_eq!(def_json["band.convergence.maxIterations"], 200);
-    }
-
-    fn last_error() -> String {
-        unsafe { CStr::from_ptr(rgconf_last_error()) }
-            .to_string_lossy()
-            .into_owned()
+        let defaults = json(|out| rgconf_profile_defaults_json(profile.as_ptr(), out));
+        assert_eq!(defaults["band.convergence.maxIterations"], 200);
     }
 
     #[test]
     fn failure_nulls_out_and_success_clears_last_error() {
         let text = c("[Optimizer]\nconverged_force = 0.03\n");
         let path = c("client.ini");
-        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
-        let code = rgconf_resolve_ini(std::ptr::null(), text.as_ptr(), path.as_ptr(), &mut out);
-        assert_eq!(code, 1);
-        assert!(out.is_null());
-        assert!(last_error().contains("null"), "{}", last_error());
+        let err = refused(|out| rgconf_resolve_ini(null(), text.as_ptr(), path.as_ptr(), out));
+        assert!(err.contains("null"), "{err}");
 
+        // `exported` checks that the call clears the error.
         let profile = c("eonLegacyIni");
-        let code = rgconf_resolve_ini(profile.as_ptr(), text.as_ptr(), path.as_ptr(), &mut out);
-        assert_eq!(code, 0, "{}", last_error());
-        assert!(!out.is_null());
-        assert_eq!(last_error(), "");
-        rgconf_free(out);
-        rgconf_free(std::ptr::null_mut());
+        exported(|out| rgconf_resolve_ini(profile.as_ptr(), text.as_ptr(), path.as_ptr(), out));
+        rgconf_free(null_mut());
         assert_eq!(last_error(), "");
     }
 
@@ -385,95 +364,45 @@ mod tests {
         let profile = c("gpridgeLegacyToml");
         let toml = c("");
         let path = c("gpr.toml");
-        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
-        let code = rgconf_resolve_toml_with_cli_json(
-            profile.as_ptr(),
-            toml.as_ptr(),
-            path.as_ptr(),
-            -1,
-            std::ptr::null(),
-            &mut out,
-        );
-        assert_eq!(code, 1);
-        assert!(out.is_null());
-        assert!(last_error().contains("non-negative"), "{}", last_error());
-
-        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
-        let code = rgconf_resolve_toml_with_cli_json(
-            profile.as_ptr(),
-            toml.as_ptr(),
-            path.as_ptr(),
-            1,
-            std::ptr::null(),
-            &mut out,
-        );
-        assert_eq!(code, 1);
-        assert!(out.is_null());
-        assert!(last_error().contains("argv is null"), "{}", last_error());
-
-        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
-        let code = rgconf_resolve_toml_with_cli_json(
-            profile.as_ptr(),
-            toml.as_ptr(),
-            path.as_ptr(),
-            (MAX_CLI_ARGS as c_int) + 1,
-            std::ptr::null(),
-            &mut out,
-        );
-        assert_eq!(code, 1);
-        assert!(out.is_null());
-        assert!(last_error().contains("4096"), "{}", last_error());
-
-        let code = rgconf_resolve_toml_with_cli_json(
-            profile.as_ptr(),
-            toml.as_ptr(),
-            path.as_ptr(),
-            0,
-            std::ptr::null(),
-            &mut out,
-        );
-        assert_eq!(code, 0, "{}", last_error());
-        assert_eq!(last_error(), "");
-        rgconf_free(out);
+        let resolve = |argc, out| {
+            let (profile, toml, path) = (profile.as_ptr(), toml.as_ptr(), path.as_ptr());
+            rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, null(), out)
+        };
+        for (argc, reason) in [
+            (-1, "non-negative"),
+            (1, "argv is null"),
+            (MAX_CLI_ARGS as c_int + 1, "4096"),
+        ] {
+            let err = refused(|out| resolve(argc, out));
+            assert!(err.contains(reason), "{argc}: {err}");
+        }
+        exported(|out| resolve(0, out));
     }
 
     #[test]
     fn checkpoint_is_only_zero_or_one_and_text_tokens_stay_literal() {
         let profile = c("rgconfCanonical");
-        let job = c("runtime.job");
-        let saddle = c("saddleSearch");
-        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
-        let code = rgconf_apply_edit(profile.as_ptr(), job.as_ptr(), saddle.as_ptr(), 2, &mut out);
-        assert_eq!(code, 1);
-        assert!(out.is_null());
-        assert!(last_error().contains("checkpoint"), "{}", last_error());
-
-        let code = rgconf_apply_edit(profile.as_ptr(), job.as_ptr(), saddle.as_ptr(), 1, &mut out);
-        assert_eq!(code, 0, "{}", last_error());
-        let body = unsafe { CStr::from_ptr(out) }
-            .to_string_lossy()
-            .into_owned();
+        let edit = |key: &str, value: &str, checkpoint, out| {
+            let (key, value) = (c(key), c(value));
+            rgconf_apply_edit(
+                profile.as_ptr(),
+                key.as_ptr(),
+                value.as_ptr(),
+                checkpoint,
+                out,
+            )
+        };
+        let err = refused(|out| edit("runtime.job", "saddleSearch", 2, out));
+        assert!(err.contains("checkpoint"), "{err}");
+        let body = exported(|out| edit("runtime.job", "saddleSearch", 1, out));
         assert!(body.contains("runtime.job saddleSearch"), "{body}");
-        rgconf_free(out);
-        assert_eq!(last_error(), "");
-
-        let key = c("runtime.cellText");
-        let value = c("0005");
-        let code = rgconf_apply_edit(profile.as_ptr(), key.as_ptr(), value.as_ptr(), 1, &mut out);
-        assert_eq!(code, 0, "{}", last_error());
-        let body = unsafe { CStr::from_ptr(out) }
-            .to_string_lossy()
-            .into_owned();
+        let body = exported(|out| edit("runtime.cellText", "0005", 1, out));
         assert!(body.contains("runtime.cellText 0005 "), "{body}");
-        rgconf_free(out);
     }
 
     #[test]
     fn export_failure_is_not_success() {
-        let mut out: *mut c_char = std::ptr::without_provenance_mut(1);
-        let code = export_result(Ok(Ok("has\0nul".to_string())), &mut out);
-        assert_eq!(code, 1);
-        assert!(out.is_null());
-        assert!(last_error().contains("export failed"), "{}", last_error());
+        let err = refused(|out| export_result(Ok(Ok("has\0nul".to_string())), out));
+        assert!(err.contains("export failed"), "{err}");
     }
 }

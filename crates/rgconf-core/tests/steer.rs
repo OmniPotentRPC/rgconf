@@ -219,6 +219,20 @@ fn pause_at(step: u64) -> impl FnMut(&mut Steering, &mut Minimization) {
 
 fn undisturbed(_: &mut Steering, _: &mut Minimization) {}
 
+/// A `before` that says when the run is behind a step, and holds it there until `go_on`.
+fn hold_behind(
+    step: u64,
+    arrived: mpsc::Sender<()>,
+    go_on: mpsc::Receiver<()>,
+) -> impl FnMut(&mut Steering, &mut Minimization) {
+    move |_, host| {
+        if host.position() == at_step(step) {
+            arrived.send(()).unwrap();
+            go_on.recv().unwrap();
+        }
+    }
+}
+
 fn coordinates(host: &Minimization) -> Vec<f64> {
     let text = host.text();
     let atoms = text.lines().skip(2);
@@ -616,14 +630,7 @@ fn a_call_can_be_taken_back_while_a_step_takes_long() {
     let (in_a_step, step) = mpsc::channel();
     let (go_on, wait) = mpsc::channel();
     let report = program.steered(
-        move |steering, host| {
-            minimize(steering, host, |_, host| {
-                if host.position() == at_step(2) {
-                    in_a_step.send(()).unwrap();
-                    wait.recv().unwrap();
-                }
-            })
-        },
+        move |steering, host| minimize(steering, host, hold_behind(2, in_a_step, wait)),
         |client| {
             step.recv_timeout(PATIENCE).unwrap();
             // The run is behind its second step, but not at the boundary yet.
@@ -653,14 +660,7 @@ fn a_caller_that_is_gone_does_not_stop_the_run() {
     let (in_a_step, step) = mpsc::channel();
     let (go_on, wait) = mpsc::channel();
     program.steered(
-        move |steering, host| {
-            minimize(steering, host, |_, host| {
-                if host.position() == at_step(2) {
-                    in_a_step.send(()).unwrap();
-                    wait.recv().unwrap();
-                }
-            })
-        },
+        move |steering, host| minimize(steering, host, hold_behind(2, in_a_step, wait)),
         |client| {
             step.recv_timeout(PATIENCE).unwrap();
             directly(async {
