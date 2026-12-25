@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(field["value"], 77);
         assert_eq!(field["layer"], "cliFlag");
 
-        let catalog = json(rgconf_catalog_json);
+        let catalog = json(|out| rgconf_catalog_json(out));
         assert!(catalog["paramCount"].as_u64().unwrap() > 100);
 
         let defaults = json(|out| rgconf_profile_defaults_json(profile.as_ptr(), out));
