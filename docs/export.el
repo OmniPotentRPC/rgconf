@@ -28,7 +28,10 @@
   (package-install 'ox-rst))
 
 (require 'ox-rst)
-(setq org-export-with-toc nil
+;; The default author is the full name of the account that exports, and its line
+;; comes before the `:orphan:' of home.org, which counts only at the top of a page.
+(setq org-export-with-author nil
+      org-export-with-toc nil
       org-export-with-section-numbers nil
       org-export-with-sub-superscripts '{})
 
