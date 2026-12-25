@@ -1,5 +1,6 @@
 // Copyright 2023--present rgconf developers
 
+use crate::redact::{is_secret_key, redact_secret_text, REDACTED};
 use std::fmt;
 
 /// A parameter failure that names the input it came from.
@@ -32,32 +33,15 @@ impl Located {
 
 impl fmt::Display for Located {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if crate::redact::is_secret_key(&self.key) {
-            return write!(
-                f,
-                "{}:{}:{}: {}: {}",
-                self.path,
-                self.line,
-                self.column,
-                self.key,
-                crate::redact::REDACTED
-            );
-        }
-        if crate::redact::text_names_secret(&self.message) {
-            return write!(
-                f,
-                "{}:{}:{}: {}: {}",
-                self.path,
-                self.line,
-                self.column,
-                self.key,
-                crate::redact::redact_secret_text(&self.message)
-            );
-        }
+        let message = if is_secret_key(&self.key) {
+            REDACTED.to_string()
+        } else {
+            redact_secret_text(&self.message)
+        };
         write!(
             f,
-            "{}:{}:{}: {}: {}",
-            self.path, self.line, self.column, self.key, self.message
+            "{}:{}:{}: {}: {message}",
+            self.path, self.line, self.column, self.key
         )
     }
 }
@@ -89,13 +73,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Located(located) => write!(f, "{located}"),
-            Self::Message(text) => {
-                if crate::redact::text_names_secret(text) {
-                    write!(f, "{}", crate::redact::redact_secret_text(text))
-                } else {
-                    write!(f, "{text}")
-                }
-            }
+            Self::Message(text) => f.write_str(&redact_secret_text(text)),
         }
     }
 }

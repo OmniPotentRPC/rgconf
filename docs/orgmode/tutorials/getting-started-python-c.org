@@ -19,8 +19,7 @@ When building from a local checkout, run
 That installs the native PyO3 =_core= extension beside
 =python/rgconf/__init__.py=.
 If =_core= is not compiled, the package falls back to =librgconf_c_abi.so=
-(searched via =RGCONF_C_ABI=, then =target/debug= and =target/release=). A
-nanobind module in =bind/ext.cpp= also wraps the C ABI for C++ Python builds.
+(searched via =RGCONF_C_ABI=, then =target/debug= and =target/release=).
 
 ** Resolve INI, TOML, JSON, and CLI overlays
 

@@ -128,16 +128,18 @@ Compile-time contract: ~RGCONF_ABI_VERSION_MAJOR=0~,
 
 =python/rgconf/__init__.py= prefers the compiled PyO3 extension
 (=rgconf._core=) and falls back transparently to =librgconf_c_abi= via
-=ctypes=. =__all__= exports 15 names. Detailed and catalog helpers parse
+=ctypes=. =__all__= exports 17 names. Detailed and catalog helpers parse
 JSON from =rgconf._core= (or the matching C ABI entry point):
 
 - =resolve_ini_detailed= -> =resolve_ini_detailed_json= / =rgconf_resolve_ini_detailed_json=
 - =resolve_toml_detailed= -> =resolve_toml_detailed_json= / =rgconf_resolve_toml_detailed_json=
 - =resolve_toml_with_cli= -> =resolve_toml_with_cli_json(profile, text, argv, path)= / =rgconf_resolve_toml_with_cli_json(profile, toml, path, argc, argv, out_text)= (Python takes =argv= before =path=)
 - =resolve_lineb_ini_fields= -> =resolve_lineb_ini_fields_json= / =rgconf_resolve_lineb_ini_fields_json=
+- =resolve_lineb_sections= -> =resolve_lineb_sections_json= / =rgconf_resolve_lineb_sections_json=
 - =catalog= -> =catalog_json= / =rgconf_catalog_json=
+- =apply_edit= -> =apply_edit= / =rgconf_apply_edit=
 
-=rgconf_resolve_lineb_sections_json= and =rgconf_apply_edit= stay on the C ABI.
+The functions and their arguments:
 
 - =abi_version() -> int=
 - ~resolve_ini(profile, text, path="stdin.ini") -> str~
@@ -149,8 +151,10 @@ JSON from =rgconf._core= (or the matching C ABI entry point):
 - ~resolve_toml_with_cli(profile, text, argv, path="stdin.toml") -> dict~
 - ~resolve_json_fields(profile, text, path="stdin.json") -> dict~
 - ~resolve_lineb_ini_fields(profile, text, path="stdin.ini") -> dict~
+- ~resolve_lineb_sections(profile, text, path="stdin.json") -> dict~
 - =catalog() -> dict=
 - =profile_defaults(profile) -> dict=
+- ~apply_edit(profile, key, value, *, checkpoint=False) -> str~
 - =cite(key) -> None=
 - ~get_citations(include_always=True) -> list~
 - ~write_bibtex(path, include_always=True) -> Path~

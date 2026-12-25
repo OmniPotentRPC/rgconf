@@ -4,26 +4,26 @@
 
 use crate::args::{keys, log, no_more_options, one_line};
 use rgconf::archive::{hydrate, RunRecord, Verifier};
+use std::error::Error;
 use std::path::Path;
 
 const USAGE: &str = "usage: rgconf archive <verify DIR [--key LINE]... | hydrate DIR>";
 
-pub fn command(mut args: Vec<String>) -> Result<(), String> {
+pub fn command(mut args: Vec<String>) -> Result<(), Box<dyn Error>> {
     let trusted = keys(&mut args)?;
     no_more_options(&args)?;
     match &args[..] {
         [action, dir] if action == "verify" => verify(dir, &trusted),
         [action, dir] if action == "hydrate" && trusted.is_empty() => {
-            let note = hydrate(Path::new(dir)).map_err(|err| err.to_string())?;
-            println!("{}", log(&note));
+            println!("{}", log(&hydrate(Path::new(dir))?));
             Ok(())
         }
         _ => Err(USAGE.into()),
     }
 }
 
-fn verify(dir: &str, trusted: &[Verifier]) -> Result<(), String> {
-    let record = RunRecord::open(dir, trusted).map_err(|err| err.to_string())?;
+fn verify(dir: &str, trusted: &[Verifier]) -> Result<(), Box<dyn Error>> {
+    let record = RunRecord::open(dir, trusted)?;
     println!("run {}", record.run_uuid);
     println!("started {}", record.created_at);
     println!("profile {}", record.profile.name());

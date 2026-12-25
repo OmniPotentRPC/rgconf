@@ -2,6 +2,7 @@
 
 from rgconf import (
     abi_version,
+    apply_edit,
     catalog,
     profile_defaults,
     resolve_ini,
@@ -87,6 +88,24 @@ def test_eon_lineb_resolves_the_selected_potential():
     resolved = resolve_ini("eonLegacyIni", ini)
     assert "potential.arm=morse " in resolved
     assert "lineb.energyEv=-0.55 " in resolved
+
+
+def test_sections_of_a_host_resolve_like_its_ini():
+    from rgconf import resolve_lineb_ini_fields, resolve_lineb_sections
+
+    sections = '{"Lineb": {"search_model": "gpridge"}, "Unrelated": {"key": "1"}}'
+    fields = resolve_lineb_sections("eonLegacyIni", sections)
+    assert fields["lineb.searchModel"] == "gpridge"
+    assert fields == resolve_lineb_ini_fields("eonLegacyIni", "[Lineb]\nsearch_model = gpridge\n")
+
+
+def test_only_a_checkpoint_changes_the_job():
+    import pytest
+
+    change = ("rgconfCanonical", "runtime.job", "saddleSearch")
+    with pytest.raises(ValueError, match="restartOnly"):
+        apply_edit(*change)
+    assert apply_edit(*change, checkpoint=True).startswith("runtime.job saddleSearch ")
 
 
 def test_resolve_toml_with_cli_and_catalog_exports():

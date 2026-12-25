@@ -1,6 +1,7 @@
 // Copyright 2023--present rgconf developers
 
 use crate::error::Error;
+use serde_json::Value as Json;
 use std::fmt;
 
 /// Absolute gap below which two finite parameter numbers agree.
@@ -23,11 +24,7 @@ pub enum ParamValue {
 impl ParamValue {
     pub fn agrees(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Float(left), Self::Float(right)) => {
-                left.is_finite()
-                    && right.is_finite()
-                    && (left - right).abs() <= VALUE_AGREEMENT_ABS_TOLERANCE
-            }
+            (Self::Float(left), Self::Float(right)) => finite_agrees(*left, *right),
             (Self::Float(left), Self::Int(right)) => finite_agrees(*left, *right as f64),
             (Self::Int(left), Self::Float(right)) => finite_agrees(*left as f64, *right),
             (Self::Float(left), Self::Uint(right)) => finite_agrees(*left, *right as f64),
@@ -35,6 +32,21 @@ impl ParamValue {
             (Self::Int(left), Self::Uint(right)) => *left >= 0 && *left as u64 == *right,
             (Self::Uint(left), Self::Int(right)) => *right >= 0 && *left == *right as u64,
             _ => self == other,
+        }
+    }
+
+    /// The value in the type that JSON has for it. `Unset` is null.
+    pub(crate) fn to_json(&self) -> Json {
+        match self {
+            Self::Unset => Json::Null,
+            Self::Bool(value) => Json::from(*value),
+            Self::Int(value) => Json::from(*value),
+            Self::Uint(value) => Json::from(*value),
+            Self::Float(value) => Json::from(*value),
+            Self::Text(value) => Json::from(value.as_str()),
+            Self::IntList(values) => Json::from(values.as_slice()),
+            Self::FloatList(values) => Json::from(values.as_slice()),
+            Self::TextList(values) => Json::from(values.as_slice()),
         }
     }
 

@@ -2,7 +2,7 @@
 
 //! CLI resolution of an INI accepted by eOn `[Lineb]` (904ad4f27).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn rgconf_bin() -> PathBuf {
@@ -13,16 +13,11 @@ fn example_ini() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/lineb.ini")
 }
 
-#[test]
-fn cli_resolve_eon_lineb_ini() {
+/// What `rgconf resolve` prints for an eOn INI.
+fn resolve(ini: &Path) -> String {
     let output = Command::new(rgconf_bin())
-        .args([
-            "resolve",
-            "--profile",
-            "eonLegacyIni",
-            "--ini",
-            example_ini().to_str().expect("utf-8 path"),
-        ])
+        .args(["resolve", "--profile", "eonLegacyIni", "--ini"])
+        .arg(ini)
         .output()
         .expect("spawn rgconf");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -32,40 +27,26 @@ fn cli_resolve_eon_lineb_ini() {
         "rgconf failed: status={} stderr={stderr} stdout={stdout}",
         output.status
     );
-    assert!(stdout.contains("profile eonLegacyIni"), "{stdout}");
-    assert!(
-        stdout.contains("runtime.job=lineb"),
-        "missing job: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.initialPath=neb.con"),
-        "missing initial_path: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.energyEv=0.25"),
-        "missing energy: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.optTolSqrtEv=0.01"),
-        "missing opt_tol: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.perpTolSqrtEv=0.01"),
-        "missing perp_tol: {stdout}"
-    );
-    assert!(stdout.contains("lineb.beads=0"), "missing beads: {stdout}");
-    assert!(
-        stdout.contains("lineb.molecular=false"),
-        "missing molecular: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.maxSteps=400"),
-        "missing max_steps: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.hbar=0.06465415129579072"),
-        "missing hbar: {stdout}"
-    );
+    stdout.into_owned()
+}
+
+#[test]
+fn cli_resolve_eon_lineb_ini() {
+    let stdout = resolve(&example_ini());
+    for expected in [
+        "profile eonLegacyIni",
+        "runtime.job=lineb",
+        "lineb.initialPath=neb.con",
+        "lineb.energyEv=0.25",
+        "lineb.optTolSqrtEv=0.01",
+        "lineb.perpTolSqrtEv=0.01",
+        "lineb.beads=0",
+        "lineb.molecular=false",
+        "lineb.maxSteps=400",
+        "lineb.hbar=0.06465415129579072",
+    ] {
+        assert!(stdout.contains(expected), "missing {expected}: {stdout}");
+    }
     assert!(
         stdout.contains("lineb.boltzmann=0.00008617333262145177")
             || stdout.contains("lineb.boltzmann=8.617333262145177e-5"),
@@ -92,40 +73,15 @@ molecular = false
 ",
     )
     .expect("write minimal ini");
-    let output = Command::new(rgconf_bin())
-        .args([
-            "resolve",
-            "--profile",
-            "eonLegacyIni",
-            "--ini",
-            path.to_str().expect("utf-8 path"),
-        ])
-        .output()
-        .expect("spawn rgconf");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("lineb.resultCache=my-results.db"),
-        "{stdout}"
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        output.status.success(),
-        "rgconf failed: status={} stderr={stderr} stdout={stdout}",
-        output.status
-    );
-    // Unset opt_tol / perp_tol resolve to eOn 1e-3 (derivedFromUnset).
-    assert!(
-        stdout.contains("lineb.optTolSqrtEv=0.001"),
-        "missing derived opt_tol: {stdout}"
-    );
-    assert!(
-        stdout.contains("derivedFromUnset"),
-        "expected derivedFromUnset: {stdout}"
-    );
-    assert!(
-        stdout.contains("lineb.energyEv=0.5"),
-        "missing energy: {stdout}"
-    );
+    let stdout = resolve(&path);
+    for expected in [
+        "lineb.resultCache=my-results.db",
+        "lineb.optTolSqrtEv=0.001",
+        "derivedFromUnset",
+        "lineb.energyEv=0.5",
+    ] {
+        assert!(stdout.contains(expected), "missing {expected}: {stdout}");
+    }
 }
 
 fn tempfile_dir() -> PathBuf {

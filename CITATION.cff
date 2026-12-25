@@ -2,6 +2,9 @@ cff-version: 1.2.0
 title: "rgconf: Layered Cap'n Proto Configuration Single Source of Truth and RFC 9162 Provenance"
 message: "If you use rgconf in your work, please cite it using the metadata below."
 type: software
+abstract: >-
+  Single-source Cap'n Proto configuration schema, 8-layer deterministic resolver,
+  CODATA 2018 units, and RFC 9162 provenance for Rust, C11, and Python.
 authors:
   - family-names: Goswami
     given-names: Rohit

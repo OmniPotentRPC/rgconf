@@ -33,3 +33,21 @@ module-name = "rgconf._core"
 python-source = "."
 features = ["extension-module"]
 include = [{ path = "rust-toolchain.toml", format = "sdist" }]
+
+[tool.cibuildwheel]
+build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-musllinux*"
+test-requires = ["pytest"]
+test-command = "pytest {package}/tests/test_resolve.py -q"
+
+# pip asks rustc for its version and stops it after half a second, so the toolchain of
+# rust-toolchain.toml is in the container before pip runs.
+[tool.cibuildwheel.linux]
+before-all = "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none && cd {package} && $HOME/.cargo/bin/rustup toolchain install"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
+
+# Rust 1.85 builds for macOS 10.12 or newer on Intel processors.
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+inherit.environment = "append"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.12" }

@@ -6,26 +6,13 @@ fn main() {
         use std::env;
         use std::path::PathBuf;
 
-        let schemas = [
-            "schema/common.capnp",
-            "schema/convergence.capnp",
-            "schema/optimizer.capnp",
-            "schema/refine.capnp",
-            "schema/band.capnp",
-            "schema/minmode.capnp",
-            "schema/surrogate.capnp",
-            "schema/potential.capnp",
-            "schema/dynamics.capnp",
-            "schema/rate.capnp",
-            "schema/provenance.capnp",
-            "schema/eon.capnp",
-            "schema/rgconf.capnp",
-            "schema/gpridge.capnp",
-            "schema/descriptor.capnp",
-        ];
-        for s in &schemas {
-            println!("cargo:rerun-if-changed={s}");
-        }
+        println!("cargo:rerun-if-changed=schema");
+        let mut schemas: Vec<PathBuf> = std::fs::read_dir("schema")
+            .expect("rgconf has its schemas in schema/")
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| path.extension().is_some_and(|ext| ext == "capnp"))
+            .collect();
+        schemas.sort();
 
         if env::var_os("CAPNP").is_none() {
             let mut entries: Vec<PathBuf> = env::var_os("PATH")

@@ -3,7 +3,7 @@
 use crate::catalog::{catalog, Catalog, Mutability, ParamSpec};
 use crate::edit::ParamEdit;
 use crate::error::Error;
-use crate::input::{self, Assignment, ConfigLayer};
+use crate::input::{self, Assignment, ConfigLayer, TextFormat};
 use crate::units::gpridge_paper_force_ev_per_angstrom;
 use crate::validate;
 use crate::value::{ParamValue, ScalarKind};
@@ -137,22 +137,30 @@ impl std::fmt::Display for Resolution {
     }
 }
 
-fn param_value_json(value: &ParamValue) -> serde_json::Value {
-    use serde_json::Value;
-    match value {
-        ParamValue::Unset => Value::Null,
-        ParamValue::Bool(v) => Value::from(*v),
-        ParamValue::Int(v) => Value::from(*v),
-        ParamValue::Uint(v) => Value::from(*v),
-        ParamValue::Float(v) => Value::from(*v),
-        ParamValue::Text(v) => Value::from(v.as_str()),
-        ParamValue::IntList(v) => serde_json::json!(v),
-        ParamValue::FloatList(v) => serde_json::json!(v),
-        ParamValue::TextList(v) => serde_json::json!(v),
-    }
+/// What a program outside of Rust gets of a resolution, as one text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    /// Lines of `key=value`, as [`Resolution`] displays itself.
+    Lines,
+    /// [`Resolution::values_json`].
+    Values,
+    /// [`Resolution::detailed_json`].
+    Detailed,
+    /// [`Resolution::lineb_values_json`].
+    LinebValues,
 }
 
 impl Resolution {
+    /// The resolution as the text that `view` names.
+    pub fn show(&self, view: View) -> String {
+        match view {
+            View::Lines => self.to_string(),
+            View::Values => self.values_json().to_string(),
+            View::Detailed => self.detailed_json().to_string(),
+            View::LinebValues => self.lineb_values_json().to_string(),
+        }
+    }
+
     /// Canonical parameters with their resolved scalar and list types.
     pub fn values_json(&self) -> serde_json::Value {
         self.selected_values_json(|_| true)
@@ -164,23 +172,16 @@ impl Resolution {
             .fields
             .iter()
             .map(|(key, field)| {
-                let mutability = match field.mutability {
-                    Mutability::MutableLive => "mutableLive",
-                    Mutability::BetweenStepsWithHook => "betweenStepsWithHook",
-                    Mutability::RestartOnly => "restartOnly",
-                };
-                (
-                    key.clone(),
-                    serde_json::json!({
-                        "value": param_value_json(&field.value),
-                        "status": field.status.name(),
-                        "layer": field.layer.name(),
-                        "origin": field.origin,
-                        "via": field.via,
-                        "unit": field.unit,
-                        "mutability": mutability,
-                    }),
-                )
+                let detail = serde_json::json!({
+                    "value": field.value.to_json(),
+                    "status": field.status.name(),
+                    "layer": field.layer.name(),
+                    "origin": field.origin,
+                    "via": field.via,
+                    "unit": field.unit,
+                    "mutability": field.mutability.name(),
+                });
+                (key.clone(), detail)
             })
             .collect();
         serde_json::json!({
@@ -198,7 +199,7 @@ impl Resolution {
         self.fields
             .iter()
             .filter(|(key, _)| keep(key))
-            .map(|(key, field)| (key.clone(), param_value_json(&field.value)))
+            .map(|(key, field)| (key.clone(), field.value.to_json()))
             .collect::<serde_json::Map<_, _>>()
             .into()
     }
@@ -337,6 +338,27 @@ impl Resolver {
             edits: Vec::new(),
         })
     }
+}
+
+/// Resolves the configuration file of a job below the flags of its command line. The
+/// bindings for C and Python offer nothing else for a text, and `path` names the file
+/// in their messages.
+pub fn resolve_text(
+    profile: &str,
+    format: TextFormat,
+    text: &str,
+    path: &str,
+    args: &[String],
+) -> Result<Resolution, Error> {
+    let mut resolver = Resolver::new(Profile::parse(profile)?);
+    resolver.merge_assignments(ConfigLayer::JobConfigFile, format.parse(text, path)?)?;
+    resolver.merge_args(args)?;
+    resolver.resolve()
+}
+
+/// The parameters of the profile with this name, before a file or a flag changes them.
+pub fn profile_defaults(profile: &str) -> Result<Resolution, Error> {
+    Resolver::new(Profile::parse(profile)?).resolve()
 }
 
 fn legacy_toml_precedence(
