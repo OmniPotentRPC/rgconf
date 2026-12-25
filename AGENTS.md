@@ -892,7 +892,7 @@ Cap'n Proto wire compatibility relies on strict ordinal discipline:
   =hasFoo :Bool= flags on new patch structs; =union { unset @0 :Void; value @1 :T; }=
   makes invalid unset-with-value wire states unrepresentable.
 - *Bump the schema protocol minor* whenever additive wire fields change
-  negotiated capabilities (for example, =potential.capnp= protocol minor 8).
+  negotiated capabilities (for example, =potential.capnp= protocol minor 9).
 
 # howto/archive-a-run.org
 
@@ -1387,7 +1387,7 @@ The active union arm on =PotentialConfig= selects the backend; there is no
 parallel =kind= field. New backends append a new union arm at the next free
 ordinal.
 
-** Protocol minor evolution (minors 3 through 8)
+** Protocol minor evolution (minors 3 through 9)
 
 | Protocol minor | Release | Additive wire changes |
 |----------------+---------+-----------------------|
@@ -1397,6 +1397,7 @@ ordinal.
 | Minor 6 | 0.3.0 | =Capabilities.periodic= (@21, =PeriodicSupport=, default =unknown=). Missing field and explicit =unknown= decode identically. |
 | Minor 7 | 0.4.0 | =PotentialConfig.eamTable= (@33, =EamTableParams=), =PluginPotentialParams.paramsPath=, and =LammpcMdPatch=. |
 | Minor 8 | 0.7.0 | =GprParams.enginePath= (@5) and =GprParams.model= (@6, =GprModelParams=); =GprParams.oracle= may stay unset when =model= is set. |
+| Minor 9 | unreleased | =ForceInput.periodic= (@15), one flag per box row, empty for a system that repeats along all three; =Capabilities.openAxes= (@22, =OpenAxisSupport=, default =unknown=). |
 
 ** One-time 0.1.0 -> 0.2.0 ordinal alignment
 
@@ -1452,7 +1453,7 @@ across 45 domains, 1,151 INI/TOML/JSON aliases, and 386 CLI flags.
 | =gpridge.capnp= | =@0xdb9dd5c47d0cf5a1= | 5 | 4 | Companion =GpridgeConfig=: =GpridgeBandExtensions=, =VibrationalStencil=, =GpridgeRunConfig=, =LegacyDimerWireExtras=, =GpridgeDeprecated= (=gpridge=). |
 | =minmode.capnp= | =@0xd782940f9a21b306= | 25 | 5 | Minimum-mode following, dimer, Lanczos, GPR dimer, ARTn, growing string, IRC, saddle search (=rgsaddle=, =gpridge=, =eOn=). |
 | =optimizer.capnp= | =@0xd782940f9a21b303= | 41 | 12 | L-BFGS, FIRE/FIRE2, CG, QuickMin, SD, ODE12r, RTR, SAMM, preconditioners, line searches, handoff (=rgmin=, =rgsaddle=, =eOn=). |
-| =potential.capnp= | =@0xbd1f89fa17369103= | 133 | 27 | Authoritative potentials RPC & config schema (protocol minor 8): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (=rgpot=, 5 shims). |
+| =potential.capnp= | =@0xbd1f89fa17369103= | 133 | 27 | Authoritative potentials RPC & config schema (protocol minor 9): LJ, Morse, EAM table, CPMD, LAMMPS, NWChem, ORCA, QMCPACK, metatomic, UMA, plugin (=rgpot=, 5 shims). |
 | =provenance.capnp= | =@0xd782940f9a21b309= | 18 | 9 | =ConfigLayer=, =ValueStatus=, provenance records, RFC 9162 log records, the archive of a run (=HydratedRunArchive=), steering (=RuntimeControl=), =ThirdPartyExtension=. |
 | =rate.capnp= | =@0xd782940f9a21b30c= | 94 | 9 | Flux and rate calculators: =PafiConfig=, =BennettChandlerConfig=, =OhTstConfig=, =HyperplaneTiConfig=, =FfsConfig= and patches (=rgflux=). |
 | =refine.capnp= | =@0xd782940f9a21b304= | 13 | 3 | Handoff and refinement triggers: OCI-NEB, MMF/dimer refinement, saddle refinement (=rgsaddle=, =gpridge=, =eOn=). |
@@ -1843,7 +1844,7 @@ and write a field onto their native config struct only when the patch arm is
 Prior to v0.2.0--v0.4.0, =OmniPotentRPC/potentials-schema= and =eon-schema=
 existed as separate repositories with manual diffs across consumers:
 
-- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 8) absorbed
+- =potential.capnp= (=@0xbd1f89fa17369103=, protocol minor 9) absorbed
   =potentials-schema= completely, keeping all wire ordinals intact while
   adding ORCA, QMCPACK, periodic capability classification, and EAM tables.
 - =eon.capnp= (=@0x9e0a4c71d28f5b31=, =RgConf.eonLegacy= @46) plus catalog

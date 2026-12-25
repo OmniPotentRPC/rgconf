@@ -1543,7 +1543,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("neighbors", 11),
     ];
     assert_eq!(capabilities_operation_ordinals(schema), expected);
-    assert!(schema.contains("const protocolMinor :UInt16 = 8;"));
+    assert!(schema.contains("const protocolMinor :UInt16 = 9;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
     ));
@@ -1566,11 +1566,36 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
 fn capabilities_periodic_support_defaults_to_unknown() {
     let schema = include_str!("../schema/potential.capnp");
     assert!(schema.contains("periodic @21 :PeriodicSupport = unknown;"));
-    let start = schema
-        .find("enum PeriodicSupport {")
-        .expect("PeriodicSupport");
-    let body = &schema[start + "enum PeriodicSupport {".len()..];
-    let body = body.split('}').next().expect("PeriodicSupport close");
+    assert_eq!(
+        enum_ordinals(schema, "PeriodicSupport"),
+        [("unknown", 0), ("unsupported", 1), ("supported", 2)]
+    );
+}
+
+/// A server that predates the open axes reads back as `unknown`, so a client
+/// knows that it may ignore `ForceInput.periodic`.
+#[test]
+fn capabilities_open_axes_default_to_unknown() {
+    let schema = include_str!("../schema/potential.capnp");
+    assert!(schema.contains("periodic @15 :List(Bool);"));
+    assert!(schema.contains("openAxes @22 :OpenAxisSupport = unknown;"));
+    assert_eq!(
+        enum_ordinals(schema, "OpenAxisSupport"),
+        [
+            ("unknown", 0),
+            ("unsupported", 1),
+            ("supported", 2),
+            ("simulationBox", 3),
+        ]
+    );
+}
+
+/// The names and ordinals of the enum `name`, in the order of the schema.
+fn enum_ordinals<'a>(schema: &'a str, name: &str) -> Vec<(&'a str, u16)> {
+    let opening = format!("enum {name} {{");
+    let start = schema.find(&opening).expect("enum");
+    let body = &schema[start + opening.len()..];
+    let body = body.split('}').next().expect("enum close");
     let mut ordinals = Vec::new();
     for raw in body.lines() {
         let line = raw.split('#').next().expect("line").trim();
@@ -1587,10 +1612,7 @@ fn capabilities_periodic_support_defaults_to_unknown() {
         let number = ordinal[1..].parse().expect("ordinal number");
         ordinals.push((name, number));
     }
-    assert_eq!(
-        ordinals,
-        [("unknown", 0u16), ("unsupported", 1), ("supported", 2),]
-    );
+    ordinals
 }
 
 /// The neighbour declaration grows at the end: the fields rgpot compiled

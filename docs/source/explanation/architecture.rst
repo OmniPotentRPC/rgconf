@@ -109,7 +109,7 @@ Consolidation of potentials-schema and eon-schema
 Prior to v0.2.0--v0.4.0, ``OmniPotentRPC/potentials-schema`` and ``eon-schema``
 existed as separate repositories with manual diffs across consumers:
 
-- ``potential.capnp`` (``@0xbd1f89fa17369103``, protocol minor 8) absorbed
+- ``potential.capnp`` (``@0xbd1f89fa17369103``, protocol minor 9) absorbed
   ``potentials-schema`` completely, keeping all wire ordinals intact while
   adding ORCA, QMCPACK, periodic capability classification, and EAM tables.
 

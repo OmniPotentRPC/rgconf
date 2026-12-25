@@ -33,7 +33,7 @@ rgconf
      <div class="rgconf-metric-card">
        <div class="rgconf-metric-value">15 schemas</div>
        <div class="rgconf-metric-label">Bundled Cap'n Proto SSoT</div>
-       <div class="rgconf-metric-sub">45 domains; protocol minor 8; zero parallel schema drift</div>
+       <div class="rgconf-metric-sub">45 domains; protocol minor 9; zero parallel schema drift</div>
      </div>
      <div class="rgconf-metric-card">
        <div class="rgconf-metric-value">1,803 keys</div>
@@ -80,7 +80,7 @@ question:
      </a>
      <a class="rgconf-qa-card" href="explanation/architecture.html#potentials-schema-migration">
        <p class="rgconf-qa-q">What happened to potentials-schema and eon-schema?</p>
-       <p class="rgconf-qa-a">Consolidated into <code>potential.capnp</code> + <code>common.capnp</code> (protocol minor 8) and <code>eon.capnp</code> plus catalog aliases. Legacy INI and TOML job files keep loading through profiles.</p>
+       <p class="rgconf-qa-a">Consolidated into <code>potential.capnp</code> + <code>common.capnp</code> (protocol minor 9) and <code>eon.capnp</code> plus catalog aliases. Legacy INI and TOML job files keep loading through profiles.</p>
      </a>
    </div>
 
