@@ -71,7 +71,7 @@ _QUESTIONS = [
     {
         "question": "What happened to potentials-schema and eon-schema?",
         "answer": "OmniPotentRPC/potentials-schema is consolidated into potential.capnp and "
-        "common.capnp at protocol minor 8, and eon-schema is retired into eon.capnp "
+        "common.capnp at protocol minor 9, and eon-schema is retired into eon.capnp "
         "plus INI aliases on RgConf. Existing INI and TOML job files keep loading "
         "through compatibility profiles with explicit deprecation reporting.",
     },

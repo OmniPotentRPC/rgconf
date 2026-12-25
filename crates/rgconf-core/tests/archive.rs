@@ -873,6 +873,8 @@ fn the_message_has_the_canonical_form_of_the_reference_tool() {
     let tool = std::env::var_os("CAPNP").unwrap_or_else(|| "capnp".into());
     let output = Command::new(tool)
         .args(["convert", "binary:canonical"])
+        // capnp warns on stderr when PWD names another directory than its own.
+        .env_remove("PWD")
         .stdin(Stdio::from(fs::File::open(&path).unwrap()))
         .output()
         .unwrap();

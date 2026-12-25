@@ -38,7 +38,7 @@
   <!-- Top SSoT Schema Bar -->
   <rect x="28" y="48" width="904" height="44" rx="10" fill="#1e1b4b" stroke="#4338ca" stroke-width="1.3"/>
   <text x="44" y="67" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#fde68a">
-    BUNDLED CAP'N PROTO SSOT (crates/rgconf-core/schema/*.capnp -- protocol minor 8)
+    BUNDLED CAP'N PROTO SSOT (crates/rgconf-core/schema/*.capnp -- protocol minor 9)
   </text>
   <text x="44" y="83" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#c7d2fe">
     rgconf | common | convergence | optimizer | refine | band | minmode | surrogate | potential | dynamics | rate | provenance | descriptor | gpridge | eon

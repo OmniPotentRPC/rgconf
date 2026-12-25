@@ -1423,7 +1423,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("neighbors", 11),
     ];
     assert_eq!(enum_ordinals(schema, "Operation"), expected);
-    assert!(schema.contains("const protocolMinor :UInt16 = 8;"));
+    assert!(schema.contains("const protocolMinor :UInt16 = 9;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
     ));
@@ -1448,7 +1448,25 @@ fn capabilities_periodic_support_defaults_to_unknown() {
     assert!(schema.contains("periodic @21 :PeriodicSupport = unknown;"));
     assert_eq!(
         enum_ordinals(schema, "PeriodicSupport"),
-        [("unknown", 0u16), ("unsupported", 1), ("supported", 2),]
+        [("unknown", 0), ("unsupported", 1), ("supported", 2)]
+    );
+}
+
+/// A server that predates the open axes reads back as `unknown`, so a client
+/// knows that it may ignore `ForceInput.periodic`.
+#[test]
+fn capabilities_open_axes_default_to_unknown() {
+    let schema = include_str!("../schema/potential.capnp");
+    assert!(schema.contains("periodic @15 :List(Bool);"));
+    assert!(schema.contains("openAxes @22 :OpenAxisSupport = unknown;"));
+    assert_eq!(
+        enum_ordinals(schema, "OpenAxisSupport"),
+        [
+            ("unknown", 0),
+            ("unsupported", 1),
+            ("supported", 2),
+            ("simulationBox", 3),
+        ]
     );
 }
 

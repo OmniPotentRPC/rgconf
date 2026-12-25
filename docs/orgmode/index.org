@@ -25,7 +25,7 @@ Folds schema defaults, compatibility profiles, INI/TOML/JSON files, environment 
 
       **Bundled Cap'n Proto SSoT**
 
-      45 domains; protocol minor 8; zero parallel schema drift
+      45 domains; protocol minor 9; zero parallel schema drift
 
    .. grid-item-card:: 1,803 keys
 
@@ -82,7 +82,7 @@ question:
       :link: potentials-schema-migration
       :link-type: ref
 
-      Consolidated into ``potential.capnp`` + ``common.capnp`` (protocol minor 8) and ``eon.capnp`` plus catalog aliases. Legacy INI and TOML job files keep loading through profiles.
+      Consolidated into ``potential.capnp`` + ``common.capnp`` (protocol minor 9) and ``eon.capnp`` plus catalog aliases. Legacy INI and TOML job files keep loading through profiles.
 #+END_EXPORT
 
 ** Capabilities
