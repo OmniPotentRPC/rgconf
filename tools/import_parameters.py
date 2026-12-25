@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 from pathlib import Path
 
-from fetch_sources import PINS, read_pins, read_tsv
+from fetch_sources import PINS, head, read_pins, read_tsv
 
 ROOT = Path(__file__).resolve().parents[1]
 ANNOTATIONS = Path(__file__).resolve().parent / "parameter_annotations.tsv"
@@ -163,19 +162,11 @@ def load_annotations(path: Path = ANNOTATIONS) -> dict[tuple[str, str, str], tup
 
 def check_pins(layout: dict[str, Path], pins: dict[str, dict[str, str]]) -> None:
     for root in layout.values():
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        ).stdout.strip()
+        found = head(root)
         pin = pins[root.name]["commit"]
-        if head != pin:
+        if found != pin:
             raise SystemExit(
-                f"{root} is at {head or 'no commit'}, but {PINS.name} pins {pin}; "
+                f"{root} is at {found or 'no commit'}, but {PINS.name} pins {pin}; "
                 "run tools/fetch_sources.py or update the pin and re-verify the map"
             )
 

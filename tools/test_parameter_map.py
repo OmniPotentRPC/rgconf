@@ -7,14 +7,13 @@ The citation tests need the upstream trees at their pinned commits. Run
 
 import os
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
 
-import generate_llm_docs
 import import_parameters
-from fetch_sources import read_pins
+import parameter_reference
+from fetch_sources import head, read_pins
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "generated" / "parameter_map.tsv"
@@ -66,8 +65,8 @@ def test_expected_rows_are_present():
         assert item in have, item
 
 
-def test_llm_reference_keeps_quoted_defaults():
-    rendered = generate_llm_docs.parameter_reference()
+def test_the_reference_page_keeps_quoted_defaults():
+    rendered = parameter_reference.render()
     quoted = [row["default"] for row in rows() if '"' in row["default"]]
     assert quoted, "parameter map should keep quoted source defaults"
     for default in quoted:
@@ -140,16 +139,8 @@ def source_root():
     for name, pin in read_pins().items():
         if name in {".", ".."} or Path(name).name != name:
             raise AssertionError(f"unsafe pin name {name!r}")
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=_under(root, name),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        ).stdout.strip()
-        assert head == pin["commit"], f"{name} is at {head or 'no commit'}, not the pinned commit"
+        found = head(_under(root, name))
+        assert found == pin["commit"], f"{name} is at {found or 'no commit'}, not the pinned commit"
     return root
 
 
