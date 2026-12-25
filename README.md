@@ -87,6 +87,19 @@ under `docs/orgmode/` and built with Sphinx + Shibuya) covers:
 See [CHANGELOG.md](CHANGELOG.md) for release notes and [CITATION.cff](CITATION.cff)
 for citation metadata.
 
+## Development
+
+| Folder | What is in it |
+|---|---|
+| `crates/rgconf-core` | the library `rgconf`, with the 15 schemas in `schema/` |
+| `crates/rgconf-cli`, `crates/rgconf-c-abi` | the program `rgconf` and the C interface |
+| `include`, `python` | the C header and the Python package |
+| `generated`, `tools` | the parameter map of the imported sources, and the scripts that write it |
+| `docs/orgmode` | the pages of the manual |
+
+`cargo test --workspace` runs the tests of the library, the program and the C interface.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the other commands, the rules for code and commits, and how a release is made.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
