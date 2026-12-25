@@ -82,7 +82,7 @@ if not get_option('schema_only')
         link_style = 'macho'
         dylib_id = '@rpath/' + so_name
     elif host_machine.system() == 'windows'
-        link_style = 'pe'
+        link_style = 'none'
         if cc.get_argument_syntax() == 'msvc'
             so_name = 'rgconf_c_abi.dll'
             static_name = 'rgconf_c_abi.lib'
@@ -104,18 +104,21 @@ if not get_option('schema_only')
         command: [
             py,
             files('scripts/meson_cargo_build.py'),
-            cargo_prog.full_path(),
-            meson.current_source_dir(),
-            meson.current_build_dir() / 'cargo-target',
-            profile,
-            so_name,
-            static_name,
-            '@OUTPUT0@',
-            '@OUTPUT1@',
-            linker_key,
-            linker,
-            link_style,
-            dylib_id,
+            '--cargo', cargo_prog.full_path(),
+            '--src-root', meson.current_source_dir(),
+            '--package', 'rgconf-c-abi',
+            '--target-dir', meson.current_build_dir() / 'cargo-target',
+            '--respect-cargo-target-dir',
+            '--profile', profile,
+            '--locked', 'always',
+            '--shared-name', so_name,
+            '--out-shared', '@OUTPUT0@',
+            '--static-name', static_name,
+            '--out-static', '@OUTPUT1@',
+            '--linker-env', linker_key,
+            '--linker', linker,
+            '--link-style', link_style,
+            '--install-name', dylib_id,
         ],
         install: true,
         install_dir: get_option('libdir'),
