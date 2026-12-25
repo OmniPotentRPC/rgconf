@@ -11,8 +11,9 @@ use rgconf::catalog::catalog;
 use rgconf::citations::{self, CiteKey};
 use rgconf::provenance::ProvenanceLog;
 use rgconf::redact::is_secret_key;
-use rgconf::{ConfigLayer, Profile, Resolver};
+use rgconf::{ConfigLayer, Profile, Resolver, TextFormat};
 use std::env;
+use std::error::Error;
 use std::fs;
 use std::io::Read;
 use std::process::ExitCode;
@@ -27,7 +28,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<(), String> {
+fn run() -> Result<(), Box<dyn Error>> {
     let mut args = Vec::new();
     for arg in env::args_os().skip(1) {
         match arg.to_str() {
@@ -73,7 +74,7 @@ fn run() -> Result<(), String> {
             cite_export(&args[1..])?;
             false
         }
-        other => return Err(format!("unknown command `{other}`")),
+        other => return Err(format!("unknown command `{other}`").into()),
     };
     if emit_notice {
         citations::emit_citations(None, no_cite);
@@ -83,7 +84,7 @@ fn run() -> Result<(), String> {
 
 /// The commands on archives and running programs. They are features of this program,
 /// because they need the Cap'n Proto compiler for the build.
-fn on_a_run(args: &[String]) -> Result<(), String> {
+fn on_a_run(args: &[String]) -> Result<(), Box<dyn Error>> {
     match args[0].as_str() {
         #[cfg(feature = "archive")]
         "archive" => archive::command(args[1..].to_vec()),
@@ -93,7 +94,8 @@ fn on_a_run(args: &[String]) -> Result<(), String> {
         "steer" => Err("`steer` works on Unix only".into()),
         absent => Err(format!(
             "`{absent}` is not in this build; install rgconf-cli with `--features {absent}`"
-        )),
+        )
+        .into()),
     }
 }
 
@@ -139,9 +141,8 @@ fn cite_export(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn describe(key: &str) -> Result<(), String> {
-    let spec = catalog()
-        .map_err(|err| err.to_string())?
+fn describe(key: &str) -> Result<(), Box<dyn Error>> {
+    let spec = catalog()?
         .get(key)
         .ok_or_else(|| format!("unknown parameter `{key}`"))?;
     println!("{} ({})", spec.key, spec.type_name);
@@ -167,64 +168,42 @@ fn describe(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn resolve(args: &[String], explain: bool) -> Result<(), String> {
+fn resolve(args: &[String], explain: bool) -> Result<(), Box<dyn Error>> {
     let mut profile = Profile::RgconfCanonical;
-    let mut files: Vec<(String, String)> = Vec::new();
+    let mut files = Vec::new();
     let mut overrides = Vec::new();
-    let mut provenance_out: Option<String> = None;
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
+    let mut provenance_out = None;
+    let mut args = args.iter().peekable();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
             "--profile" => {
-                let name = args.get(index + 1).ok_or("--profile needs a name")?;
-                profile = Profile::parse(name).map_err(|err| err.to_string())?;
-                index += 2;
+                profile = Profile::parse(args.next().ok_or("--profile needs a name")?)?;
             }
             "--ini" | "--toml" => {
-                let flag = args[index].clone();
-                let path = args
-                    .get(index + 1)
-                    .ok_or("--ini or --toml needs a path")?
-                    .clone();
-                files.push((flag, path));
-                index += 2;
+                let format = if arg == "--ini" {
+                    TextFormat::Ini
+                } else {
+                    TextFormat::Toml
+                };
+                files.push((format, args.next().ok_or("--ini or --toml needs a path")?));
             }
             "--provenance-out" => {
-                let path = args
-                    .get(index + 1)
-                    .ok_or("--provenance-out needs a path")?
-                    .clone();
-                provenance_out = Some(path);
-                index += 2;
+                provenance_out = Some(args.next().ok_or("--provenance-out needs a path")?);
             }
             flag if flag.starts_with("--lineb-") => {
-                overrides.push(args[index].clone());
-                index += 1;
-                if let Some(value) = args.get(index).filter(|value| !value.starts_with("--")) {
-                    overrides.push(value.clone());
-                    index += 1;
-                }
+                overrides.push(arg.clone());
+                overrides.extend(args.next_if(|value| !value.starts_with("--")).cloned());
             }
-            other => return Err(format!("unknown argument `{other}`")),
+            other => return Err(format!("unknown argument `{other}`").into()),
         }
     }
     let mut resolver = Resolver::new(profile);
-    for (flag, path) in &files {
-        let text = read_text(path)?;
-        if flag == "--ini" {
-            resolver
-                .merge_ini(ConfigLayer::JobConfigFile, &text, path)
-                .map_err(|err| err.to_string())?;
-        } else {
-            resolver
-                .merge_toml(ConfigLayer::JobConfigFile, &text, path)
-                .map_err(|err| err.to_string())?;
-        }
+    for (format, path) in files {
+        let hits = format.parse(&read_text(path)?, path)?;
+        resolver.merge_assignments(ConfigLayer::JobConfigFile, hits)?;
     }
-    resolver
-        .merge_args(&overrides)
-        .map_err(|err| err.to_string())?;
-    let resolution = resolver.resolve().map_err(|err| err.to_string())?;
+    resolver.merge_args(&overrides)?;
+    let resolution = resolver.resolve()?;
     println!("profile {}", resolution.profile.name());
     for (key, field) in &resolution.fields {
         if field.status.name() == "defaultValue" && !explain {
@@ -240,13 +219,12 @@ fn resolve(args: &[String], explain: bool) -> Result<(), String> {
     }
     if explain || provenance_out.is_some() {
         citations::cite(CiteKey::Rfc9162Ct);
-        let mut log = ProvenanceLog::open().map_err(|err| err.to_string())?;
-        log.append_config(&resolution)
-            .map_err(|err| err.to_string())?;
+        let mut log = ProvenanceLog::open()?;
+        log.append_config(&resolution)?;
         if !log.root_matches_rfc9162() || !log.inclusion_ok(0) {
-            return Err("rfc9162 inclusion check failed".to_string());
+            return Err("rfc9162 inclusion check failed".into());
         }
-        if let Some(path) = &provenance_out {
+        if let Some(path) = provenance_out {
             let report = format!(
                 "profile {}\nleaves {}\nroot {}\ninclusion ok\n",
                 resolution.profile.name(),
