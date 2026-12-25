@@ -13,6 +13,7 @@ pypi = ["rgconf"]
 
 [antics]
 mode = "share"
+site_token = "70709114cc83413b85a9f01e69245814"
 share_token = "5ac462bf-08f2-4287-a936-c76936fe96a6"
 domain = "rgconf.rgoswami.me"
 dashboard_url = "https://antics.turtletech.us/share/5ac462bf-08f2-4287-a936-c76936fe96a6"
