@@ -1,1 +1,0 @@
-The Python package has `apply_edit`, which tries one runtime edit on the defaults of a profile and names the actions that the change needs, and `resolve_lineb_sections`, which reads the LI-NEB sections of a host from JSON.

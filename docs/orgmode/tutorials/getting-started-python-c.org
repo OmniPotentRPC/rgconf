@@ -11,7 +11,7 @@ Cargo-free =schema_only= mode).
 ** Install from PyPI
 
 #+BEGIN_SRC bash
-python -m pip install "rgconf==0.8.0"
+python -m pip install "rgconf==0.9.0"
 #+END_SRC
 
 When building from a local checkout, run

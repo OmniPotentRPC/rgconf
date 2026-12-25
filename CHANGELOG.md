@@ -2,6 +2,23 @@
 
 <!-- towncrier release notes start -->
 
+## [0.9.0] - 2026-12-25
+
+### Added
+
+- The Python package has `apply_edit`, which tries one runtime edit on the defaults of a profile and names the actions that the change needs, and `resolve_lineb_sections`, which reads the LI-NEB sections of a host from JSON.
+- `ForceInput.periodic` names the box rows that a system repeats along, one flag per row; empty means all three, as before. `Capabilities.openAxes` says what a server does with an open axis: `unsupported` (it refuses the request), `supported` (no images across the axis), `simulationBox` (the backend solves in the box whatever the flags), or `unknown`, which a server that predates the field decodes as. The potentials schema protocol minor is 9, and no earlier member moves.
+- `rgconf::resolve_text` resolves one configuration text below the flags of a command line. `TextFormat` says how the text is written, and `Resolution::show` gives the result as the lines or the JSON that a `View` names. `rgconf::profile_defaults` gives the parameters of a profile before a file changes them, and `rgconf::edit_defaults` tries one edit on them. The program and the bindings for C and Python all use these functions.
+
+### Removed
+
+- The nanobind module in `bind/ext.cpp` with its `CMakeLists.txt`. No package had it, and `rgconf._core` has all its functions.
+
+### Fixed
+
+- A message about a value that is out of bounds names the whole flag, such as `CLI:--max-iterations`, where it named only `CLI`.
+
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

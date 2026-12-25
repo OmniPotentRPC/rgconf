@@ -25,11 +25,11 @@ The workspace has four interfaces from one source:
 
 ## Install
 
-Install the 0.8.0 CLI from crates.io and the matching Python package from PyPI:
+Install the 0.9.0 CLI from crates.io and the matching Python package from PyPI:
 
 ```console
-cargo install --locked rgconf-cli --version 0.8.0
-python -m pip install "rgconf==0.8.0"
+cargo install --locked rgconf-cli --version 0.9.0
+python -m pip install "rgconf==0.9.0"
 ```
 
 In Rust, add `rgconf` (optionally with `capnp-wire` to export typed Cap'n Proto
@@ -38,7 +38,7 @@ wire modules such as `rgconf::descriptor_capnp`, `rgconf::gpridge_capnp`,
 
 ```toml
 [dependencies]
-rgconf = { version = "0.8", features = ["capnp-wire"] }
+rgconf = { version = "0.9", features = ["capnp-wire"] }
 ```
 
 For C, C++, or Fortran builds via Meson (or pass `-Dschema_only=true` to wrap
