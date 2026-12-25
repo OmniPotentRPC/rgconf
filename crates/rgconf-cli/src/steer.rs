@@ -33,7 +33,7 @@ struct Change {
     at: u64,
 }
 
-pub fn command(mut args: Vec<String>) -> Result<(), String> {
+pub fn command(mut args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     let trusted = keys(&mut args)?;
     let wait = match option(&mut args, "--wait")? {
         Some(text) => seconds(&text).ok_or_else(|| format!("--wait {text}: not a time"))?,
@@ -44,9 +44,8 @@ pub fn command(mut args: Vec<String>) -> Result<(), String> {
         return Err(USAGE.into());
     };
     let socket = Path::new(socket);
-    let client = Client::connect(socket, &trusted).map(|client| client.with_longest_wait(wait));
-    let done = client.and_then(|client| action.run(client, socket));
-    done.map_err(|err| err.to_string())
+    let client = Client::connect(socket, &trusted)?.with_longest_wait(wait);
+    Ok(action.run(client, socket)?)
 }
 
 fn seconds(text: &str) -> Option<Duration> {

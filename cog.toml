@@ -1,6 +1,6 @@
 # Cocogitto settings: the commit types, the version step each one asks for, and the
-# prefix of a release tag. towncrier puts CHANGELOG.md together from docs/newsfragments,
-# so no changelog is generated here, and no hook edits the copies of the version.
+# prefix of a release tag. `cog bump` sets the version in every file that states it,
+# and towncrier puts CHANGELOG.md together from docs/newsfragments.
 
 from_latest_tag = true
 ignore_merge_commits = true
@@ -9,8 +9,9 @@ disable_changelog = true
 branch_whitelist = ["main"]
 tag_prefix = "v"
 
-pre_bump_hooks = []
-post_bump_hooks = []
+pre_bump_hooks = [
+  "uv run -q https://raw.githubusercontent.com/stackhands/.github/77b2459c70fae932514bb7d581046b78b79a94bc/tools/release/prepare.py {{version}}",
+]
 
 [git_hooks]
 
@@ -27,3 +28,11 @@ ci = { changelog_title = "Continuous integration" }
 style = { changelog_title = "Style", omit_from_changelog = true }
 chore = { changelog_title = "Maintenance", omit_from_changelog = true }
 revert = { changelog_title = "Reverted", bump_patch = true }
+
+[changelog]
+path = "CHANGELOG.md"
+template = "remote"
+remote = "github.com"
+repository = "rgconf"
+owner = "OmniPotentRPC"
+authors = [{ signature = "Rohit Goswami", username = "HaoZeke" }]

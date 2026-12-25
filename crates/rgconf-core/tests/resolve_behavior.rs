@@ -8,8 +8,9 @@ use rgconf::sbom::parse_cyclonedx;
 use rgconf::units::{gpridge_paper_force_ev_per_angstrom, Dimension, UNIT_ROUNDTRIP_ABS_TOLERANCE};
 use rgconf::value::ScalarKind;
 use rgconf::{
-    apply_edit, convert, convert_stress, ConfigLayer, EditOrigin, ParamValue, Profile,
-    ProvenanceLog, Resolver, RgConf, StressSign, Unit, ValueStatus, UPSTREAM_PATCHES,
+    apply_edit, convert, convert_stress, ConfigLayer, EditOrigin,
+    ParamValue::{self, Bool, Float, Int, IntList, Text, Uint},
+    Profile, ProvenanceLog, Resolver, RgConf, StressSign, Unit, ValueStatus, UPSTREAM_PATCHES,
 };
 
 fn resolved(profile: Profile) -> rgconf::Resolution {
@@ -22,6 +23,38 @@ fn field<'a>(resolution: &'a rgconf::Resolution, key: &str) -> &'a rgconf::resol
     resolution
         .get(key)
         .unwrap_or_else(|| panic!("missing key {key}"))
+}
+
+/// Checks the values that parameters have after a resolution.
+#[track_caller]
+fn assert_values<const N: usize>(
+    resolution: &rgconf::Resolution,
+    expected: [(&str, ParamValue); N],
+) {
+    for (key, value) in expected {
+        assert_eq!(field(resolution, key).value, value, "{key}");
+    }
+}
+
+type Resolved = Result<rgconf::Resolution, rgconf::Error>;
+type Merge = fn(&mut Resolver, ConfigLayer, &str, &str) -> Result<(), rgconf::Error>;
+
+/// Resolves a profile with `text` as the configuration of a job.
+#[track_caller]
+fn from_job(merge: Merge, profile: Profile, text: &str, path: &str) -> Resolved {
+    let mut resolver = Resolver::new(profile);
+    merge(&mut resolver, ConfigLayer::JobConfigFile, text, path).unwrap();
+    resolver.resolve()
+}
+
+#[track_caller]
+fn from_ini(profile: Profile, text: &str, path: &str) -> Resolved {
+    from_job(Resolver::merge_ini, profile, text, path)
+}
+
+#[track_caller]
+fn from_toml(profile: Profile, text: &str, path: &str) -> Resolved {
+    from_job(Resolver::merge_toml, profile, text, path)
 }
 
 #[test]
@@ -91,10 +124,7 @@ fn canonical_profile_fills_derived_and_profile_values() {
         field(&resolution, "runtime.temperatureK").value.to_string(),
         "300"
     );
-    assert_eq!(
-        field(&resolution, "band.imageCount").value,
-        ParamValue::Uint(5)
-    );
+    assert_values(&resolution, [("band.imageCount", Uint(5))]);
     assert_eq!(field(&resolution, "potential.arm").value.to_string(), "lj");
     assert_eq!(
         field(&resolution, "optimizer.convergence.norm")
@@ -146,7 +176,7 @@ fn profiles_change_force_images_job_and_potential() {
     assert!(
         (paper_force - gpridge_paper_force_ev_per_angstrom()).abs() < UNIT_ROUNDTRIP_ABS_TOLERANCE
     );
-    assert_eq!(field(&paper, "band.imageCount").value, ParamValue::Uint(10));
+    assert_values(&paper, [("band.imageCount", Uint(10))]);
     assert_eq!(
         field(&paper, "surrogateGp.modelProfile").value.to_string(),
         "gprdZbl"
@@ -213,17 +243,14 @@ images = 7\n\
         .merge_args(&["--images".into(), "8".into()])
         .unwrap();
     let resolution = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&resolution, "band.imageCount").value,
-        ParamValue::Uint(10)
-    );
+    assert_values(&resolution, [("band.imageCount", Uint(10))]);
     assert_eq!(
         field(&resolution, "band.imageCount").status,
         ValueStatus::LayeredOverride
     );
-    assert_eq!(
-        field(&resolution, "optimizer.convergence.maxIterations").value,
-        ParamValue::Uint(40)
+    assert_values(
+        &resolution,
+        [("optimizer.convergence.maxIterations", Uint(40))],
     );
     assert_eq!(
         field(&resolution, "band.convergence.maxIterations").status,
@@ -245,7 +272,7 @@ fn env_var_overrides_job_file_and_loses_to_cli() {
         .merge_env([("RGCONF_BAND_IMAGE_COUNT", "11")])
         .unwrap();
     let res = env_wins.resolve().unwrap();
-    assert_eq!(field(&res, "band.imageCount").value, ParamValue::Uint(11));
+    assert_values(&res, [("band.imageCount", Uint(11))]);
     assert_eq!(
         field(&res, "band.imageCount").layer,
         ConfigLayer::EnvironmentVar
@@ -255,10 +282,7 @@ fn env_var_overrides_job_file_and_loses_to_cli() {
         .merge_args(&["--set".into(), "band.imageCount=13".into()])
         .unwrap();
     let res_cli = env_wins.resolve().unwrap();
-    assert_eq!(
-        field(&res_cli, "band.imageCount").value,
-        ParamValue::Uint(13)
-    );
+    assert_values(&res_cli, [("band.imageCount", Uint(13))]);
     assert_eq!(
         field(&res_cli, "band.imageCount").layer,
         ConfigLayer::CliFlag
@@ -279,10 +303,7 @@ fn cli_image_transform_adds_two_and_env_loses_to_cli() {
         .merge_args(&["--nimages".into(), "6".into()])
         .unwrap();
     let resolution = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&resolution, "band.imageCount").value,
-        ParamValue::Uint(8)
-    );
+    assert_values(&resolution, [("band.imageCount", Uint(8))]);
 }
 
 #[test]
@@ -312,11 +333,7 @@ max_iterations = 40\n\
 [band]\n\
 max_iterations = 40\n\
 ";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, ini, "job.toml")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_toml(Profile::RgconfCanonical, ini, "job.toml").unwrap();
     let via = &field(&resolution, "band.convergence.maxIterations").via;
     assert!(via.contains("[run] max_iterations"), "{via}");
     assert!(via.contains("[band] max_iterations"), "{via}");
@@ -325,11 +342,7 @@ max_iterations = 40\n\
 #[test]
 fn bounds_error_names_the_file_line() {
     let ini = "[Optimizer]\nconverged_force = 0\n";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "job.ini")
-        .unwrap();
-    let err = resolver.resolve().unwrap_err();
+    let err = from_ini(Profile::RgconfCanonical, ini, "job.ini").unwrap_err();
     let text = err.to_string();
     assert!(text.contains("job.ini:2"), "{text}");
     assert!(
@@ -357,67 +370,49 @@ job = nudged_elastic_band\n\
 opt_method = cg\n\
 threshold = 0.2\n\
 ";
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, neb, "client.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_ini(Profile::EonLegacyIni, neb, "client.ini").unwrap();
     assert_eq!(
         field(&resolution, "band.refine.handoff.secondaryMethod")
             .value
             .to_string(),
         "cg"
     );
-    assert_eq!(
-        field(&resolution, "band.refine.handoff.enabled").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(
-            &resolution,
-            "band.refine.handoff.forceThresholdEvPerAngstrom"
-        )
-        .value,
-        ParamValue::Float(0.2)
-    );
-    assert_eq!(
-        field(&resolution, "optimizer.handoff.enabled").value,
-        ParamValue::Bool(false)
+    assert_values(
+        &resolution,
+        [
+            ("band.refine.handoff.enabled", Bool(true)),
+            (
+                "band.refine.handoff.forceThresholdEvPerAngstrom",
+                Float(0.2),
+            ),
+            ("optimizer.handoff.enabled", Bool(false)),
+        ],
     );
 
     let mini = "[Refine]\nopt_method = fire\nthreshold = 0.25\n";
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, mini, "client.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_ini(Profile::EonLegacyIni, mini, "client.ini").unwrap();
     assert_eq!(
         field(&resolution, "optimizer.handoff.secondaryMethod")
             .value
             .to_string(),
         "fire"
     );
-    assert_eq!(
-        field(&resolution, "optimizer.handoff.enabled").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(&resolution, "band.refine.handoff.enabled").value,
-        ParamValue::Bool(false)
+    assert_values(
+        &resolution,
+        [
+            ("optimizer.handoff.enabled", Bool(true)),
+            ("band.refine.handoff.enabled", Bool(false)),
+        ],
     );
 }
 
 #[test]
 fn user_optimizer_force_is_inherited_by_the_eon_band() {
     let ini = "[Optimizer]\nconverged_force = 0.03\n";
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "client.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&resolution, "band.convergence.forceToleranceEvPerAngstrom").value,
-        ParamValue::Float(0.03)
+    let resolution = from_ini(Profile::EonLegacyIni, ini, "client.ini").unwrap();
+    assert_values(
+        &resolution,
+        [("band.convergence.forceToleranceEvPerAngstrom", Float(0.03))],
     );
     assert_eq!(
         field(
@@ -432,11 +427,7 @@ fn user_optimizer_force_is_inherited_by_the_eon_band() {
 #[test]
 fn deprecated_alias_still_loads() {
     let toml = "[band]\nci_stability_count = 4\n";
-    let mut resolver = Resolver::new(Profile::GpridgeLegacyToml);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, toml, "job.toml")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_toml(Profile::GpridgeLegacyToml, toml, "job.toml").unwrap();
     let found = field(&resolution, "gpridge.deprecated.ciStabilityCount");
     assert_eq!(found.value, ParamValue::Uint(4));
     assert_eq!(found.status, ValueStatus::DeprecatedAlias);
@@ -445,15 +436,8 @@ fn deprecated_alias_still_loads() {
 #[test]
 fn third_party_extension_key_is_kept() {
     let ini = "[ext.acme]\nalpha = 1.5\n";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "ext.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&resolution, "ext.acme.alpha").value,
-        ParamValue::Float(1.5)
-    );
+    let resolution = from_ini(Profile::RgconfCanonical, ini, "ext.ini").unwrap();
+    assert_values(&resolution, [("ext.acme.alpha", Float(1.5))]);
 }
 
 #[test]
@@ -619,69 +603,32 @@ fn lineb_eon_defaults_and_units_resolve() {
     assert_eq!(perp.unit, "sqrtEv");
 
     let resolution = resolved(Profile::EonLegacyIni);
-    assert_eq!(
-        field(&resolution, "lineb.optTolSqrtEv").value,
-        ParamValue::Float(1e-3)
-    );
+    assert_values(&resolution, [("lineb.optTolSqrtEv", Float(1e-3))]);
     assert_eq!(
         field(&resolution, "lineb.optTolSqrtEv").status,
         ValueStatus::DerivedFromUnset
     );
-    assert_eq!(
-        field(&resolution, "lineb.perpTolSqrtEv").value,
-        ParamValue::Float(1e-3)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.spring").value,
-        ParamValue::Float(0.1)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.endpointScale").value,
-        ParamValue::Float(0.2)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.timeStep").value,
-        ParamValue::Float(0.1)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.maxMove").value,
-        ParamValue::Float(0.2)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.turningWidth").value,
-        ParamValue::Float(1e-3)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.hbar").value,
-        ParamValue::Float(0.06465415129579072)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.boltzmann").value,
-        ParamValue::Float(8.617333262145177e-5)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.quadraturePairs").value,
-        ParamValue::Uint(4)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.maxSteps").value,
-        ParamValue::Uint(1000)
-    );
-    assert_eq!(field(&resolution, "lineb.beads").value, ParamValue::Uint(0));
-    assert_eq!(
-        field(&resolution, "lineb.molecular").value,
-        ParamValue::Bool(false)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.initialPath").value,
-        ParamValue::Text(String::new())
+    assert_values(
+        &resolution,
+        [
+            ("lineb.perpTolSqrtEv", Float(1e-3)),
+            ("lineb.spring", Float(0.1)),
+            ("lineb.endpointScale", Float(0.2)),
+            ("lineb.timeStep", Float(0.1)),
+            ("lineb.maxMove", Float(0.2)),
+            ("lineb.turningWidth", Float(1e-3)),
+            ("lineb.hbar", Float(0.06465415129579072)),
+            ("lineb.boltzmann", Float(8.617333262145177e-5)),
+            ("lineb.quadraturePairs", Uint(4)),
+            ("lineb.maxSteps", Uint(1000)),
+            ("lineb.beads", Uint(0)),
+            ("lineb.molecular", Bool(false)),
+            ("lineb.initialPath", Text(String::new())),
+        ],
     );
     // energyEv stays OptFloat64; unset resolves to eOn's wire 0.0 (not a
     // invented barrier height). Presence is the Cap'n Proto union + type_name.
-    assert_eq!(
-        field(&resolution, "lineb.energyEv").value,
-        ParamValue::Float(0.0)
-    );
+    assert_values(&resolution, [("lineb.energyEv", Float(0.0))]);
     assert_eq!(
         field(&resolution, "lineb.energyEv").status,
         ValueStatus::DefaultValue
@@ -710,36 +657,30 @@ max_move = 0.2\n\
 turning_width = 0.001\n\
 max_steps = 400\n\
 ";
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "lineb.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
-    assert_eq!(field(&resolution, "runtime.job").value.to_string(), "lineb");
-    assert_eq!(
-        field(&resolution, "lineb.initialPath").value,
-        ParamValue::Text("neb.con".into())
+    let resolution = from_ini(Profile::EonLegacyIni, ini, "lineb.ini").unwrap();
+    assert_neb_band(&resolution);
+    assert_values(
+        &resolution,
+        [
+            ("lineb.perpTolSqrtEv", Float(0.02)),
+            ("lineb.maxSteps", Uint(400)),
+        ],
     );
-    assert_eq!(
-        field(&resolution, "lineb.energyEv").value,
-        ParamValue::Float(0.25)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.optTolSqrtEv").value,
-        ParamValue::Float(0.01)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.perpTolSqrtEv").value,
-        ParamValue::Float(0.02)
-    );
-    assert_eq!(field(&resolution, "lineb.beads").value, ParamValue::Uint(0));
-    assert_eq!(
-        field(&resolution, "lineb.molecular").value,
-        ParamValue::Bool(false)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.maxSteps").value,
-        ParamValue::Uint(400)
+}
+
+/// What the INI above and `examples/lineb.ini` have in common.
+#[track_caller]
+fn assert_neb_band(resolution: &rgconf::Resolution) {
+    assert_eq!(field(resolution, "runtime.job").value.to_string(), "lineb");
+    assert_values(
+        resolution,
+        [
+            ("lineb.initialPath", Text("neb.con".into())),
+            ("lineb.energyEv", Float(0.25)),
+            ("lineb.optTolSqrtEv", Float(0.01)),
+            ("lineb.beads", Uint(0)),
+            ("lineb.molecular", Bool(false)),
+        ],
     );
 }
 
@@ -749,40 +690,15 @@ fn lineb_example_ini_file_resolves() {
     let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
         panic!("read {}: {err}", path.display());
     });
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, &text, path.to_str().unwrap())
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
-    assert_eq!(field(&resolution, "runtime.job").value.to_string(), "lineb");
-    assert_eq!(
-        field(&resolution, "lineb.initialPath").value,
-        ParamValue::Text("neb.con".into())
-    );
-    assert_eq!(
-        field(&resolution, "lineb.energyEv").value,
-        ParamValue::Float(0.25)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.optTolSqrtEv").value,
-        ParamValue::Float(0.01)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.perpTolSqrtEv").value,
-        ParamValue::Float(0.01)
-    );
-    assert_eq!(field(&resolution, "lineb.beads").value, ParamValue::Uint(0));
-    assert_eq!(
-        field(&resolution, "lineb.molecular").value,
-        ParamValue::Bool(false)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.hbar").value,
-        ParamValue::Float(0.06465415129579072)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.boltzmann").value,
-        ParamValue::Float(8.617333262145177e-5)
+    let resolution = from_ini(Profile::EonLegacyIni, &text, path.to_str().unwrap()).unwrap();
+    assert_neb_band(&resolution);
+    assert_values(
+        &resolution,
+        [
+            ("lineb.perpTolSqrtEv", Float(0.01)),
+            ("lineb.hbar", Float(0.06465415129579072)),
+            ("lineb.boltzmann", Float(8.617333262145177e-5)),
+        ],
     );
 }
 
@@ -1144,11 +1060,7 @@ fn eon_server_sections_load_from_ini() {
         }
         text.push_str(&format!("{ini_key} = {raw}\n"));
     }
-    let mut resolver = Resolver::new(Profile::EonServerYaml);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, &text, "config.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_ini(Profile::EonServerYaml, &text, "config.ini").unwrap();
     for (_, _, key, _, _, expected) in eon_server_section_rows() {
         assert_eq!(field(&resolution, key).value, expected, "{key}");
         assert_eq!(
@@ -1214,29 +1126,19 @@ molecular = true\n\
         .merge_ini(ConfigLayer::JobConfigFile, overlay, "overlay.ini")
         .unwrap();
     let resolution = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&resolution, "lineb.energyEv").value,
-        ParamValue::Float(1.25)
-    );
+    assert_values(&resolution, [("lineb.energyEv", Float(1.25))]);
     assert_eq!(
         field(&resolution, "lineb.energyEv").status,
         ValueStatus::LayeredOverride
     );
-    assert_eq!(
-        field(&resolution, "lineb.optTolSqrtEv").value,
-        ParamValue::Float(5e-4)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.beads").value,
-        ParamValue::Uint(32)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.molecular").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(&resolution, "lineb.initialPath").value,
-        ParamValue::Text("seed.con".into())
+    assert_values(
+        &resolution,
+        [
+            ("lineb.optTolSqrtEv", Float(5e-4)),
+            ("lineb.beads", Uint(32)),
+            ("lineb.molecular", Bool(true)),
+            ("lineb.initialPath", Text("seed.con".into())),
+        ],
     );
 }
 
@@ -1281,11 +1183,7 @@ fn a_single_bead_cannot_form_a_periodic_orbit() {
 #[test]
 fn lineb_rejects_invalid_turning_width() {
     let ini = "[Lineb]\nturning_width = 1.5\n";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "bad-lineb.ini")
-        .unwrap();
-    let err = resolver.resolve().unwrap_err();
+    let err = from_ini(Profile::RgconfCanonical, ini, "bad-lineb.ini").unwrap_err();
     let text = err.to_string();
     assert!(text.contains("lineb.turningWidth"), "{text}");
 }
@@ -1293,11 +1191,7 @@ fn lineb_rejects_invalid_turning_width() {
 #[test]
 fn lineb_rejects_nonpositive_spring() {
     let ini = "[Lineb]\nspring = 0\n";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "bad-spring.ini")
-        .unwrap();
-    let err = resolver.resolve().unwrap_err();
+    let err = from_ini(Profile::RgconfCanonical, ini, "bad-spring.ini").unwrap_err();
     let text = err.to_string();
     assert!(text.contains("lineb.spring"), "{text}");
 }
@@ -1381,11 +1275,7 @@ fn consolidated_arms_and_renumbered_rgconf_arms_keep_their_names() {
 #[test]
 fn orca_arm_resolves_from_toml() {
     let toml = "[potential]\narm = \"orca\"\n\n[potential.orca]\nmethod = \"UKS PBE0\"\nbasis = \"cc-pVDZ\"\nmaxcoreMb = 3700\nnprocs = 64\n";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, toml, "job.toml")
-        .expect("orca configuration");
-    let resolution = resolver.resolve().expect("resolved orca arm");
+    let resolution = from_toml(Profile::RgconfCanonical, toml, "job.toml").unwrap();
     assert_eq!(
         field(&resolution, "potential.arm").value.to_string(),
         "orca"
@@ -1396,13 +1286,12 @@ fn orca_arm_resolves_from_toml() {
             .to_string(),
         "UKS PBE0"
     );
-    assert_eq!(
-        field(&resolution, "potential.orca.maxcoreMb").value,
-        ParamValue::Int(3700)
-    );
-    assert_eq!(
-        field(&resolution, "potential.orca.nprocs").value,
-        ParamValue::Int(64)
+    assert_values(
+        &resolution,
+        [
+            ("potential.orca.maxcoreMb", Int(3700)),
+            ("potential.orca.nprocs", Int(64)),
+        ],
     );
 }
 
@@ -1479,11 +1368,7 @@ fn qmcpack_arm_resolves_from_toml() {
         assert!(cat.get(key).is_some(), "catalog missing {key}");
     }
     let toml = "[potential]\narm = \"qmcpack\"\n\n[potential.qmcpack]\nsystemTemplatePath = \"system.xml\"\nsectionTemplatePath = \"dmc.xml\"\nmethod = \"vmc\"\nwalkers = 512\n";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, toml, "job.toml")
-        .expect("qmcpack configuration");
-    let resolution = resolver.resolve().expect("resolved qmcpack arm");
+    let resolution = from_toml(Profile::RgconfCanonical, toml, "job.toml").unwrap();
     assert_eq!(
         field(&resolution, "potential.arm").value.to_string(),
         "qmcpack"
@@ -1494,18 +1379,13 @@ fn qmcpack_arm_resolves_from_toml() {
             .to_string(),
         "vmc"
     );
-    assert_eq!(
-        field(&resolution, "potential.qmcpack.walkers").value,
-        ParamValue::Uint(512)
-    );
+    assert_values(&resolution, [("potential.qmcpack.walkers", Uint(512))]);
 }
 
-fn capabilities_operation_ordinals(schema: &str) -> Vec<(&str, u16)> {
-    let start = schema
-        .find("enum Operation {")
-        .expect("Capabilities.Operation");
-    let body = &schema[start + "enum Operation {".len()..];
-    let body = body.split('}').next().expect("Operation enum close");
+/// The names of an enum in a schema, with their ordinals.
+fn enum_ordinals<'a>(schema: &'a str, name: &str) -> Vec<(&'a str, u16)> {
+    let (_, body) = schema.split_once(&format!("enum {name} {{")).expect(name);
+    let (body, _) = body.split_once('}').expect("the end of the enum");
     let mut ordinals = Vec::new();
     for raw in body.lines() {
         let line = raw.split('#').next().expect("line").trim();
@@ -1542,7 +1422,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("hessianVector", 10),
         ("neighbors", 11),
     ];
-    assert_eq!(capabilities_operation_ordinals(schema), expected);
+    assert_eq!(enum_ordinals(schema, "Operation"), expected);
     assert!(schema.contains("const protocolMinor :UInt16 = 9;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
@@ -1588,31 +1468,6 @@ fn capabilities_open_axes_default_to_unknown() {
             ("simulationBox", 3),
         ]
     );
-}
-
-/// The names and ordinals of the enum `name`, in the order of the schema.
-fn enum_ordinals<'a>(schema: &'a str, name: &str) -> Vec<(&'a str, u16)> {
-    let opening = format!("enum {name} {{");
-    let start = schema.find(&opening).expect("enum");
-    let body = &schema[start + opening.len()..];
-    let body = body.split('}').next().expect("enum close");
-    let mut ordinals = Vec::new();
-    for raw in body.lines() {
-        let line = raw.split('#').next().expect("line").trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut words = line.trim_end_matches(';').split_whitespace();
-        let name = words.next().expect("enumerant name");
-        let ordinal = words.next().expect("enumerant ordinal");
-        assert!(
-            ordinal.starts_with('@') && words.next().is_none(),
-            "enumerant {name} is not a bare ordinal"
-        );
-        let number = ordinal[1..].parse().expect("ordinal number");
-        ordinals.push((name, number));
-    }
-    ordinals
 }
 
 /// The neighbour declaration grows at the end: the fields rgpot compiled
@@ -1681,10 +1536,7 @@ fn lineb_molecular_rate_options() {
     ] {
         assert_eq!(field(&resolved, key).value, ParamValue::Bool(true));
     }
-    assert_eq!(
-        field(&resolved, "lineb.imageHessianStep").value,
-        ParamValue::Float(0.005)
-    );
+    assert_values(&resolved, [("lineb.imageHessianStep", Float(0.005))]);
     resolver
         .merge_ini(
             ConfigLayer::CliFlag,
@@ -1776,15 +1628,7 @@ molecular = false
 
 #[test]
 fn eon_potential_selection_resolves_the_morse_arm() {
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(
-            ConfigLayer::JobConfigFile,
-            EON_LINEB_MORSE_INI,
-            "config.ini",
-        )
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_ini(Profile::EonLegacyIni, EON_LINEB_MORSE_INI, "config.ini").unwrap();
     assert_eq!(
         field(&resolution, "potential.arm").value.to_string(),
         "morse"
@@ -1793,15 +1637,12 @@ fn eon_potential_selection_resolves_the_morse_arm() {
 
 #[test]
 fn eon_potential_selection_maps_the_external_program() {
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(
-            ConfigLayer::JobConfigFile,
-            "[Potential]\npotential = ext_pot\n",
-            "config.ini",
-        )
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_ini(
+        Profile::EonLegacyIni,
+        "[Potential]\npotential = ext_pot\n",
+        "config.ini",
+    )
+    .unwrap();
     assert_eq!(
         field(&resolution, "potential.arm").value.to_string(),
         "external"
@@ -2003,50 +1844,24 @@ max_move = 0.08
 project_tangent_to_manifold = false
 geodesic_descriptor_init = true
 ";
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "soap_neb.ini")
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
+    let resolution = from_ini(Profile::EonLegacyIni, ini, "soap_neb.ini").unwrap();
     assert_eq!(
         field(&resolution, "band.metric.kind").value.to_string(),
         "descriptorRiemannian"
     );
-    assert_eq!(
-        field(&resolution, "band.metric.tikhonovDamping").value,
-        ParamValue::Float(0.02)
-    );
-    assert_eq!(
-        field(&resolution, "band.metric.maxCartMoveAngstrom").value,
-        ParamValue::Float(0.08)
-    );
-    assert_eq!(
-        field(&resolution, "band.metric.projectTangentToManifold").value,
-        ParamValue::Bool(false)
-    );
-    assert_eq!(
-        field(&resolution, "band.metric.geodesicDescriptorInit").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(&resolution, "descriptor.soap.cutoffAngstrom").value,
-        ParamValue::Float(4.8)
-    );
-    assert_eq!(
-        field(&resolution, "descriptor.soap.smoothingWidthAngstrom").value,
-        ParamValue::Float(0.6)
-    );
-    assert_eq!(
-        field(&resolution, "descriptor.soap.gaussianWidthAngstrom").value,
-        ParamValue::Float(0.25)
-    );
-    assert_eq!(
-        field(&resolution, "descriptor.soap.maxRadial").value,
-        ParamValue::Uint(8)
-    );
-    assert_eq!(
-        field(&resolution, "descriptor.soap.maxAngular").value,
-        ParamValue::Uint(6)
+    assert_values(
+        &resolution,
+        [
+            ("band.metric.tikhonovDamping", Float(0.02)),
+            ("band.metric.maxCartMoveAngstrom", Float(0.08)),
+            ("band.metric.projectTangentToManifold", Bool(false)),
+            ("band.metric.geodesicDescriptorInit", Bool(true)),
+            ("descriptor.soap.cutoffAngstrom", Float(4.8)),
+            ("descriptor.soap.smoothingWidthAngstrom", Float(0.6)),
+            ("descriptor.soap.gaussianWidthAngstrom", Float(0.25)),
+            ("descriptor.soap.maxRadial", Uint(8)),
+            ("descriptor.soap.maxAngular", Uint(6)),
+        ],
     );
 }
 
@@ -2060,30 +1875,19 @@ radial_basis = \"spherical_bessel\"
 smoothing = \"polynomial_c2\"
 auto_scale_from_rnn = true
 ";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, amsel, "amsel.toml")
-        .unwrap();
-    let res = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&res, "descriptor.soap.cutoffAngstrom").value,
-        ParamValue::Float(5.2)
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.gaussianWidthAngstrom").value,
-        ParamValue::Float(0.35)
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.radialBasis").value,
-        ParamValue::Text("sphericalBessel".into())
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.smoothing").value,
-        ParamValue::Text("polynomialC2".into())
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.autoScaleFromRnn").value,
-        ParamValue::Bool(true)
+    let res = from_toml(Profile::RgconfCanonical, amsel, "amsel.toml").unwrap();
+    assert_values(
+        &res,
+        [
+            ("descriptor.soap.cutoffAngstrom", Float(5.2)),
+            ("descriptor.soap.gaussianWidthAngstrom", Float(0.35)),
+            (
+                "descriptor.soap.radialBasis",
+                Text("sphericalBessel".into()),
+            ),
+            ("descriptor.soap.smoothing", Text("polynomialC2".into())),
+            ("descriptor.soap.autoScaleFromRnn", Bool(true)),
+        ],
     );
 
     let anneal = "\
@@ -2105,42 +1909,19 @@ voronoi_weighted = true
 tikhonov_damping = 0.03
 max_gn_iterations = 35
 ";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, anneal, "anneal.toml")
-        .unwrap();
-    let res = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&res, "descriptor.family").value,
-        ParamValue::Text("steinhardt".into())
-    );
-    assert_eq!(
-        field(&res, "descriptor.aggregation").value,
-        ParamValue::Text("speciesMean".into())
-    );
-    assert_eq!(
-        field(&res, "descriptor.normalization").value,
-        ParamValue::Text("contractiveL2".into())
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.cutoffAngstrom").value,
-        ParamValue::Float(4.5)
-    );
-    assert_eq!(
-        field(&res, "descriptor.steinhardt.lValues").value,
-        ParamValue::IntList(vec![4, 6])
-    );
-    assert_eq!(
-        field(&res, "descriptor.steinhardt.voronoiWeighted").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(&res, "pullback.tikhonovDamping").value,
-        ParamValue::Float(0.03)
-    );
-    assert_eq!(
-        field(&res, "pullback.maxGnIterations").value,
-        ParamValue::Uint(35)
+    let res = from_toml(Profile::RgconfCanonical, anneal, "anneal.toml").unwrap();
+    assert_values(
+        &res,
+        [
+            ("descriptor.family", Text("steinhardt".into())),
+            ("descriptor.aggregation", Text("speciesMean".into())),
+            ("descriptor.normalization", Text("contractiveL2".into())),
+            ("descriptor.soap.cutoffAngstrom", Float(4.5)),
+            ("descriptor.steinhardt.lValues", IntList(vec![4, 6])),
+            ("descriptor.steinhardt.voronoiWeighted", Bool(true)),
+            ("pullback.tikhonovDamping", Float(0.03)),
+            ("pullback.maxGnIterations", Uint(35)),
+        ],
     );
 
     let gpridge = "\
@@ -2150,26 +1931,15 @@ cutoff = 5.0
 max_radial = 5
 max_angular = 3
 ";
-    let mut resolver = Resolver::new(Profile::GpridgePaper);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, gpridge, "gpridge.toml")
-        .unwrap();
-    let res = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&res, "descriptor.family").value,
-        ParamValue::Text("aceNu3".into())
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.cutoffAngstrom").value,
-        ParamValue::Float(5.0)
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.maxRadial").value,
-        ParamValue::Uint(5)
-    );
-    assert_eq!(
-        field(&res, "descriptor.soap.maxAngular").value,
-        ParamValue::Uint(3)
+    let res = from_toml(Profile::GpridgePaper, gpridge, "gpridge.toml").unwrap();
+    assert_values(
+        &res,
+        [
+            ("descriptor.family", Text("aceNu3".into())),
+            ("descriptor.soap.cutoffAngstrom", Float(5.0)),
+            ("descriptor.soap.maxRadial", Uint(5)),
+            ("descriptor.soap.maxAngular", Uint(3)),
+        ],
     );
 }
 
@@ -2203,9 +1973,9 @@ fn descriptor_and_band_metric_bounds_and_mutability() {
         EditOrigin::CheckpointRestart,
     )
     .unwrap();
-    assert_eq!(
-        field(&resolution, "band.metric.kind").value,
-        ParamValue::Text("descriptorRiemannian".into())
+    assert_values(
+        &resolution,
+        [("band.metric.kind", Text("descriptorRiemannian".into()))],
     );
     apply_edit(
         &mut resolution,
@@ -2214,10 +1984,7 @@ fn descriptor_and_band_metric_bounds_and_mutability() {
         EditOrigin::LiveCall,
     )
     .unwrap();
-    assert_eq!(
-        field(&resolution, "band.metric.tikhonovDamping").value,
-        ParamValue::Float(0.05)
-    );
+    assert_values(&resolution, [("band.metric.tikhonovDamping", Float(0.05))]);
 }
 
 #[test]
@@ -2256,116 +2023,72 @@ plugin_name = "myplug"
 library_path = "/opt/libplug.so"
 params_path = "/opt/plug.bin"
 "#;
-    let mut resolver = Resolver::new(Profile::GpridgeLegacyToml);
-    resolver
-        .merge_toml(ConfigLayer::JobConfigFile, toml, "gpr.toml")
-        .unwrap();
-    let res = resolver.resolve().unwrap();
+    let res = from_toml(Profile::GpridgeLegacyToml, toml, "gpr.toml").unwrap();
     // [run] overrides [band] for dual-home fields in gpridgeLegacyToml
-    assert_eq!(
-        field(&res, "band.convergence.maxIterations").value,
-        ParamValue::Uint(42)
-    );
-    assert_eq!(
-        field(&res, "band.convergence.forceToleranceEvPerAngstrom").value,
-        ParamValue::Float(0.04)
-    );
-    assert_eq!(
-        field(&res, "linearAlgebra.threads").value,
-        ParamValue::Uint(2)
+    assert_values(
+        &res,
+        [
+            ("band.convergence.maxIterations", Uint(42)),
+            ("band.convergence.forceToleranceEvPerAngstrom", Float(0.04)),
+            ("linearAlgebra.threads", Uint(2)),
+        ],
     );
     // sidpp beats idpp in gpridgeLegacyToml
-    assert_eq!(
-        field(&res, "band.pathInit.method").value,
-        ParamValue::Text("sidpp".into())
-    );
-    assert_eq!(
-        field(&res, "band.spring.kind").value,
-        ParamValue::Text("geometric".into())
+    assert_values(
+        &res,
+        [
+            ("band.pathInit.method", Text("sidpp".into())),
+            ("band.spring.kind", Text("geometric".into())),
+        ],
     );
     // negative_as_unset leaves ewKMin derived as 0.1 * constant (5.0 -> 0.5)
-    assert_eq!(
-        field(&res, "band.spring.ewKMinEvPerAngstrom2").value,
-        ParamValue::Float(0.5)
-    );
-    assert_eq!(
-        field(&res, "potential.arm").value,
-        ParamValue::Text("metatomic".into())
-    );
-    assert_eq!(
-        field(&res, "potential.metatomic.modelPath").value,
-        ParamValue::Text("/models/pet.pt".into())
-    );
-    assert_eq!(
-        field(&res, "potential.metatomic.device").value,
-        ParamValue::Text("cuda:0".into())
-    );
-    assert_eq!(
-        field(&res, "potential.metatomic.nSymmetryRotations").value,
-        ParamValue::Int(8)
-    );
-    assert_eq!(
-        field(&res, "potential.metatomic.so3ProbeScatter").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(&res, "potential.metatomic.uncertaintyThreshold").value,
-        ParamValue::Float(0.05)
-    );
-    assert_eq!(
-        field(&res, "potential.plugin.pluginName").value,
-        ParamValue::Text("myplug".into())
-    );
-    assert_eq!(
-        field(&res, "potential.plugin.libraryPath").value,
-        ParamValue::Text("/opt/libplug.so".into())
-    );
-    assert_eq!(
-        field(&res, "potential.plugin.paramsPath").value,
-        ParamValue::Text("/opt/plug.bin".into())
+    assert_values(
+        &res,
+        [
+            ("band.spring.ewKMinEvPerAngstrom2", Float(0.5)),
+            ("potential.arm", Text("metatomic".into())),
+            (
+                "potential.metatomic.modelPath",
+                Text("/models/pet.pt".into()),
+            ),
+            ("potential.metatomic.device", Text("cuda:0".into())),
+            ("potential.metatomic.nSymmetryRotations", Int(8)),
+            ("potential.metatomic.so3ProbeScatter", Bool(true)),
+            ("potential.metatomic.uncertaintyThreshold", Float(0.05)),
+            ("potential.plugin.pluginName", Text("myplug".into())),
+            (
+                "potential.plugin.libraryPath",
+                Text("/opt/libplug.so".into()),
+            ),
+            ("potential.plugin.paramsPath", Text("/opt/plug.bin".into())),
+        ],
     );
 
     // Profile defaults for gpridgeLegacyToml
     let defaults = resolved(Profile::GpridgeLegacyToml);
-    assert_eq!(
-        field(&defaults, "band.climbingImage.convergedOnlyOnClimbingImage").value,
-        ParamValue::Bool(true)
-    );
-    assert_eq!(
-        field(&defaults, "band.pathInit.sidppAlphaGrow").value,
-        ParamValue::Float(0.33)
-    );
-    assert_eq!(
-        field(&defaults, "band.convergence.maxIterations").value,
-        ParamValue::Uint(200)
-    );
-    assert_eq!(
-        field(&defaults, "band.optimizer.maxAtomMoveAngstrom").value,
-        ParamValue::Float(0.1)
-    );
-    assert_eq!(
-        field(&defaults, "surrogateGp.hyperparameterWorkflow").value,
-        ParamValue::Text("scg".into())
-    );
-    assert_eq!(
-        field(&defaults, "potential.metatomic.uncertaintyThreshold").value,
-        ParamValue::Float(1.0)
+    assert_values(
+        &defaults,
+        [
+            (
+                "band.climbingImage.convergedOnlyOnClimbingImage",
+                Bool(true),
+            ),
+            ("band.pathInit.sidppAlphaGrow", Float(0.33)),
+            ("band.convergence.maxIterations", Uint(200)),
+            ("band.optimizer.maxAtomMoveAngstrom", Float(0.1)),
+            ("surrogateGp.hyperparameterWorkflow", Text("scg".into())),
+            ("potential.metatomic.uncertaintyThreshold", Float(1.0)),
+        ],
     );
 
     // Setup-only max_iterations = 0 is valid in gpridgeLegacyToml
-    let mut setup_only = Resolver::new(Profile::GpridgeLegacyToml);
-    setup_only
-        .merge_toml(
-            ConfigLayer::JobConfigFile,
-            "[run]\nmax_iterations = 0\n",
-            "setup.toml",
-        )
-        .unwrap();
-    let setup_res = setup_only.resolve().unwrap();
-    assert_eq!(
-        field(&setup_res, "band.convergence.maxIterations").value,
-        ParamValue::Uint(0)
-    );
+    let setup_res = from_toml(
+        Profile::GpridgeLegacyToml,
+        "[run]\nmax_iterations = 0\n",
+        "setup.toml",
+    )
+    .unwrap();
+    assert_values(&setup_res, [("band.convergence.maxIterations", Uint(0))]);
 
     // CLI override layer on top of TOML
     let mut cli_res = Resolver::new(Profile::GpridgeLegacyToml);
@@ -2384,17 +2107,19 @@ params_path = "/opt/plug.bin"
         ])
         .unwrap();
     let final_res = cli_res.resolve().unwrap();
-    assert_eq!(
-        field(&final_res, "potential.arm").value,
-        ParamValue::Text("plugin".into())
-    );
-    assert_eq!(
-        field(&final_res, "potential.plugin.libraryPath").value,
-        ParamValue::Text("/cli/override.so".into())
-    );
-    assert_eq!(
-        field(&final_res, "potential.plugin.paramsPath").value,
-        ParamValue::Text("/cli/override.bin".into())
+    assert_values(
+        &final_res,
+        [
+            ("potential.arm", Text("plugin".into())),
+            (
+                "potential.plugin.libraryPath",
+                Text("/cli/override.so".into()),
+            ),
+            (
+                "potential.plugin.paramsPath",
+                Text("/cli/override.bin".into()),
+            ),
+        ],
     );
 }
 
@@ -2437,105 +2162,68 @@ number_of_CPUs = 8
 lbfgs_precon_rcut = 3.5
 xtsci_highs = true
 "#;
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "config.ini")
-        .unwrap();
-    let res = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&res, "potential.arm").value,
-        ParamValue::Text("nwchem".into())
-    );
-    assert_eq!(
-        field(&res, "potential.nwchem.basis").value,
-        ParamValue::Text("6-31g*".into())
-    );
-    assert_eq!(
-        field(&res, "potential.nwchem.charge").value,
-        ParamValue::Int(-1)
-    );
-    assert_eq!(
-        field(&res, "potential.ranksPerImage").value,
-        ParamValue::Uint(4)
-    );
-    assert_eq!(
-        field(&res, "potential.metatomic.torchDeterminism").value,
-        ParamValue::Text("deterministic".into())
-    );
-    assert_eq!(
-        field(&res, "potential.eamTable.tablePath").value,
-        ParamValue::Text("/eam/Al.setfl".into())
-    );
-    assert_eq!(
-        field(&res, "eonLegacy.paths.states").value,
-        ParamValue::Text("custom_states".into())
-    );
-    assert_eq!(
-        field(&res, "eonLegacy.communicator.numberOfCpus").value,
-        ParamValue::Uint(8)
-    );
-    assert_eq!(
-        field(&res, "optimizer.precon.preconRcutAngstrom").value,
-        ParamValue::Float(3.5)
-    );
-    assert_eq!(
-        field(&res, "optimizer.constraints.enableHighs").value,
-        ParamValue::Bool(true)
+    let res = from_ini(Profile::EonLegacyIni, ini, "config.ini").unwrap();
+    assert_values(
+        &res,
+        [
+            ("potential.arm", Text("nwchem".into())),
+            ("potential.nwchem.basis", Text("6-31g*".into())),
+            ("potential.nwchem.charge", Int(-1)),
+            ("potential.ranksPerImage", Uint(4)),
+            (
+                "potential.metatomic.torchDeterminism",
+                Text("deterministic".into()),
+            ),
+            ("potential.eamTable.tablePath", Text("/eam/Al.setfl".into())),
+            ("eonLegacy.paths.states", Text("custom_states".into())),
+            ("eonLegacy.communicator.numberOfCpus", Uint(8)),
+            ("optimizer.precon.preconRcutAngstrom", Float(3.5)),
+            ("optimizer.constraints.enableHighs", Bool(true)),
+        ],
     );
 
     // Profile defaults for eonLegacyIni
     let defaults = resolved(Profile::EonLegacyIni);
-    assert_eq!(
-        field(&defaults, "optimizer.method").value,
-        ParamValue::Text("cg".into())
-    );
-    assert_eq!(
-        field(&defaults, "optimizer.backend").value,
-        ParamValue::Text("eonLegacy".into())
+    assert_values(
+        &defaults,
+        [
+            ("optimizer.method", Text("cg".into())),
+            ("optimizer.backend", Text("eonLegacy".into())),
+        ],
     );
 }
 
 #[test]
 fn eon_plugin_arm_defaults_plugin_name_to_nwchemc_and_keeps_literal_paths() {
-    let mut named = Resolver::new(Profile::EonLegacyIni);
-    named
-        .merge_ini(
-            ConfigLayer::JobConfigFile,
-            "[RgpotPot]\nparams_path = 0005\nengine_library = liborca_engine.so\n[Potential]\npotential = plugin\n[PluginPotential]\nplugin_name = orca\n",
-            "config.ini",
-        )
-        .expect("plugin configuration");
-    let values = named.resolve().expect("resolved engine");
-    assert_eq!(
-        field(&values, "potential.arm").value,
-        ParamValue::Text("plugin".into())
-    );
-    assert_eq!(
-        field(&values, "potential.plugin.pluginName").value,
-        ParamValue::Text("orca".into())
+    let values = from_ini(Profile::EonLegacyIni, "[RgpotPot]\nparams_path = 0005\nengine_library = liborca_engine.so\n[Potential]\npotential = plugin\n[PluginPotential]\nplugin_name = orca\n", "config.ini").unwrap();
+    assert_values(
+        &values,
+        [
+            ("potential.arm", Text("plugin".into())),
+            ("potential.plugin.pluginName", Text("orca".into())),
+        ],
     );
     assert_eq!(
         field(&values, "potential.plugin.pluginName").status,
         ValueStatus::ExplicitlySet
     );
-    assert_eq!(
-        field(&values, "potential.plugin.paramsPath").value,
-        ParamValue::Text("0005".into())
-    );
-    assert_eq!(
-        field(&values, "potential.plugin.libraryPath").value,
-        ParamValue::Text("liborca_engine.so".into())
+    assert_values(
+        &values,
+        [
+            ("potential.plugin.paramsPath", Text("0005".into())),
+            (
+                "potential.plugin.libraryPath",
+                Text("liborca_engine.so".into()),
+            ),
+        ],
     );
 
-    let mut default_engine = Resolver::new(Profile::EonLegacyIni);
-    default_engine
-        .merge_ini(
-            ConfigLayer::JobConfigFile,
-            "[Potential]\npotential = plugin\n",
-            "config.ini",
-        )
-        .expect("default engine");
-    let resolved_default = default_engine.resolve().expect("resolved default");
+    let resolved_default = from_ini(
+        Profile::EonLegacyIni,
+        "[Potential]\npotential = plugin\n",
+        "config.ini",
+    )
+    .unwrap();
     let plugin_name = field(&resolved_default, "potential.plugin.pluginName");
     assert_eq!(plugin_name.value, ParamValue::Text("nwchemc".into()));
     assert_eq!(plugin_name.status, ValueStatus::ProfileDefault);
@@ -2785,63 +2473,41 @@ opt_lambda_limit = 1e12\n\
 prior_mean = 0.5\n\
 hyperparameter_opt_method = scg\n\
 ";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "gpr-dimer.ini")
-        .expect("gpr dimer ini");
-    let resolution = resolver.resolve().expect("gpr dimer resolve");
-    assert_eq!(
-        field(&resolution, "saddleSearch.gprDimer.rotationOptMethod").value,
-        ParamValue::Text("cg".into())
+    let resolution = from_ini(Profile::RgconfCanonical, ini, "gpr-dimer.ini").unwrap();
+    assert_values(
+        &resolution,
+        [("saddleSearch.gprDimer.rotationOptMethod", Text("cg".into()))],
     );
     assert_eq!(
         field(&resolution, "saddleSearch.gprDimer.rotationOptMethod").status,
         ValueStatus::ExplicitlySet
     );
-    assert_eq!(
-        field(&resolution, "saddleSearch.gprDimer.translationOptMethod").value,
-        ParamValue::Text("lbfgs".into())
-    );
-    assert_eq!(
-        field(&resolution, "saddleSearch.gprDimer.divisorT").value,
-        ParamValue::Float(4.0)
-    );
-    assert_eq!(
-        field(
-            &resolution,
-            "saddleSearch.gprDimer.gp.covarianceNoiseVariance"
-        )
-        .value,
-        ParamValue::Float(0.02)
-    );
-    assert_eq!(
-        field(&resolution, "saddleSearch.gprDimer.gp.lambdaLimit").value,
-        ParamValue::Float(1e12)
-    );
-    assert_eq!(
-        field(&resolution, "saddleSearch.gprDimer.gp.priorMean").value,
-        ParamValue::Float(0.5)
-    );
-    assert_eq!(
-        field(
-            &resolution,
-            "saddleSearch.gprDimer.gp.hyperparameterOptimizerAlgorithm"
-        )
-        .value,
-        ParamValue::Text("scg".into())
-    );
-    assert_eq!(
-        field(&resolution, "surrogateGp.covarianceNoiseVariance").value,
-        ParamValue::Float(1e-4)
+    assert_values(
+        &resolution,
+        [
+            (
+                "saddleSearch.gprDimer.translationOptMethod",
+                Text("lbfgs".into()),
+            ),
+            ("saddleSearch.gprDimer.divisorT", Float(4.0)),
+            (
+                "saddleSearch.gprDimer.gp.covarianceNoiseVariance",
+                Float(0.02),
+            ),
+            ("saddleSearch.gprDimer.gp.lambdaLimit", Float(1e12)),
+            ("saddleSearch.gprDimer.gp.priorMean", Float(0.5)),
+            (
+                "saddleSearch.gprDimer.gp.hyperparameterOptimizerAlgorithm",
+                Text("scg".into()),
+            ),
+            ("surrogateGp.covarianceNoiseVariance", Float(1e-4)),
+        ],
     );
     assert_eq!(
         field(&resolution, "surrogateGp.covarianceNoiseVariance").status,
         ValueStatus::DefaultValue
     );
-    assert_eq!(
-        field(&resolution, "surrogateGp.lambdaLimit").value,
-        ParamValue::Float(1e17)
-    );
+    assert_values(&resolution, [("surrogateGp.lambdaLimit", Float(1e17))]);
 }
 
 #[test]
@@ -2861,14 +2527,13 @@ fn socket_nwchem_unix_socket_path_sets_unix_socket() {
 [SocketNWChemPot]\n\
 unix_socket_path = /tmp/nwchem.sock\n\
 ";
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "socket.ini")
-        .expect("socket ini");
-    let resolution = resolver.resolve().expect("socket resolve");
-    assert_eq!(
-        field(&resolution, "eonLegacy.socketNwchem.unixSocket").value,
-        ParamValue::Text("/tmp/nwchem.sock".into())
+    let resolution = from_ini(Profile::EonLegacyIni, ini, "socket.ini").unwrap();
+    assert_values(
+        &resolution,
+        [(
+            "eonLegacy.socketNwchem.unixSocket",
+            Text("/tmp/nwchem.sock".into()),
+        )],
     );
     assert_eq!(
         field(&resolution, "eonLegacy.socketNwchem.unixSocket").status,
@@ -2879,10 +2544,7 @@ unix_socket_path = /tmp/nwchem.sock\n\
 #[test]
 fn lineb_images_resolve_from_lineb_ini() {
     let resolution = resolve_lineb_ini_fields(Profile::EonLegacyIni, "[Lineb]\nimages = 3\n");
-    assert_eq!(
-        field(&resolution, "lineb.images").value,
-        ParamValue::Uint(3)
-    );
+    assert_values(&resolution, [("lineb.images", Uint(3))]);
     assert_eq!(
         field(&resolution, "lineb.images").status,
         ValueStatus::ExplicitlySet
@@ -2907,18 +2569,18 @@ fn lineb_images_resolve_from_lineb_ini() {
 #[test]
 fn band_mmf_use_mmf_and_force_norm_legacy_tokens() {
     let enabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = true\n");
-    assert_eq!(
-        field(&enabled, "band.refine.ociNeb.mode").value,
-        ParamValue::Text("inlinePeakImage".into())
+    assert_values(
+        &enabled,
+        [("band.refine.ociNeb.mode", Text("inlinePeakImage".into()))],
     );
     assert_eq!(
         field(&enabled, "band.refine.ociNeb.mode").status,
         ValueStatus::ExplicitlySet
     );
     let disabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = false\n");
-    assert_eq!(
-        field(&disabled, "band.refine.ociNeb.mode").value,
-        ParamValue::Text("disabled".into())
+    assert_values(
+        &disabled,
+        [("band.refine.ociNeb.mode", Text("disabled".into()))],
     );
     assert_eq!(
         field(&disabled, "band.refine.ociNeb.mode").status,
@@ -2950,10 +2612,7 @@ fn band_mmf_use_mmf_and_force_norm_legacy_tokens() {
         );
     }
     let l2 = norm_of("l2");
-    assert_eq!(
-        field(&l2, "band.convergence.norm").value,
-        ParamValue::Text("l2Euclidean".into())
-    );
+    assert_values(&l2, [("band.convergence.norm", Text("l2Euclidean".into()))]);
     assert_eq!(
         field(&l2, "band.convergence.norm").status,
         ValueStatus::ExplicitlySet
@@ -2963,10 +2622,7 @@ fn band_mmf_use_mmf_and_force_norm_legacy_tokens() {
         ParamValue::Text("maxComponentLinf".into())
     );
     let atom = norm_of("max_force_on_atom");
-    assert_eq!(
-        field(&atom, "band.convergence.norm").value,
-        ParamValue::Text("maxAtomL2".into())
-    );
+    assert_values(&atom, [("band.convergence.norm", Text("maxAtomL2".into()))]);
     assert_eq!(
         field(&atom, "band.convergence.norm").status,
         ValueStatus::ExplicitlySet
@@ -3120,15 +2776,8 @@ fn gpridge_legacy_enum_tokens_leave_optimizer_lbfgs() {
 [Optimizer]\n\
 opt_method = lbfgs\n\
 ";
-    let mut resolver = Resolver::new(Profile::RgconfCanonical);
-    resolver
-        .merge_ini(ConfigLayer::JobConfigFile, ini, "optimizer.ini")
-        .expect("optimizer ini");
-    let resolution = resolver.resolve().expect("optimizer resolve");
-    assert_eq!(
-        field(&resolution, "optimizer.method").value,
-        ParamValue::Text("lbfgs".into())
-    );
+    let resolution = from_ini(Profile::RgconfCanonical, ini, "optimizer.ini").unwrap();
+    assert_values(&resolution, [("optimizer.method", Text("lbfgs".into()))]);
     assert_eq!(
         field(&resolution, "optimizer.method").status,
         ValueStatus::ExplicitlySet
@@ -3186,9 +2835,9 @@ fn cli_refine_beats_a_lower_layer_ini_alias() {
         )
         .unwrap();
     let raised = upward.resolve().unwrap();
-    assert_eq!(
-        field(&raised, "optimizer.handoff.secondaryMethod").value,
-        ParamValue::Text("cg".into())
+    assert_values(
+        &raised,
+        [("optimizer.handoff.secondaryMethod", Text("cg".into()))],
     );
     assert_eq!(
         field(&raised, "optimizer.handoff.secondaryMethod").layer,
@@ -3213,13 +2862,12 @@ fn live_edit_refreshes_derived_band_force_and_rolls_back() {
         EditOrigin::LiveCall,
     )
     .unwrap();
-    assert_eq!(
-        field(
-            &resolution,
-            "optimizer.convergence.forceToleranceEvPerAngstrom"
-        )
-        .value,
-        ParamValue::Float(0.03)
+    assert_values(
+        &resolution,
+        [(
+            "optimizer.convergence.forceToleranceEvPerAngstrom",
+            Float(0.03),
+        )],
     );
     assert_eq!(
         field(
@@ -3229,9 +2877,9 @@ fn live_edit_refreshes_derived_band_force_and_rolls_back() {
         .status,
         ValueStatus::MutatedMidRun
     );
-    assert_eq!(
-        field(&resolution, "band.convergence.forceToleranceEvPerAngstrom").value,
-        ParamValue::Float(0.04)
+    assert_values(
+        &resolution,
+        [("band.convergence.forceToleranceEvPerAngstrom", Float(0.04))],
     );
 
     let mut derived = resolved(Profile::EonLegacyIni);
@@ -3242,9 +2890,9 @@ fn live_edit_refreshes_derived_band_force_and_rolls_back() {
         EditOrigin::LiveCall,
     )
     .unwrap();
-    assert_eq!(
-        field(&derived, "band.convergence.forceToleranceEvPerAngstrom").value,
-        ParamValue::Float(0.03)
+    assert_values(
+        &derived,
+        [("band.convergence.forceToleranceEvPerAngstrom", Float(0.03))],
     );
     assert_eq!(
         field(&derived, "band.convergence.forceToleranceEvPerAngstrom").status,
@@ -3258,38 +2906,32 @@ fn live_edit_refreshes_derived_band_force_and_rolls_back() {
     )
     .unwrap_err();
     assert!(err.to_string().contains("exclusive"), "{err}");
-    assert_eq!(
-        field(
-            &derived,
-            "optimizer.convergence.forceToleranceEvPerAngstrom"
-        )
-        .value,
-        ParamValue::Float(0.03)
-    );
-    assert_eq!(
-        field(&derived, "band.convergence.forceToleranceEvPerAngstrom").value,
-        ParamValue::Float(0.03)
+    assert_values(
+        &derived,
+        [
+            (
+                "optimizer.convergence.forceToleranceEvPerAngstrom",
+                Float(0.03),
+            ),
+            ("band.convergence.forceToleranceEvPerAngstrom", Float(0.03)),
+        ],
     );
 }
 
 #[test]
 fn agreeing_potential_aliases_still_default_the_plugin_name() {
-    let mut resolver = Resolver::new(Profile::EonLegacyIni);
-    resolver
-        .merge_ini(
-            ConfigLayer::JobConfigFile,
-            "[Potential]\npotential = plugin\n[RgpotPot]\nbackend = plugin\n",
-            "both.ini",
-        )
-        .unwrap();
-    let resolution = resolver.resolve().unwrap();
-    assert_eq!(
-        field(&resolution, "potential.arm").value,
-        ParamValue::Text("plugin".into())
-    );
-    assert_eq!(
-        field(&resolution, "potential.plugin.pluginName").value,
-        ParamValue::Text("nwchemc".into())
+    let resolution = from_ini(
+        Profile::EonLegacyIni,
+        "[Potential]\npotential = plugin\n[RgpotPot]\nbackend = plugin\n",
+        "both.ini",
+    )
+    .unwrap();
+    assert_values(
+        &resolution,
+        [
+            ("potential.arm", Text("plugin".into())),
+            ("potential.plugin.pluginName", Text("nwchemc".into())),
+        ],
     );
     assert_eq!(
         field(&resolution, "potential.plugin.pluginName").status,
@@ -3300,44 +2942,40 @@ fn agreeing_potential_aliases_still_default_the_plugin_name() {
 #[test]
 fn mmf_bool_tokens_and_negative_infinity_sentinel() {
     let enabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = 1\n");
-    assert_eq!(
-        field(&enabled, "band.refine.ociNeb.mode").value,
-        ParamValue::Text("inlinePeakImage".into())
+    assert_values(
+        &enabled,
+        [("band.refine.ociNeb.mode", Text("inlinePeakImage".into()))],
     );
     let disabled = resolve_toml_fields(Profile::RgconfCanonical, "[band.mmf]\nuse_mmf = 0\n");
-    assert_eq!(
-        field(&disabled, "band.refine.ociNeb.mode").value,
-        ParamValue::Text("disabled".into())
+    assert_values(
+        &disabled,
+        [("band.refine.ociNeb.mode", Text("disabled".into()))],
     );
-    let mut ini = Resolver::new(Profile::EonLegacyIni);
-    ini.merge_ini(
-        ConfigLayer::JobConfigFile,
+    let ini_resolution = from_ini(
+        Profile::EonLegacyIni,
         "[Nudged Elastic Band]\nci_mmf = true\n",
         "mmf.ini",
     )
     .unwrap();
-    let ini_resolution = ini.resolve().unwrap();
-    assert_eq!(
-        field(&ini_resolution, "band.refine.ociNeb.mode").value,
-        ParamValue::Text("inlinePeakImage".into())
+    assert_values(
+        &ini_resolution,
+        [("band.refine.ociNeb.mode", Text("inlinePeakImage".into()))],
     );
     let named = resolve_toml_fields(
         Profile::RgconfCanonical,
         "[band.mmf]\nuse_mmf = \"postBandRefinement\"\n",
     );
-    assert_eq!(
-        field(&named, "band.refine.ociNeb.mode").value,
-        ParamValue::Text("postBandRefinement".into())
+    assert_values(
+        &named,
+        [("band.refine.ociNeb.mode", Text("postBandRefinement".into()))],
     );
 
-    let mut neg = Resolver::new(Profile::GpridgeLegacyToml);
-    neg.merge_toml(
-        ConfigLayer::JobConfigFile,
+    let err = from_toml(
+        Profile::GpridgeLegacyToml,
         "[band]\nspring_constant_min = -inf\n",
         "neg.toml",
     )
-    .unwrap();
-    let err = neg.resolve().unwrap_err();
+    .unwrap_err();
     assert!(
         err.to_string().contains("finite") || err.to_string().contains("non finite"),
         "{err}"

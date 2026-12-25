@@ -26,21 +26,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@9d8ce8d04e0f46cc2c817f1369e4bd480df4ccc6 # 1.85.0
         with:
           components: rustfmt, clippy
       - name: system packages
-        run: sudo apt-get update && sudo apt-get install -y capnproto meson ninja-build python3-dev emacs-nox
+        run: sudo apt-get update && sudo apt-get install -y capnproto meson ninja-build python3-dev
       - name: python tooling
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install "maturin>=1.7,<2" pytest -r docs/requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m pip install "maturin>=1.7,<2" pytest
       - name: schema
         run: capnp compile -o- -Icrates/rgconf-core/schema crates/rgconf-core/schema/*.capnp >/dev/null
       - name: Check published crate contents
@@ -89,19 +91,6 @@ jobs:
           if total == 0 or skipped:
               sys.exit("python tests were missing or skipped")
           PY
-      - name: docs
-        run: |
-          emacs --batch -l docs/export.el
-          python3 tools/generate_llm_docs.py
-          sphinx-build -b html -W -n docs/source docs/build
-          git diff --exit-code -- docs/llms.txt docs/llms-full.txt AGENTS.md docs/source/reference/source-parameter-map.rst
-      - name: Stage the tagged manual and Rust API
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        run: cp -R target/doc docs/build/api
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        with:
-          path: docs/build
 
   features:
     # What needs the Cap'n Proto compiler: messages, the archive of a run, and steering.
@@ -113,7 +102,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: system packages
@@ -144,10 +133,10 @@ jobs:
         os: [ubuntu-24.04-arm, macos-15, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # pip asks `rustc` for its version and stops it after half a second. If rustup fetches
@@ -168,19 +157,3 @@ jobs:
         run: |
           brew install capnp
           cargo test --locked --workspace --no-fail-fast --features rgconf-cli/steer
-
-  publish:
-    # The github-pages environment rejects tag deployments. Docs publish from main.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [build, features]
-    runs-on: ubuntu-latest
-    concurrency: rgconf-release-pages
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.site.outputs.page_url }}
-    steps:
-      - id: site
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

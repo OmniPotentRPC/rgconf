@@ -85,6 +85,14 @@ def git(*args: str, cwd: Path) -> str:
     return done.stdout.strip()
 
 
+def head(root: Path) -> str:
+    """The commit that ``root`` is at, or an empty text if it has none."""
+    done = subprocess.run(
+        ["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=root, capture_output=True, text=True
+    )
+    return done.stdout.strip()
+
+
 def _repo_dest(parent: Path, repo: str) -> Path:
     if repo in {".", ".."} or not _REPO_RE.fullmatch(repo):
         raise SystemExit(f"unsafe repo name: {repo!r}")
@@ -101,17 +109,12 @@ def fetch(pin: dict[str, str], dest: Path) -> None:
     if not (dest / ".git").exists():
         git("init", "-q", cwd=dest)
         git("remote", "add", "--", "origin", pin["url"], cwd=dest)
-    if _has_head(dest) and git("rev-parse", "HEAD", cwd=dest) == pin["commit"]:
+    if head(dest) == pin["commit"]:
         return
     git("fetch", "-q", "--depth", "1", "--", "origin", pin["commit"], cwd=dest)
     git("checkout", "-q", "--detach", "FETCH_HEAD", cwd=dest)
-    head = git("rev-parse", "HEAD", cwd=dest)
-    if head != pin["commit"]:
-        raise SystemExit(f"{pin['repo']}: fetched {head}, expected {pin['commit']}")
-
-
-def _has_head(dest: Path) -> bool:
-    return subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=dest, capture_output=True).returncode == 0
+    if head(dest) != pin["commit"]:
+        raise SystemExit(f"{pin['repo']}: fetched {head(dest)}, expected {pin['commit']}")
 
 
 def main() -> None:

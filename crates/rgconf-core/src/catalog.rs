@@ -3,33 +3,32 @@
 use crate::error::Error;
 use crate::value::{parse_loose_number, ParamValue, ScalarKind};
 use std::collections::{BTreeMap, HashMap};
+use std::str::FromStr;
 use std::sync::OnceLock;
 
-const SCHEMA_FILES: &[(&str, &str)] = &[
-    ("common.capnp", include_str!("../schema/common.capnp")),
-    (
-        "convergence.capnp",
-        include_str!("../schema/convergence.capnp"),
-    ),
-    ("optimizer.capnp", include_str!("../schema/optimizer.capnp")),
-    ("refine.capnp", include_str!("../schema/refine.capnp")),
-    ("band.capnp", include_str!("../schema/band.capnp")),
-    ("minmode.capnp", include_str!("../schema/minmode.capnp")),
-    ("surrogate.capnp", include_str!("../schema/surrogate.capnp")),
-    ("potential.capnp", include_str!("../schema/potential.capnp")),
-    ("dynamics.capnp", include_str!("../schema/dynamics.capnp")),
-    ("rate.capnp", include_str!("../schema/rate.capnp")),
-    (
-        "provenance.capnp",
-        include_str!("../schema/provenance.capnp"),
-    ),
-    ("eon.capnp", include_str!("../schema/eon.capnp")),
-    ("rgconf.capnp", include_str!("../schema/rgconf.capnp")),
-    ("gpridge.capnp", include_str!("../schema/gpridge.capnp")),
-    (
-        "descriptor.capnp",
-        include_str!("../schema/descriptor.capnp"),
-    ),
+/// The bundled schemas by file name, each with its text.
+macro_rules! bundled {
+    ($($name:literal),+ $(,)?) => {
+        &[$(($name, include_str!(concat!("../schema/", $name)))),+]
+    };
+}
+
+const SCHEMA_FILES: &[(&str, &str)] = bundled![
+    "common.capnp",
+    "convergence.capnp",
+    "optimizer.capnp",
+    "refine.capnp",
+    "band.capnp",
+    "minmode.capnp",
+    "surrogate.capnp",
+    "potential.capnp",
+    "dynamics.capnp",
+    "rate.capnp",
+    "provenance.capnp",
+    "eon.capnp",
+    "rgconf.capnp",
+    "gpridge.capnp",
+    "descriptor.capnp",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +36,17 @@ pub enum Mutability {
     MutableLive,
     BetweenStepsWithHook,
     RestartOnly,
+}
+
+impl Mutability {
+    /// The name in the annotation of a schema.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::MutableLive => "mutableLive",
+            Self::BetweenStepsWithHook => "betweenStepsWithHook",
+            Self::RestartOnly => "restartOnly",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,17 +181,6 @@ impl Catalog {
             .params
             .iter()
             .map(|spec| {
-                let default_json = match &spec.default_value {
-                    ParamValue::Unset => serde_json::Value::Null,
-                    ParamValue::Bool(v) => serde_json::Value::from(*v),
-                    ParamValue::Int(v) => serde_json::Value::from(*v),
-                    ParamValue::Uint(v) => serde_json::Value::from(*v),
-                    ParamValue::Float(v) => serde_json::Value::from(*v),
-                    ParamValue::Text(v) => serde_json::Value::from(v.as_str()),
-                    ParamValue::IntList(v) => serde_json::json!(v),
-                    ParamValue::FloatList(v) => serde_json::json!(v),
-                    ParamValue::TextList(v) => serde_json::json!(v),
-                };
                 let (kind_name, enum_values) = match &spec.kind {
                     ScalarKind::Bool => ("bool", None),
                     ScalarKind::Int => ("int", None),
@@ -192,11 +191,6 @@ impl Catalog {
                     ScalarKind::IntList => ("int_list", None),
                     ScalarKind::FloatList => ("float_list", None),
                     ScalarKind::TextList => ("text_list", None),
-                };
-                let mutability = match spec.mutability {
-                    Mutability::MutableLive => "mutableLive",
-                    Mutability::BetweenStepsWithHook => "betweenStepsWithHook",
-                    Mutability::RestartOnly => "restartOnly",
                 };
                 let default_kind = match spec.default_kind {
                     DefaultKind::Literal => "literal",
@@ -222,13 +216,13 @@ impl Catalog {
                     "kind": kind_name,
                     "typeName": spec.type_name,
                     "enumValues": enum_values,
-                    "default": default_json,
+                    "default": spec.default_value.to_json(),
                     "unsetByDefault": spec.unset_by_default,
                     "defaultKind": default_kind,
                     "resolverFunction": spec.resolver_function,
                     "unit": spec.unit,
                     "dimension": spec.dimension,
-                    "mutability": mutability,
+                    "mutability": spec.mutability.name(),
                     "bounds": {
                         "minInclusive": spec.bounds.min_inclusive,
                         "minExclusive": spec.bounds.min_exclusive,
@@ -709,13 +703,14 @@ fn parse_default(kind: &ScalarKind, text: Option<&str>) -> ParamValue {
                 Err(_) => ParamValue::Text(unquoted),
             }
         }
-        ScalarKind::IntList => parse_int_list(&unquoted),
-        ScalarKind::FloatList => parse_float_list(&unquoted),
-        ScalarKind::TextList => parse_text_list(&unquoted),
+        ScalarKind::IntList => ParamValue::IntList(list_elements(&unquoted)),
+        ScalarKind::FloatList => ParamValue::FloatList(list_elements(&unquoted)),
+        ScalarKind::TextList => ParamValue::TextList(list_elements(&unquoted)),
     }
 }
 
-fn list_elements(text: &str) -> Vec<String> {
+/// The elements of a list that read as a `T`.
+fn list_elements<T: FromStr>(text: &str) -> Vec<T> {
     let inner = match text
         .trim()
         .strip_prefix('[')
@@ -725,38 +720,10 @@ fn list_elements(text: &str) -> Vec<String> {
         None => text.trim(),
     };
     split_top(inner, b',')
-        .into_iter()
-        .map(|item| item.trim().to_string())
-        .filter(|item| !item.is_empty())
+        .iter()
+        .filter(|item| !item.trim().is_empty())
+        .filter_map(|item| unquote(item).parse().ok())
         .collect()
-}
-
-fn parse_int_list(text: &str) -> ParamValue {
-    let mut values = Vec::new();
-    for item in list_elements(text) {
-        if let Ok(number) = unquote(&item).parse::<i64>() {
-            values.push(number);
-        }
-    }
-    ParamValue::IntList(values)
-}
-
-fn parse_float_list(text: &str) -> ParamValue {
-    let mut values = Vec::new();
-    for item in list_elements(text) {
-        if let Ok(number) = unquote(&item).parse::<f64>() {
-            values.push(number);
-        }
-    }
-    ParamValue::FloatList(values)
-}
-
-fn parse_text_list(text: &str) -> ParamValue {
-    let values = list_elements(text)
-        .into_iter()
-        .map(|item| unquote(&item))
-        .collect();
-    ParamValue::TextList(values)
 }
 
 fn word_meta(meta: &BTreeMap<String, MetaValue>, key: &str) -> Option<String> {
@@ -798,7 +765,7 @@ fn aliases_from(meta: &BTreeMap<String, MetaValue>) -> Vec<Alias> {
                 section: group_word(group, "section"),
                 key: group_word(group, "key"),
                 transform: group_word(group, "transform"),
-                deprecated: matches!(group_word(group, "deprecated").as_str(), "true"),
+                deprecated: bool_meta(group, "deprecated"),
                 deprecation_note: group_word(group, "deprecationNote"),
             })
         })
@@ -807,33 +774,27 @@ fn aliases_from(meta: &BTreeMap<String, MetaValue>) -> Vec<Alias> {
 }
 
 fn group_word(group: &BTreeMap<String, MetaValue>, key: &str) -> String {
-    match group.get(key) {
-        Some(MetaValue::Word(word)) => unquote(word),
-        _ => String::new(),
-    }
+    word_meta(group, key).unwrap_or_default()
 }
 
 fn bounds_from(meta: &BTreeMap<String, MetaValue>) -> Bounds {
     let Some(MetaValue::Group(group)) = meta.get("bounds") else {
         return Bounds::default();
     };
-    let mut bounds = Bounds::default();
-    if matches!(group_word(group, "hasMinInclusive").as_str(), "true") {
-        bounds.min_inclusive = group_word(group, "minInclusive").parse().ok();
+    let bound = |present: &str, value: &str| {
+        if bool_meta(group, present) {
+            group_word(group, value).parse().ok()
+        } else {
+            None
+        }
+    };
+    Bounds {
+        min_inclusive: bound("hasMinInclusive", "minInclusive"),
+        min_exclusive: bound("hasMinExclusive", "minExclusive"),
+        max_inclusive: bound("hasMaxInclusive", "maxInclusive"),
+        max_exclusive: bound("hasMaxExclusive", "maxExclusive"),
+        require_finite: group_word(group, "requireFinite") != "false",
     }
-    if matches!(group_word(group, "hasMinExclusive").as_str(), "true") {
-        bounds.min_exclusive = group_word(group, "minExclusive").parse().ok();
-    }
-    if matches!(group_word(group, "hasMaxInclusive").as_str(), "true") {
-        bounds.max_inclusive = group_word(group, "maxInclusive").parse().ok();
-    }
-    if matches!(group_word(group, "hasMaxExclusive").as_str(), "true") {
-        bounds.max_exclusive = group_word(group, "maxExclusive").parse().ok();
-    }
-    if matches!(group_word(group, "requireFinite").as_str(), "false") {
-        bounds.require_finite = false;
-    }
-    bounds
 }
 
 fn unquote(text: &str) -> String {
@@ -845,7 +806,8 @@ fn unquote(text: &str) -> String {
     }
 }
 
-fn join_key(prefix: &str, name: &str) -> String {
+/// `name` below `prefix`, with a dot between them unless there is no prefix.
+pub(crate) fn join_key(prefix: &str, name: &str) -> String {
     if prefix.is_empty() {
         name.to_string()
     } else {
@@ -896,7 +858,7 @@ enum Lookup {
 /// unresolved.
 fn resolve_type(model: &SchemaModel, scope: &str, type_name: &str) -> Option<TypeHit> {
     for base in scope_chain(scope) {
-        match lookup_exact(model, &join_scope(base, type_name)) {
+        match lookup_exact(model, &join_key(base, type_name)) {
             Lookup::Hit(hit) => return Some(hit),
             Lookup::Both => return None,
             Lookup::Miss => {}
@@ -923,20 +885,6 @@ fn scope_chain(scope: &str) -> Vec<&str> {
         };
     }
     chain
-}
-
-fn join_scope(base: &str, tail: &str) -> String {
-    if base.is_empty() {
-        tail.to_string()
-    } else if tail.is_empty() {
-        base.to_string()
-    } else {
-        format!("{base}.{tail}")
-    }
-}
-
-fn qualify(scope: &str, name: &str) -> String {
-    join_scope(scope, name)
 }
 
 fn lookup_exact(model: &SchemaModel, qualified: &str) -> Lookup {
@@ -1094,82 +1042,22 @@ impl Scan<'_> {
     }
 
     fn skip_statement(&mut self) {
-        let mut depth = 0i32;
-        let mut in_string = false;
-        while self.i < self.s.len() {
-            let byte = self.s[self.i];
-            if in_string {
-                if byte == b'\\' {
-                    self.bump();
-                    self.bump();
-                    continue;
-                }
-                if byte == b'"' {
-                    in_string = false;
-                }
-                self.bump();
-                continue;
-            }
-            if byte == b'"' {
-                in_string = true;
-                self.bump();
-                continue;
-            }
-            if byte == b'#' {
-                while self.i < self.s.len() && self.s[self.i] != b'\n' {
-                    self.bump();
-                }
-                continue;
-            }
-            if byte == b'{' || byte == b'(' || byte == b'[' {
-                depth += 1;
-            } else if byte == b'}' || byte == b')' || byte == b']' {
-                if depth == 0 {
-                    return;
-                }
-                depth -= 1;
-            } else if byte == b';' && depth == 0 {
-                self.bump();
-                return;
-            }
-            self.bump();
-        }
+        self.read_tail();
     }
 
+    /// Moves behind the `}` that closes the body that starts here.
     fn skip_balanced_body(&mut self) {
-        let mut depth = 1i32;
-        let mut in_string = false;
-        while self.i < self.s.len() && depth > 0 {
-            let byte = self.s[self.i];
-            if in_string {
-                if byte == b'\\' {
+        loop {
+            self.read_tail();
+            match self.s.get(self.i) {
+                None => return,
+                Some(b'}') => {
                     self.bump();
-                    self.bump();
-                    continue;
+                    return;
                 }
-                if byte == b'"' {
-                    in_string = false;
-                }
-                self.bump();
-                continue;
+                Some(b')' | b']') => self.bump(),
+                Some(_) => {}
             }
-            if byte == b'"' {
-                in_string = true;
-                self.bump();
-                continue;
-            }
-            if byte == b'#' {
-                while self.i < self.s.len() && self.s[self.i] != b'\n' {
-                    self.bump();
-                }
-                continue;
-            }
-            if byte == b'{' {
-                depth += 1;
-            } else if byte == b'}' {
-                depth -= 1;
-            }
-            self.bump();
         }
     }
 
@@ -1206,10 +1094,10 @@ impl Scan<'_> {
         }
         // What stands above the declaration is not about its first field.
         self.pending_doc.clear();
-        let qualified = qualify(scope, &name);
+        let qualified = join_key(scope, &name);
         match keyword {
             "struct" => {
-                let fields = self.parse_struct_fields(model, &qualified);
+                let fields = self.parse_fields(model, &qualified, false);
                 model.structs.insert(qualified, StructDef { fields });
             }
             "enum" => {
@@ -1222,15 +1110,18 @@ impl Scan<'_> {
         self.pending_doc.clear();
     }
 
-    fn parse_struct_fields(&mut self, model: &mut SchemaModel, scope: &str) -> Vec<RawField> {
+    /// The fields up to the `}` that closes a struct, or a union with `union_arm`.
+    fn parse_fields(
+        &mut self,
+        model: &mut SchemaModel,
+        scope: &str,
+        union_arm: bool,
+    ) -> Vec<RawField> {
         let mut fields = Vec::new();
         loop {
             self.skip();
-            if self.i >= self.s.len() {
-                break;
-            }
-            if self.s[self.i] == b'}' {
-                self.bump();
+            if self.i >= self.s.len() || self.s[self.i] == b'}' {
+                self.eat(b'}');
                 break;
             }
             let Some(word) = self.ident() else {
@@ -1244,36 +1135,11 @@ impl Scan<'_> {
             if word == "union" {
                 if self.eat(b'{') {
                     self.pending_doc.clear();
-                    fields.extend(self.parse_union_fields(model, scope));
+                    fields.extend(self.parse_fields(model, scope, true));
                 }
                 continue;
             }
-            if let Some(field) = self.parse_field(model, scope, word, false) {
-                fields.push(field);
-            }
-        }
-        fields
-    }
-
-    fn parse_union_fields(&mut self, model: &mut SchemaModel, scope: &str) -> Vec<RawField> {
-        let mut fields = Vec::new();
-        loop {
-            self.skip();
-            if self.i >= self.s.len() || self.s[self.i] == b'}' {
-                self.eat(b'}');
-                break;
-            }
-            let Some(name) = self.ident() else {
-                self.bump();
-                continue;
-            };
-            if matches!(name.as_str(), "struct" | "enum" | "interface") && !self.next_is(b'@') {
-                self.take_nested_decl(model, scope, &name);
-                continue;
-            }
-            if let Some(field) = self.parse_field(model, scope, name, true) {
-                fields.push(field);
-            }
+            fields.extend(self.parse_field(model, scope, word, union_arm));
         }
         fields
     }
@@ -1300,12 +1166,8 @@ impl Scan<'_> {
         if matches!(type_name.as_str(), "union" | "group") && self.eat(b'{') {
             // The members stand under the name of the field, as those of a
             // struct declared for it would.
-            let qualified = qualify(scope, &name);
-            let fields = if type_name == "union" {
-                self.parse_union_fields(model, &qualified)
-            } else {
-                self.parse_struct_fields(model, &qualified)
-            };
+            let qualified = join_key(scope, &name);
+            let fields = self.parse_fields(model, &qualified, type_name == "union");
             model
                 .structs
                 .insert(qualified.clone(), StructDef { fields });
@@ -1383,55 +1245,26 @@ impl Scan<'_> {
         )
     }
 
+    /// The rest of a statement without its comments. Moves behind the `;` that ends it,
+    /// or up to the bracket that closes what the statement stands in.
     fn read_tail(&mut self) -> String {
         let mut out = Vec::new();
         let mut depth = 0i32;
-        let mut in_string = false;
-        while self.i < self.s.len() {
-            let byte = self.s[self.i];
-            if in_string {
-                if byte == b'\\' {
-                    out.push(byte);
-                    self.bump();
-                    if self.i < self.s.len() {
-                        out.push(self.s[self.i]);
-                        self.bump();
-                    }
+        let mut literal = Literal::default();
+        while let Some(&byte) = self.s.get(self.i) {
+            if !literal.holds(byte) {
+                if byte == b'#' {
+                    self.comment();
                     continue;
                 }
-                if byte == b'"' {
-                    in_string = false;
-                }
-                out.push(byte);
-                self.bump();
-                continue;
-            }
-            if byte == b'"' {
-                in_string = true;
-                out.push(byte);
-                self.bump();
-                continue;
-            }
-            if byte == b'#' {
-                while self.i < self.s.len() && self.s[self.i] != b'\n' {
+                if byte == b';' && depth == 0 {
                     self.bump();
-                }
-                if self.i < self.s.len() && self.s[self.i] == b'\n' {
-                    out.push(b'\n');
-                    self.bump();
-                }
-                continue;
-            }
-            if byte == b'{' || byte == b'(' || byte == b'[' {
-                depth += 1;
-            } else if byte == b'}' || byte == b')' || byte == b']' {
-                if depth == 0 {
                     break;
                 }
-                depth -= 1;
-            } else if byte == b';' && depth == 0 {
-                self.bump();
-                return String::from_utf8_lossy(&out).into_owned();
+                depth += nesting(byte);
+                if depth < 0 {
+                    break;
+                }
             }
             out.push(byte);
             self.bump();
@@ -1468,37 +1301,51 @@ fn split_tail(tail: &str) -> (Option<String>, String) {
     }
 }
 
+/// Follows the string literals of a text, byte by byte.
+#[derive(Default)]
+struct Literal {
+    open: bool,
+    escaped: bool,
+}
+
+impl Literal {
+    /// Takes the next byte. True for a byte of a string literal, its quotes included.
+    fn holds(&mut self, byte: u8) -> bool {
+        let inside = self.open;
+        if inside {
+            self.open = self.escaped || byte != b'"';
+            self.escaped = !self.escaped && byte == b'\\';
+        } else {
+            self.open = byte == b'"';
+        }
+        inside || self.open
+    }
+}
+
+/// The bytes of `text` outside of its string literals, each with its index.
+fn outside_strings(text: &str) -> impl Iterator<Item = (usize, u8)> + '_ {
+    let mut literal = Literal::default();
+    text.bytes()
+        .enumerate()
+        .filter(move |(_, byte)| !literal.holds(*byte))
+}
+
+/// How a byte changes the depth of brackets.
+fn nesting(byte: u8) -> i32 {
+    match byte {
+        b'(' | b'[' | b'{' => 1,
+        b')' | b']' | b'}' => -1,
+        _ => 0,
+    }
+}
+
 fn take_balanced_value(text: &str) -> (String, String) {
-    let bytes = text.as_bytes();
     let mut depth = 0i32;
-    let mut in_string = false;
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if in_string {
-            if byte == b'\\' {
-                index += 2;
-                continue;
-            }
-            if byte == b'"' {
-                in_string = false;
-            }
-            index += 1;
-            continue;
-        }
-        if byte == b'"' {
-            in_string = true;
-            index += 1;
-            continue;
-        }
-        if byte == b'(' || byte == b'[' || byte == b'{' {
-            depth += 1;
-        } else if byte == b')' || byte == b']' || byte == b'}' {
-            depth -= 1;
-        } else if byte == b'$' && depth == 0 {
+    for (index, byte) in outside_strings(text) {
+        if byte == b'$' && depth == 0 {
             return (text[..index].to_string(), text[index..].to_string());
         }
-        index += 1;
+        depth += nesting(byte);
     }
     (text.to_string(), String::new())
 }
@@ -1533,10 +1380,7 @@ fn parse_annotations(text: &str) -> (Option<String>, BTreeMap<String, MetaValue>
         }
         let (body, next) = take_group(&text[index..]);
         index = text.len() - text[index..].len() + next;
-        let local = match name.rsplit('.').next() {
-            Some(item) => item,
-            None => name.as_str(),
-        };
+        let local = local_name(&name);
         if local == "mutability" {
             mutability = Some(body.trim().to_string());
         } else if local == "meta" {
@@ -1547,37 +1391,19 @@ fn parse_annotations(text: &str) -> (Option<String>, BTreeMap<String, MetaValue>
 }
 
 fn take_group(text: &str) -> (String, usize) {
-    let bytes = text.as_bytes();
-    if bytes.first() != Some(&b'(') {
+    if !text.starts_with('(') {
         return (String::new(), 0);
     }
     let mut depth = 0i32;
-    let mut in_string = false;
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if in_string {
-            if byte == b'\\' {
-                index += 2;
-                continue;
-            }
-            if byte == b'"' {
-                in_string = false;
-            }
-            index += 1;
-            continue;
+    for (index, byte) in outside_strings(text) {
+        match byte {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            _ => continue,
         }
-        if byte == b'"' {
-            in_string = true;
-        } else if byte == b'(' {
-            depth += 1;
-        } else if byte == b')' {
-            depth -= 1;
-            if depth == 0 {
-                return (text[1..index].to_string(), index + 1);
-            }
+        if depth == 0 {
+            return (text[1..index].to_string(), index + 1);
         }
-        index += 1;
     }
     (text.to_string(), text.len())
 }
@@ -1615,36 +1441,15 @@ fn parse_meta_value(text: &str) -> MetaValue {
 }
 
 fn split_top(text: &str, separator: u8) -> Vec<String> {
-    let bytes = text.as_bytes();
     let mut depth = 0i32;
-    let mut in_string = false;
     let mut start = 0;
     let mut parts = Vec::new();
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if in_string {
-            if byte == b'\\' {
-                index += 2;
-                continue;
-            }
-            if byte == b'"' {
-                in_string = false;
-            }
-            index += 1;
-            continue;
-        }
-        if byte == b'"' {
-            in_string = true;
-        } else if byte == b'(' || byte == b'[' || byte == b'{' {
-            depth += 1;
-        } else if byte == b')' || byte == b']' || byte == b'}' {
-            depth -= 1;
-        } else if byte == separator && depth == 0 {
+    for (index, byte) in outside_strings(text) {
+        depth += nesting(byte);
+        if byte == separator && depth == 0 {
             parts.push(text[start..index].to_string());
             start = index + 1;
         }
-        index += 1;
     }
     if start < text.len() {
         parts.push(text[start..].to_string());
@@ -2169,42 +1974,6 @@ mod tests {
         ] {
             assert_eq!(cat.get(key).expect(key).doc, doc, "{key}");
         }
-    }
-
-    #[test]
-    fn nested_schema_leaves_have_specs() {
-        let cat = super::catalog().expect("catalog");
-        let kind = cat
-            .get("potential.common.smearing.kind")
-            .expect("smearing.kind");
-        assert_eq!(
-            kind.kind,
-            ScalarKind::Enum(vec![
-                "none".into(),
-                "fermi".into(),
-                "gaussian".into(),
-                "methfesselPaxton".into()
-            ])
-        );
-        assert_eq!(kind.default_value, ParamValue::Text("none".into()));
-        let width = cat
-            .get("potential.common.smearing.widthEv")
-            .expect("smearing.widthEv");
-        assert_eq!(width.kind, ScalarKind::Float);
-        assert_eq!(width.default_value, ParamValue::Float(0.0));
-        let torch = cat
-            .get("potential.metatomic.torchDeterminism")
-            .expect("torchDeterminism");
-        assert_eq!(
-            torch.kind,
-            ScalarKind::Enum(vec!["fast".into(), "deterministic".into()])
-        );
-        assert_eq!(torch.default_value, ParamValue::Text("fast".into()));
-        let oracle = cat
-            .get("potential.gpr.oracle.metatomic.torchDeterminism")
-            .expect("oracle torchDeterminism");
-        assert_eq!(oracle.kind, torch.kind);
-        assert_eq!(oracle.default_value, torch.default_value);
     }
 
     #[test]

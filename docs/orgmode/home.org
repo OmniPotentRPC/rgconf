@@ -3,33 +3,14 @@
 
 #+BEGIN_EXPORT rst
 :orphan:
+:nosearch:
 
-========
 Overview
 ========
+
+.. raw:: html
+
+   <meta http-equiv="refresh" content="0; url=index.html">
+
+The manual begins on :doc:`its first page <index>`.
 #+END_EXPORT
-
-=rgconf= is the parameter-resolution and provenance library for the
-OmniPotentRPC and TheochemUI stack. Fifteen bundled Cap'n Proto schemas define
-1,803 canonical parameters across 45 domains. A Rust resolver folds 8 layers
-(schema defaults, compatibility profiles, configuration files, environment
-variables, command-line flags, and live runtime edits) and records verifiable
-RFC 9162 provenance leaves through the =rfc9162= crate.
-
-This page is kept for backward compatibility with earlier links to
-=/home.html=. Start from the main documentation landing page at
-@@rst::doc:`/index`@@, or jump directly to a section:
-
-- *Tutorials*: @@rst::doc:`/tutorials/resolve`@@,
-  @@rst::doc:`/tutorials/getting-started-rust`@@,
-  @@rst::doc:`/tutorials/getting-started-python-c`@@,
-  @@rst::doc:`/tutorials/fixed-energy-lineb`@@.
-- *How-to guides*: @@rst::doc:`/howto/ecosystem-integration`@@,
-  @@rst::doc:`/howto/extend-schema`@@, @@rst::doc:`/howto/archive-a-run`@@,
-  @@rst::doc:`/howto/steer-a-run`@@, @@rst::doc:`/howto/deprecation`@@.
-- *Reference*: @@rst::doc:`/reference/schemas`@@,
-  @@rst::doc:`/reference/parameters`@@,
-  @@rst::doc:`/reference/source-parameter-map`@@.
-- *Explanation*: @@rst::doc:`/explanation/architecture`@@,
-  @@rst::doc:`/explanation/precedence`@@,
-  @@rst::doc:`/explanation/upstream`@@.

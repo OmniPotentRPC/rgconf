@@ -16,12 +16,12 @@ profiles, INI/TOML/JSON files, environment variables, CLI flags, and runtime
 edits into one validated configuration, and audits snapshots and edits in an
 RFC 9162 transparency log.
 
-The workspace ships four polyglot surfaces from one source:
+The workspace has four interfaces from one source:
 
 - **Rust** (`rgconf`, with optional `capnp-wire` feature compiling all 15 `.capnp` schemas, and `steer` for programs that a user can steer while they run)
 - **CLI** (`rgconf-cli`, binary `rgconf`: `resolve`, `explain`, `validate`, `describe`, `cite`, and as features `archive` and `steer`)
 - **C11 ABI 0.2.0 & Meson** (`rgconf-c-abi`, `include/rgconf.h`, plus Cargo-free `schema_only=true` Meson wrap `rgconf-schema`)
-- **Python** (`rgconf` PyO3 `_core` extension with automatic `ctypes` fallback and nanobind wrapper)
+- **Python** (`rgconf` PyO3 `_core` extension with automatic `ctypes` fallback)
 
 ## Install
 
@@ -86,6 +86,20 @@ under `docs/orgmode/` and built with Sphinx + Shibuya) covers:
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes and [CITATION.cff](CITATION.cff)
 for citation metadata.
+
+## Development
+
+| Folder | What is in it |
+|---|---|
+| `crates/rgconf-core` | the library `rgconf`, with the 15 schemas in `schema/` |
+| `crates/rgconf-cli`, `crates/rgconf-c-abi` | the program `rgconf` and the C interface |
+| `include`, `python` | the C header and the Python package |
+| `generated`, `tools` | the parameter map of the imported sources, and the scripts that write it |
+| `docs/orgmode` | the pages of the manual |
+
+`cargo test --workspace` runs the tests of the library, the program and the C interface.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the other commands and the rules for code.
+[RELEASING.md](https://github.com/stackhands/.github/blob/main/RELEASING.md) describes a release.
 
 ## License
 

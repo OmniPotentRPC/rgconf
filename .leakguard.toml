@@ -1,8 +1,0 @@
-# Allowlist strictly the generated public repository instruction filename
-# emitted by tools/generate_llm_docs.py and ignored by .snapperrc.toml; keep
-# all other leakguard checks active across the repository.
-context_allow = [
-  "\"[A]GENTS\\.md\"",
-  "llms-full\\.txt, and [A]GENTS\\.md",
-  "llms-full\\.txt [A]GENTS\\.md",
-]

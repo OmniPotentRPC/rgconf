@@ -279,10 +279,12 @@ impl Walk<'_> {
         }
     }
 
+    /// Assigns one value. What is no parameter gets the refusal of an unknown key.
     fn leaf(&mut self, value: dynamic_value::Reader<'_>, path: &str) -> Result<(), Error> {
-        // What is no parameter gets the refusal of an unknown key.
-        let value = tree::leaf(value)?.unwrap_or(ParamValue::Unset);
-        self.assign(path, value)
+        match tree::leaf(value)? {
+            Some(value) => self.assign(path, value),
+            None => self.assign(path, ParamValue::Unset),
+        }
     }
 
     /// Selects a union member. What the resolution has below it was set while another

@@ -1,6 +1,10 @@
 # Copyright 2023--present rgconf developers
 /target
 /docs/build
+# The pages come from docs/orgmode.
+/docs/source/**/*.rst
+/docs/source/changelog.md
+/docs/source/CITATION.cff
 **/*.rs.bk
 .pixi
 __pycache__
@@ -9,4 +13,3 @@ __pycache__
 *.egg-info
 /wheelhouse
 /python/rgconf/*.so
-/pixi.lock

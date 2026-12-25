@@ -1,5 +1,7 @@
 // Copyright 2023--present rgconf developers
 
+#![cfg(test)]
+
 use super::tree::{self, Found, ARM, UNSET};
 use super::{config_message, config_values, fields, fields_mut, patch_assignments, patch_message};
 use crate::canonical;
@@ -98,7 +100,10 @@ fn another(spec: &ParamSpec) -> ParamValue {
         (ScalarKind::Text, _) if count => text("7"),
         (ScalarKind::Text, ParamValue::Text(value)) => ParamValue::Text(format!("{value}x")),
         (ScalarKind::Enum(names), ParamValue::Text(value)) => {
-            text(names.iter().find(|name| *name != value).unwrap_or(value))
+            match names.iter().find(|name| *name != value) {
+                Some(other) => text(other),
+                None => text(value),
+            }
         }
         (ScalarKind::IntList, _) => ParamValue::IntList(vec![1, 2]),
         (ScalarKind::FloatList, _) => ParamValue::FloatList(vec![1.5, 0.0]),
@@ -163,23 +168,10 @@ alpha = 1.5
 names = ["a", "b"]
 api_token = "abc"
 "#;
-    const PAFI: &str = r#"
-[pafi]
-targetError = 0.01
-
-[pafi.estimator]
-arm = "cartesianProjectedGradient"
-
-[pafi.estimator.cartesianProjectedGradient]
-samples = 400
-
-[pafi.estimator.cartesianProjectedGradient.thermal]
-arm = "temperatureK"
-temperatureK = 300.0
-
-[pafi.estimator.massWeightedMultiplier]
-sampleSteps = 9000
-"#;
+    let pafi = format!(
+        "[pafi]\ntargetError = 0.01\n{PAFI_GRADIENT}\n\
+         [pafi.estimator.massWeightedMultiplier]\nsampleSteps = 9000\n"
+    );
     let cat = catalog().expect("catalog");
     for (profile, job, unplaced) in [
         (Profile::RgconfCanonical, "", &[][..]),
@@ -190,7 +182,7 @@ sampleSteps = 9000
         ),
         (
             Profile::GpridgePaper,
-            PAFI,
+            &pafi,
             &["pafi.estimator.massWeightedMultiplier.sampleSteps"],
         ),
         (Profile::EonLegacyIni, "", &[]),
@@ -198,7 +190,7 @@ sampleSteps = 9000
         (Profile::GpridgeLegacyToml, "", &[]),
         (
             Profile::AseDropin,
-            PAFI,
+            &pafi,
             &["pafi.estimator.massWeightedMultiplier.sampleSteps"],
         ),
     ] {
@@ -215,7 +207,7 @@ sampleSteps = 9000
         assert_eq!(values["activeProfile"], text(profile.name()));
         assert_eq!(
             values["rateSchema"],
-            ParamValue::Uint(u64::from(job == PAFI))
+            ParamValue::Uint(u64::from(job == pafi))
         );
         for (key, value) in &values {
             if key != "activeProfile" && key != "rateSchema" {
@@ -362,10 +354,8 @@ fn a_refusal_names_the_source_of_the_patch_like_a_file() {
 
 const ESTIMATOR: &str = "pafi.estimator";
 
-/// A run with values below both members of a union, of which one is selected.
-fn pafi_run() -> Resolution {
-    canonical_run(
-        r#"
+/// The estimator of a run that has selected the gradient.
+const PAFI_GRADIENT: &str = r#"
 [pafi.estimator]
 arm = "cartesianProjectedGradient"
 
@@ -375,7 +365,11 @@ samples = 400
 [pafi.estimator.cartesianProjectedGradient.thermal]
 arm = "temperatureK"
 temperatureK = 300.0
+"#;
 
+/// A run with values below both members of a union, of which one is selected.
+fn pafi_run() -> Resolution {
+    let not_selected = r#"
 [pafi.estimator.massWeightedMultiplier]
 burnInSteps = 600
 sampleSteps = 9000
@@ -385,8 +379,8 @@ arm = "adaptive"
 
 [pafi.estimator.massWeightedMultiplier.placement.adaptive]
 maxPlanes = 21
-"#,
-    )
+"#;
+    canonical_run(&format!("{PAFI_GRADIENT}{not_selected}"))
 }
 
 #[test]

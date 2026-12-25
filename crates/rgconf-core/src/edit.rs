@@ -4,7 +4,7 @@ use crate::catalog::Mutability;
 use crate::change::{apply_change, Edit};
 use crate::error::Error;
 use crate::input;
-use crate::resolve::Resolution;
+use crate::resolve::{profile_defaults, Resolution};
 use crate::value::ParamValue;
 
 /// Who changes a parameter of a run. Every origin but `CheckpointRestart` is a
@@ -117,6 +117,21 @@ pub fn apply_edit(
         .first()
         .map(Edit::record)
         .ok_or_else(|| Error::message(format!("missing field {key}")))
+}
+
+/// Tries one edit on the defaults of the profile with this name. The bindings for C and
+/// Python offer it. The answer is the parameter, its new value and the names of the actions
+/// that the change needs, with blanks between the three.
+pub fn edit_defaults(
+    profile: &str,
+    key: &str,
+    value: &str,
+    origin: EditOrigin,
+) -> Result<String, Error> {
+    let value = ParamValue::Text(value.to_string());
+    let edit = apply_edit(&mut profile_defaults(profile)?, key, value, origin)?;
+    let actions: Vec<&str> = edit.actions.iter().map(|action| action.name()).collect();
+    Ok(format!("{} {} {}", edit.key, edit.next, actions.join(",")))
 }
 
 pub(crate) fn actions_for(key: &str, mutability: Mutability) -> Vec<EditAction> {
