@@ -81,6 +81,33 @@ impl Assignment {
     }
 }
 
+/// How the text of a configuration is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextFormat {
+    Ini,
+    Toml,
+    Json,
+    /// The LI-NEB and GP sections of a host INI. The host owns the other sections.
+    LinebIni,
+    /// The same sections as a JSON object that has an object for each of them.
+    LinebSections,
+}
+
+impl TextFormat {
+    /// The assignments in `text`. An empty file has none.
+    pub fn parse(self, text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
+        match self {
+            // A program writes the object, so an empty text is a mistake there.
+            Self::LinebSections => parse_lineb_sections(text, path),
+            _ if text.is_empty() => Ok(Vec::new()),
+            Self::Ini => parse_ini(text, path),
+            Self::Toml => parse_toml(text, path),
+            Self::Json => parse_json(text, path),
+            Self::LinebIni => parse_lineb_ini(text, path),
+        }
+    }
+}
+
 pub fn parse_ini(text: &str, path: &str) -> Result<Vec<Assignment>, Error> {
     parse_ini_with_scope(text, path, false)
 }

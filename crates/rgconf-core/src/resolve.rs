@@ -3,7 +3,7 @@
 use crate::catalog::{catalog, Catalog, Mutability, ParamSpec};
 use crate::edit::ParamEdit;
 use crate::error::Error;
-use crate::input::{self, Assignment, ConfigLayer};
+use crate::input::{self, Assignment, ConfigLayer, TextFormat};
 use crate::units::gpridge_paper_force_ev_per_angstrom;
 use crate::validate;
 use crate::value::{ParamValue, ScalarKind};
@@ -137,7 +137,30 @@ impl std::fmt::Display for Resolution {
     }
 }
 
+/// What a program outside of Rust gets of a resolution, as one text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    /// Lines of `key=value`, as [`Resolution`] displays itself.
+    Lines,
+    /// [`Resolution::values_json`].
+    Values,
+    /// [`Resolution::detailed_json`].
+    Detailed,
+    /// [`Resolution::lineb_values_json`].
+    LinebValues,
+}
+
 impl Resolution {
+    /// The resolution as the text that `view` names.
+    pub fn show(&self, view: View) -> String {
+        match view {
+            View::Lines => self.to_string(),
+            View::Values => self.values_json().to_string(),
+            View::Detailed => self.detailed_json().to_string(),
+            View::LinebValues => self.lineb_values_json().to_string(),
+        }
+    }
+
     /// Canonical parameters with their resolved scalar and list types.
     pub fn values_json(&self) -> serde_json::Value {
         self.selected_values_json(|_| true)
@@ -315,6 +338,22 @@ impl Resolver {
             edits: Vec::new(),
         })
     }
+}
+
+/// Resolves the configuration file of a job below the flags of its command line. The
+/// bindings for C and Python offer nothing else for a text, and `path` names the file
+/// in their messages.
+pub fn resolve_text(
+    profile: &str,
+    format: TextFormat,
+    text: &str,
+    path: &str,
+    args: &[String],
+) -> Result<Resolution, Error> {
+    let mut resolver = Resolver::new(Profile::parse(profile)?);
+    resolver.merge_assignments(ConfigLayer::JobConfigFile, format.parse(text, path)?)?;
+    resolver.merge_args(args)?;
+    resolver.resolve()
 }
 
 fn legacy_toml_precedence(

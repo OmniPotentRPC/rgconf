@@ -67,8 +67,8 @@ pub use config::{
 };
 pub use edit::{apply_edit, EditAction, EditOrigin, ParamEdit};
 pub use error::{Error, Located};
-pub use input::ConfigLayer;
+pub use input::{ConfigLayer, TextFormat};
 pub use provenance::{ProvenanceLog, UPSTREAM_PATCHES};
-pub use resolve::{Profile, Resolution, Resolver, ValueStatus};
+pub use resolve::{resolve_text, Profile, Resolution, Resolver, ValueStatus, View};
 pub use units::{convert, convert_stress, StressSign, Unit};
 pub use value::ParamValue;
