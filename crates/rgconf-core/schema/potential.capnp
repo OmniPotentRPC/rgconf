@@ -1264,13 +1264,13 @@ struct NWChemParams {
       (format = "ini", section = "RgpotPot", key = "theory"),
       (format = "ini", section = "RgpotPot", key = "nwchem_theory")
     ]
-  );     # scf | dft | blyp | b3lyp | ...
+  );     # NWChem task name, passed on as written (scf, dft, tddft, ...); scfType names the functional.
   scfType      @2 :Text = "rhf" $Common.meta(
     aliases = [
       (format = "ini", section = "RgpotPot", key = "scf_type"),
       (format = "ini", section = "RgpotPot", key = "nwchem_scf_type")
     ]
-  );     # HF: rhf/uhf; DFT: xc (blyp, b3lyp, ...).
+  );     # HF: rhf, uhf or rohf. DFT: terms of NWChem's xc line (b3lyp, pbe0, xpbe96 cpbe96), or blyp, bp86, lda or pbe; other names are refused.
   charge       @3 :Int32 = 0 $Common.meta(
     aliases = [
       (format = "ini", section = "RgpotPot", key = "charge"),
