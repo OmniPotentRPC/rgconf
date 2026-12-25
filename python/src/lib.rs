@@ -66,10 +66,10 @@ fn profile_defaults_json(profile: &str) -> PyResult<String> {
     Ok(found.show(View::Values))
 }
 
-/// Defines the module with the functions that resolve one text: how it is written, and
-/// what the caller gets of the resolution. The functions named last are above.
+/// Defines the module: the functions above, and those that resolve one text, with how it
+/// is written and what the caller gets of the resolution.
 macro_rules! module {
-    ($($name:ident: $format:ident => $view:ident;)+ $($other:ident),+) => {
+    ([$($other:ident),+] $($name:ident: $format:ident => $view:ident;)+) => {
         $(
             #[pyfunction]
             fn $name(profile: &str, text: &str, path: &str) -> PyResult<String> {
@@ -79,14 +79,15 @@ macro_rules! module {
 
         #[pymodule]
         fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
-            $(module.add_function(wrap_pyfunction!($name, module)?)?;)+
             $(module.add_function(wrap_pyfunction!($other, module)?)?;)+
+            $(module.add_function(wrap_pyfunction!($name, module)?)?;)+
             Ok(())
         }
     };
 }
 
 module! {
+    [abi_version, resolve_toml_with_cli_json, catalog_json, profile_defaults_json]
     resolve_ini: Ini => Lines;
     resolve_ini_fields_json: Ini => Values;
     resolve_ini_detailed_json: Ini => Detailed;
@@ -95,5 +96,4 @@ module! {
     resolve_toml_detailed_json: Toml => Detailed;
     resolve_json_fields_json: Json => Values;
     resolve_lineb_ini_fields_json: LinebIni => LinebValues;
-    abi_version, resolve_toml_with_cli_json, catalog_json, profile_defaults_json
 }
