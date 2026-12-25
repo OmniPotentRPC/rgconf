@@ -1,5 +1,7 @@
 // Copyright 2023--present rgconf developers
 
+#![cfg(test)]
+
 use super::tree::{self, Found, ARM, UNSET};
 use super::{config_message, config_values, fields, fields_mut, patch_assignments, patch_message};
 use crate::canonical;
