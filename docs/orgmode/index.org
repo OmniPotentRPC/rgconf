@@ -18,7 +18,7 @@ Folds schema defaults, compatibility profiles, INI/TOML/JSON files, environment 
 #+end_hero
 
 #+BEGIN_EXPORT rst
-.. grid:: 2 2 4 4
+.. grid:: 2 2 2 2
    :gutter: 2
 
    .. grid-item-card:: 15 schemas
