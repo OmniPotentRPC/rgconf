@@ -1,6 +1,9 @@
 // Copyright 2023--present rgconf developers
 
-use rgconf::{apply_edit, ConfigLayer, EditOrigin, ParamValue, Profile, Resolver};
+use rgconf::{
+    apply_edit, resolve_text, EditOrigin, Error, ParamValue, Profile, Resolution, Resolver,
+    TextFormat, View,
+};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
@@ -22,13 +25,41 @@ fn clear_error() {
     set_error("");
 }
 
-fn c_str<'a>(ptr: *const c_char, what: &str) -> Result<&'a str, String> {
+fn c_str<'a>(ptr: *const c_char, what: &str) -> Result<&'a str, Error> {
     if ptr.is_null() {
-        return Err(format!("{what} is null"));
+        return Err(Error::message(format!("{what} is null")));
     }
     unsafe { CStr::from_ptr(ptr) }
         .to_str()
-        .map_err(|_| format!("{what} is not utf-8"))
+        .map_err(|_| Error::message(format!("{what} is not utf-8")))
+}
+
+/// As [`c_str`], with `absent` for a pointer that may be null.
+fn c_str_or<'a>(ptr: *const c_char, what: &str, absent: &'a str) -> Result<&'a str, Error> {
+    if ptr.is_null() {
+        Ok(absent)
+    } else {
+        c_str(ptr, what)
+    }
+}
+
+/// The arguments of a command line, as `main` has them.
+fn c_args(argc: c_int, argv: *const *const c_char) -> Result<Vec<String>, Error> {
+    let count = usize::try_from(argc).map_err(|_| Error::message("argc must be non-negative"))?;
+    if count > MAX_CLI_ARGS {
+        return Err(Error::message(format!("argc exceeds {MAX_CLI_ARGS}")));
+    }
+    if count > 0 && argv.is_null() {
+        return Err(Error::message("argv is null"));
+    }
+    (0..count)
+        .map(|index| Ok(c_str(unsafe { *argv.add(index) }, "argv[i]")?.to_string()))
+        .collect()
+}
+
+/// The parameters of a profile, before a file or a flag changes them.
+fn defaults(profile: *const c_char) -> Result<Resolution, Error> {
+    Resolver::new(Profile::parse(c_str(profile, "profile")?)?).resolve()
 }
 
 fn export_text(text: String) -> *mut c_char {
@@ -70,87 +101,39 @@ pub extern "C" fn rgconf_free(ptr: *mut c_char) {
     }
 }
 
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_ini(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::Ini)
+/// Defines the functions that resolve one text: how it is written, and what the caller
+/// gets of the resolution.
+macro_rules! resolve_functions {
+    ($($name:ident: $format:ident => $view:ident;)+) => {$(
+        #[no_mangle]
+        #[allow(clippy::not_unsafe_ptr_arg_deref)]
+        pub extern "C" fn $name(
+            profile: *const c_char,
+            text: *const c_char,
+            path: *const c_char,
+            out_text: *mut *mut c_char,
+        ) -> c_int {
+            export(out_text, || {
+                let profile = c_str(profile, "profile")?;
+                let text = c_str(text, "text")?;
+                let path = c_str(path, "path")?;
+                let found = resolve_text(profile, TextFormat::$format, text, path, &[])?;
+                Ok(found.show(View::$view))
+            })
+        }
+    )+};
 }
 
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_ini_fields_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::IniFields)
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_ini_detailed_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::IniDetailed)
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_toml(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::Toml)
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_toml_fields_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::TomlFields)
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_toml_detailed_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(
-        profile,
-        text,
-        path,
-        out_text,
-        ResolutionFormat::TomlDetailed,
-    )
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn rgconf_resolve_json_fields_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::JsonFields)
+resolve_functions! {
+    rgconf_resolve_ini: Ini => Lines;
+    rgconf_resolve_ini_fields_json: Ini => Values;
+    rgconf_resolve_ini_detailed_json: Ini => Detailed;
+    rgconf_resolve_toml: Toml => Lines;
+    rgconf_resolve_toml_fields_json: Toml => Values;
+    rgconf_resolve_toml_detailed_json: Toml => Detailed;
+    rgconf_resolve_json_fields_json: Json => Values;
+    rgconf_resolve_lineb_sections_json: LinebSections => LinebValues;
+    rgconf_resolve_lineb_ini_fields_json: LinebIni => LinebValues;
 }
 
 #[no_mangle]
@@ -163,68 +146,22 @@ pub extern "C" fn rgconf_resolve_toml_with_cli_json(
     argv: *const *const c_char,
     out_text: *mut *mut c_char,
 ) -> c_int {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        if out_text.is_null() {
-            return Err("out_text is null".to_string());
-        }
-        unsafe {
-            *out_text = std::ptr::null_mut();
-        }
-        let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
-        let text = if toml_text.is_null() {
-            ""
-        } else {
-            c_str(toml_text, "toml_text")?
-        };
-        let path = if path.is_null() {
-            "config.toml"
-        } else {
-            c_str(path, "path")?
-        };
-        if argc < 0 {
-            return Err("argc must be non-negative".to_string());
-        }
-        let count = argc as usize;
-        if count > MAX_CLI_ARGS {
-            return Err(format!("argc exceeds {MAX_CLI_ARGS}"));
-        }
-        if count > 0 && argv.is_null() {
-            return Err("argv is null".to_string());
-        }
-        let mut args = Vec::with_capacity(count);
-        for i in 0..count {
-            let ptr = unsafe { *argv.add(i) };
-            args.push(c_str(ptr, "argv[i]")?.to_string());
-        }
-        let mut resolver = Resolver::new(profile);
-        if !text.is_empty() {
-            resolver
-                .merge_toml(ConfigLayer::JobConfigFile, text, path)
-                .map_err(|err| err.to_string())?;
-        }
-        if !args.is_empty() {
-            resolver.merge_args(&args).map_err(|err| err.to_string())?;
-        }
-        let resolution = resolver.resolve().map_err(|err| err.to_string())?;
-        Ok(resolution.detailed_json().to_string())
-    }));
-    export_result(result, out_text)
+    export(out_text, || {
+        let profile = c_str(profile, "profile")?;
+        let text = c_str_or(toml_text, "toml_text", "")?;
+        let path = c_str_or(path, "path", "config.toml")?;
+        let args = c_args(argc, argv)?;
+        let found = resolve_text(profile, TextFormat::Toml, text, path, &args)?;
+        Ok(found.show(View::Detailed))
+    })
 }
 
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn rgconf_catalog_json(out_text: *mut *mut c_char) -> c_int {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        if out_text.is_null() {
-            return Err("out_text is null".to_string());
-        }
-        unsafe {
-            *out_text = std::ptr::null_mut();
-        }
-        let cat = rgconf::catalog::catalog().map_err(|err| err.to_string())?;
-        Ok(cat.to_json().to_string())
-    }));
-    export_result(result, out_text)
+    export(out_text, || {
+        Ok(rgconf::catalog::catalog()?.to_json().to_string())
+    })
 }
 
 #[no_mangle]
@@ -233,6 +170,12 @@ pub extern "C" fn rgconf_profile_defaults_json(
     profile: *const c_char,
     out_text: *mut *mut c_char,
 ) -> c_int {
+    export(out_text, || Ok(defaults(profile)?.show(View::Values)))
+}
+
+/// Runs `body` for a C function: 0 with the text of `body` in `out_text`, or 1 with
+/// NULL there and the reason in `rgconf_last_error`.
+fn export(out_text: *mut *mut c_char, body: impl FnOnce() -> Result<String, Error>) -> c_int {
     let result = catch_unwind(AssertUnwindSafe(|| {
         if out_text.is_null() {
             return Err("out_text is null".to_string());
@@ -240,117 +183,7 @@ pub extern "C" fn rgconf_profile_defaults_json(
         unsafe {
             *out_text = std::ptr::null_mut();
         }
-        let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
-        let resolution = Resolver::new(profile)
-            .resolve()
-            .map_err(|err| err.to_string())?;
-        Ok(resolution.values_json().to_string())
-    }));
-    export_result(result, out_text)
-}
-
-enum ResolutionFormat {
-    Ini,
-    IniFields,
-    IniDetailed,
-    Toml,
-    TomlFields,
-    TomlDetailed,
-    JsonFields,
-    LinebSections,
-    LinebIni,
-}
-
-#[no_mangle]
-pub extern "C" fn rgconf_resolve_lineb_sections_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(
-        profile,
-        text,
-        path,
-        out_text,
-        ResolutionFormat::LinebSections,
-    )
-}
-
-#[no_mangle]
-pub extern "C" fn rgconf_resolve_lineb_ini_fields_json(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-) -> c_int {
-    resolve_ini_output(profile, text, path, out_text, ResolutionFormat::LinebIni)
-}
-
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-fn resolve_ini_output(
-    profile: *const c_char,
-    text: *const c_char,
-    path: *const c_char,
-    out_text: *mut *mut c_char,
-    format: ResolutionFormat,
-) -> c_int {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        if out_text.is_null() {
-            return Err("out_text is null".to_string());
-        }
-        unsafe {
-            *out_text = std::ptr::null_mut();
-        }
-        let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
-        let text = c_str(text, "text")?;
-        let path = c_str(path, "path")?;
-        let mut resolver = Resolver::new(profile);
-        if matches!(
-            format,
-            ResolutionFormat::LinebIni | ResolutionFormat::LinebSections
-        ) {
-            let parse = match format {
-                ResolutionFormat::LinebIni => rgconf::input::parse_lineb_ini,
-                _ => rgconf::input::parse_lineb_sections,
-            };
-            let hits = parse(text, path).map_err(|err| err.to_string())?;
-            resolver
-                .merge_assignments(ConfigLayer::JobConfigFile, hits)
-                .map_err(|err| err.to_string())?;
-        } else if matches!(
-            format,
-            ResolutionFormat::Toml | ResolutionFormat::TomlFields | ResolutionFormat::TomlDetailed
-        ) {
-            if !text.is_empty() {
-                resolver
-                    .merge_toml(ConfigLayer::JobConfigFile, text, path)
-                    .map_err(|err| err.to_string())?;
-            }
-        } else if matches!(format, ResolutionFormat::JsonFields) {
-            if !text.is_empty() {
-                resolver
-                    .merge_json(ConfigLayer::JobConfigFile, text, path)
-                    .map_err(|err| err.to_string())?;
-            }
-        } else if !text.is_empty() {
-            resolver
-                .merge_ini(ConfigLayer::JobConfigFile, text, path)
-                .map_err(|err| err.to_string())?;
-        }
-        let resolution = resolver.resolve().map_err(|err| err.to_string())?;
-        Ok(match format {
-            ResolutionFormat::Ini | ResolutionFormat::Toml => resolution.to_string(),
-            ResolutionFormat::IniFields
-            | ResolutionFormat::TomlFields
-            | ResolutionFormat::JsonFields => resolution.values_json().to_string(),
-            ResolutionFormat::IniDetailed | ResolutionFormat::TomlDetailed => {
-                resolution.detailed_json().to_string()
-            }
-            ResolutionFormat::LinebIni | ResolutionFormat::LinebSections => {
-                resolution.lineb_values_json().to_string()
-            }
-        })
+        body().map_err(|err| err.to_string())
     }));
     export_result(result, out_text)
 }
@@ -398,40 +231,19 @@ pub extern "C" fn rgconf_apply_edit(
     checkpoint: c_int,
     out_text: *mut *mut c_char,
 ) -> c_int {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        if out_text.is_null() {
-            return Err("out_text is null".to_string());
-        }
-        unsafe {
-            *out_text = std::ptr::null_mut();
-        }
-        let profile = Profile::parse(c_str(profile, "profile")?).map_err(|err| err.to_string())?;
+    export(out_text, || {
+        let mut resolution = defaults(profile)?;
         let key = c_str(key, "key")?;
-        let value = c_str(value, "value")?;
+        let value = ParamValue::Text(c_str(value, "value")?.to_string());
         let origin = match checkpoint {
             0 => EditOrigin::LiveCall,
             1 => EditOrigin::CheckpointRestart,
-            _ => return Err("checkpoint must be 0 or 1".to_string()),
+            _ => return Err(Error::message("checkpoint must be 0 or 1")),
         };
-        let mut resolution = Resolver::new(profile)
-            .resolve()
-            .map_err(|err| err.to_string())?;
-        let edit = apply_edit(
-            &mut resolution,
-            key,
-            ParamValue::Text(value.to_string()),
-            origin,
-        )
-        .map_err(|err| err.to_string())?;
-        let actions = edit
-            .actions
-            .iter()
-            .map(|action| action.name())
-            .collect::<Vec<_>>()
-            .join(",");
-        Ok(format!("{} {} {}", edit.key, edit.next, actions))
-    }));
-    export_result(result, out_text)
+        let edit = apply_edit(&mut resolution, key, value, origin)?;
+        let actions: Vec<&str> = edit.actions.iter().map(|action| action.name()).collect();
+        Ok(format!("{} {} {}", edit.key, edit.next, actions.join(",")))
+    })
 }
 
 #[cfg(test)]
