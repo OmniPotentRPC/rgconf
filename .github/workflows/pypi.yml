@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   wheels:
-    uses: stackhands/.github/.github/workflows/wheels.yml@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main
+    uses: stackhands/.github/.github/workflows/wheels.yml@77b2459c70fae932514bb7d581046b78b79a94bc # main
     with:
       package: python
       systems: linux-x86_64 linux-aarch64 macos-arm64 macos-x86_64 windows-x86_64
@@ -34,7 +34,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
-      - uses: stackhands/.github/.github/actions/verify-pypi@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main
+      - uses: stackhands/.github/.github/actions/verify-pypi@77b2459c70fae932514bb7d581046b78b79a94bc # main
 
   release:
     needs: wheels
@@ -46,6 +46,6 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: stackhands/.github/.github/actions/release@d926215bb3f54cb2bbeff4be1f9719d326a2812d # main
+      - uses: stackhands/.github/.github/actions/release@77b2459c70fae932514bb7d581046b78b79a94bc # main
         with:
           artifacts: dist-*
