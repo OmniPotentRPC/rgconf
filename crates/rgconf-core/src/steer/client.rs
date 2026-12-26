@@ -103,7 +103,7 @@ impl Client {
             io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
                 failed(format!("no run listens at `{shown}`"))
             }
-            // macOS does not say who was at the other end once that is closed.
+            // macOS does not say who was at the other end once that is closed (#21).
             io::ErrorKind::NotConnected => hung_up(),
             _ => failed(format!("no connection to `{shown}`: {err}")),
         })?;

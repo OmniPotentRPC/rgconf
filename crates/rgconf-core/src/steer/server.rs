@@ -470,14 +470,12 @@ mod tests {
     fn connection(path: &Path) -> UnixStream {
         let stream = UnixStream::connect(path).expect("a connection");
         if let Err(err) = stream.set_read_timeout(Some(PATIENCE)) {
-            // macOS takes no limit when the run has hung up, and no read waits then.
+            // macOS takes no limit when the run has hung up, and no read waits then (#21).
             assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         }
         stream
     }
 
-    /// Why there is no snapshot. The run can hang up before the client has connected or
-    /// after that.
     fn refusal(path: &Path) -> String {
         let answer = Client::connect(path, &[]).and_then(|mut client| client.snapshot());
         answer.expect_err("no snapshot").to_string()
