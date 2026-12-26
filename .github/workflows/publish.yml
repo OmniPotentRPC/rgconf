@@ -23,6 +23,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: stackhands/.github/.github/actions/publish-crates@da7b2026071212721976fd33042b78c3456ca9e6 # develop
+      - uses: stackhands/.github/.github/actions/publish-crates@98ce3a3cf478bc0ce15d1388416253bb055adfc8 # develop
         with:
           crates: rgconf rgconf-c-abi rgconf-cli
