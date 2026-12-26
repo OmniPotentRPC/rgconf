@@ -1,0 +1,1 @@
+On macOS, `rgconf steer` and `rgconf::steer::Client` say that the run has closed the connection also when the run hangs up at once, for example on a caller too many. Before, they could say `Socket is not connected (os error 57)`.

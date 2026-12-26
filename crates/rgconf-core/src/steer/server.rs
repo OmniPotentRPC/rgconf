@@ -469,8 +469,18 @@ mod tests {
     /// A connection that carries bytes and not calls.
     fn connection(path: &Path) -> UnixStream {
         let stream = UnixStream::connect(path).expect("a connection");
-        stream.set_read_timeout(Some(PATIENCE)).expect("a limit");
+        if let Err(err) = stream.set_read_timeout(Some(PATIENCE)) {
+            // macOS takes no limit when the run has hung up, and no read waits then.
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        }
         stream
+    }
+
+    /// Why there is no snapshot. The run can hang up before the client has connected or
+    /// after that.
+    fn refusal(path: &Path) -> String {
+        let answer = Client::connect(path, &[]).and_then(|mut client| client.snapshot());
+        answer.expect_err("no snapshot").to_string()
     }
 
     /// Whether the run hangs up on somebody who says this.
@@ -528,8 +538,7 @@ mod tests {
         // There is room again as soon as the run has noticed that they are gone.
         let begun = Instant::now();
         loop {
-            let mut client = Client::connect(&path, &[]).expect("a connection");
-            if client.snapshot().expect_err("no snapshot").to_string() == NOTHING {
+            if refusal(&path) == NOTHING {
                 break;
             }
             assert!(begun.elapsed() < PATIENCE, "nobody gets an answer");
@@ -599,9 +608,7 @@ mod tests {
             (owner() + 1, "steering: the run has closed the connection"),
         ] {
             let _server = listening(&path, allowed);
-            let mut client = Client::connect(&path, &[]).expect("a connection");
-            let refusal = client.snapshot().expect_err("no snapshot");
-            assert_eq!(refusal.to_string(), expected);
+            assert_eq!(refusal(&path), expected);
         }
     }
 
