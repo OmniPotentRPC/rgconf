@@ -103,6 +103,8 @@ impl Client {
             io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
                 failed(format!("no run listens at `{shown}`"))
             }
+            // macOS does not say who was at the other end once that is closed.
+            io::ErrorKind::NotConnected => hung_up(),
             _ => failed(format!("no connection to `{shown}`: {err}")),
         })?;
         Ok(Self {
@@ -250,9 +252,7 @@ impl Client {
         });
         match answer {
             Some(Ok(answer)) => Ok(answer),
-            Some(Err(err)) if err.kind == ErrorKind::Disconnected => {
-                Err(failed("the run has closed the connection"))
-            }
+            Some(Err(err)) if err.kind == ErrorKind::Disconnected => Err(hung_up()),
             Some(Err(err)) => {
                 // Where the error comes from is no news to a caller.
                 Err(failed(err.extra.trim_start_matches("remote exception: ")))
@@ -292,6 +292,10 @@ impl Client {
 
 fn failed(why: impl fmt::Display) -> Error {
     Error::message(format!("steering: {why}"))
+}
+
+fn hung_up() -> Error {
+    failed("the run has closed the connection")
 }
 
 fn shrunk() -> Error {
