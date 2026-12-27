@@ -62,7 +62,7 @@ ordinal.
 | Minor 7 | 0.4.0 | =PotentialConfig.eamTable= (@33, =EamTableParams=), =PluginPotentialParams.paramsPath=, and =LammpcMdPatch=. |
 | Minor 8 | 0.7.0 | =GprParams.enginePath= (@5) and =GprParams.model= (@6, =GprModelParams=); =GprParams.oracle= may stay unset when =model= is set. |
 | Minor 9 | 0.9.0 | =ForceInput.periodic= (@15), one flag per box row, empty for a system that repeats along all three; =Capabilities.openAxes= (@22, =OpenAxisSupport=, default =unknown=). |
-| Minor 10 | unreleased | =PotentialResult.engineMessage= (@36), what an engine library said with a successful result; empty when it said nothing or the server predates the field. |
+| Minor 10 | unreleased | =PotentialResult.engineMessage= (@36), what an engine library said with a successful result; empty when it said nothing or the server predates the field; =LennardJonesParams.tailCorrection= (@4, default =false=). |
 
 ** One-time 0.1.0 -> 0.2.0 ordinal alignment
 
