@@ -3,10 +3,11 @@
 
 * rgconf
 
-#+attr_rst: :title Cap'n Proto configuration single source of truth
+#+attr_rst: :title Resolve configuration across Rust, C and Python with rgconf
 #+begin_hero
-Single-source Cap'n Proto configuration schema, 8-layer deterministic parameter resolver, and RFC 9162 provenance log for the OmniPotentRPC and TheochemUI ecosystem.
-Folds schema defaults, compatibility profiles, INI/TOML/JSON files, environment variables, CLI flags, and live runtime edits with full parity across Rust, C11 ABI 0.2.0, Python, Meson, and CLI.
+Define parameters in Cap'n Proto and use the same settings in Rust, C11 ABI 0.2.0, Python, Meson and the command line.
+When two sources set the same parameter, rgconf applies eight layers in order and records the source of the result.
+The manual shows how defaults, compatibility profiles, INI/TOML/JSON files, environment variables, command line flags and runtime edits interact.
 
 - 15 Cap'n Proto schemas
 - 1,803 parameters
