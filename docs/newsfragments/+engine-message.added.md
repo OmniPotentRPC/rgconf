@@ -1,1 +1,0 @@
-`PotentialResult.engineMessage` carries what an engine library said with a successful result, one line `<engine>: <message>` per message, so a client on another host can show it. It is empty when the engine said nothing and in a result of an older server.
