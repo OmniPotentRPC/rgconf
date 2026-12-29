@@ -26,7 +26,7 @@ The manual shows how defaults, compatibility profiles, INI/TOML/JSON files, envi
 
       **Bundled Cap'n Proto SSoT**
 
-      45 domains; protocol minor 9; zero parallel schema drift
+      45 domains; protocol minor 10; zero parallel schema drift
 
    .. grid-item-card:: 1,803 keys
 
@@ -83,7 +83,7 @@ question:
       :link: potentials-schema-migration
       :link-type: ref
 
-      Consolidated into ``potential.capnp`` + ``common.capnp`` (protocol minor 9) and ``eon.capnp`` plus catalog aliases. Legacy INI and TOML job files keep loading through profiles.
+      Consolidated into ``potential.capnp`` + ``common.capnp`` (protocol minor 10) and ``eon.capnp`` plus catalog aliases. Legacy INI and TOML job files keep loading through profiles.
 #+END_EXPORT
 
 ** Capabilities
@@ -162,7 +162,7 @@ question:
 
       .. code-block:: bash
 
-         cargo install --locked rgconf-cli --version 0.9.0
+         cargo install --locked rgconf-cli --version 0.10.0
 
          # Resolve an eOn INI file and verify the RFC 9162 inclusion proof
          rgconf resolve --profile eonLegacyIni --ini examples/lineb.ini

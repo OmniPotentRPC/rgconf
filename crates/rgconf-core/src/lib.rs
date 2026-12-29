@@ -3,35 +3,9 @@
 #![cfg_attr(not(feature = "capnp-wire"), forbid(unsafe_code))]
 #![allow(clippy::manual_unwrap_or, clippy::manual_unwrap_or_default)]
 
-/// The modules that the Cap'n Proto compiler writes, one for each file in `schema/`.
+// Export exactly the modules compiled from schema/ by the build script.
 #[cfg(feature = "capnp-wire")]
-macro_rules! wire_modules {
-    ($($name:ident),+ $(,)?) => {$(
-        #[allow(dead_code, unused_imports, unused_parens, clippy::all)]
-        pub mod $name {
-            include!(concat!(env!("OUT_DIR"), "/", stringify!($name), ".rs"));
-        }
-    )+};
-}
-
-#[cfg(feature = "capnp-wire")]
-wire_modules! {
-    common_capnp,
-    convergence_capnp,
-    optimizer_capnp,
-    refine_capnp,
-    band_capnp,
-    minmode_capnp,
-    surrogate_capnp,
-    potential_capnp,
-    dynamics_capnp,
-    rate_capnp,
-    provenance_capnp,
-    eon_capnp,
-    rgconf_capnp,
-    gpridge_capnp,
-    descriptor_capnp,
-}
+include!(concat!(env!("OUT_DIR"), "/schema_modules.rs"));
 
 /// Packed C ABI version, with the major, minor, and patch bytes in descending order.
 pub const ABI_VERSION: u32 = 0x00_02_00;

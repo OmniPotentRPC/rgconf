@@ -1423,7 +1423,7 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
         ("neighbors", 11),
     ];
     assert_eq!(enum_ordinals(schema, "Operation"), expected);
-    assert!(schema.contains("const protocolMinor :UInt16 = 9;"));
+    assert!(schema.contains("const protocolMinor :UInt16 = 10;"));
     assert!(schema.contains(
         "neighbours @13 (fip :ForceInput, request :NeighborRequest) -> (neighbors :NeighborList);"
     ));
@@ -1437,6 +1437,24 @@ fn capabilities_operation_neighbors_is_ordinal_11() {
     ] {
         assert!(schema.contains(name), "missing {name}");
     }
+}
+
+/// The message of an engine sits after the members a minor 9 peer compiled and
+/// has no default, so a result of such a peer reads as one without a message.
+#[test]
+fn engine_message_follows_the_minor_9_layout() {
+    let schema = include_str!("../schema/potential.capnp");
+    let start = schema
+        .find("struct PotentialResult {")
+        .expect("PotentialResult");
+    let body = &schema[start..];
+    let body = &body[..body.find("\n}\n").expect("end of PotentialResult")];
+    let last = body
+        .lines()
+        .rev()
+        .map(|line| line.split('#').next().expect("line").trim())
+        .find(|line| !line.is_empty());
+    assert_eq!(last, Some("engineMessage @36 :Text;"));
 }
 
 /// `unknown` is ordinal 0, so a server that predates the field, and one

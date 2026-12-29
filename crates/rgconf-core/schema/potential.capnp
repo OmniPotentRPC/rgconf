@@ -13,7 +13,7 @@
 using Common = import "common.capnp";
 
 # Additive protocol revision implemented by this schema.
-const protocolMinor :UInt16 = 9;
+const protocolMinor :UInt16 = 10;
 
 # @struct ForceInput
 # @brief Input configuration for a potential energy evaluation.
@@ -89,6 +89,8 @@ struct PotentialResult {
   energyUncertainty @33 :Float64 = 0; # One standard error of energy, in the unit of energy; 0 for a deterministic backend.
   energySamples @34 :UInt64 = 0; # Effective independent samples behind energyUncertainty; 0 when the energy is not sampled.
   forcesValid @35 :Bool = true; # False when the backend returns no forces; forces is then empty.
+  # --- Protocol minor 10: what an engine says with a result (append-only) ---
+  engineMessage @36 :Text; # What an engine library said with this successful result, such as a state it does not guard. One line "<engine>: <message>" per message, in UTF-8. Empty when it said nothing; a server that predates the field leaves it empty.
 }
 
 # @struct Capabilities
@@ -2913,6 +2915,7 @@ struct LennardJonesParams {
   switchWidth @3 :Float64 = 0.0 $Common.meta(
     aliases = [(format = "ini", section = "Potential", key = "pair_switch_width")]
   );
+  tailCorrection @4 :Bool = false;
 }
 
 struct MorseParams {
