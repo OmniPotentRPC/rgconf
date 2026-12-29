@@ -1,17 +1,20 @@
 // Copyright 2023--present rgconf developers
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "capnp-wire")]
     {
         use std::env;
+        use std::fmt::Write;
         use std::path::PathBuf;
 
         println!("cargo:rerun-if-changed=schema");
-        let mut schemas: Vec<PathBuf> = std::fs::read_dir("schema")
-            .expect("rgconf has its schemas in schema/")
-            .filter_map(|entry| Some(entry.ok()?.path()))
-            .filter(|path| path.extension().is_some_and(|ext| ext == "capnp"))
-            .collect();
+        let mut schemas = Vec::new();
+        for entry in std::fs::read_dir("schema")? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "capnp") {
+                schemas.push(path);
+            }
+        }
         schemas.sort();
 
         if env::var_os("CAPNP").is_none() {
@@ -33,10 +36,28 @@ fn main() {
 
         let mut cmd = capnpc::CompilerCommand::new();
         cmd.src_prefix("schema").import_path("schema");
-        for s in &schemas {
-            cmd.file(s);
+        let mut modules = String::new();
+        for path in &schemas {
+            let stem = path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .ok_or("schema name must be UTF-8")?
+                .replace('-', "_");
+            if !stem.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+                || !stem.bytes().all(|c| c == b'_' || c.is_ascii_alphanumeric())
+            {
+                return Err(format!("invalid schema module name: {}", path.display()).into());
+            }
+            cmd.file(path);
+            writeln!(
+                modules,
+                "#[allow(dead_code, unused_imports, unused_parens, clippy::all)]\n\
+                 pub mod {stem}_capnp {{ include!(\"{stem}_capnp.rs\"); }}"
+            )?;
         }
-        cmd.run()
-            .expect("capnpc failed to compile rgconf Cap'n Proto schemas");
+        cmd.run()?;
+        let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?);
+        std::fs::write(out.join("schema_modules.rs"), modules)?;
     }
+    Ok(())
 }

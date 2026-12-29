@@ -59,7 +59,10 @@ The remaining 30 domains contribute 226 parameters (=basinHopping= 18,
 * Rust capnp-wire modules
 
 Enabling =features = ["capnp-wire"]= on the =rgconf= crate compiles all 15
-schemas at build time via =capnpc= 0.20 and exports one module per schema:
+schemas at build time via =capnpc= 0.20.
+The build script takes its list of modules from the same sorted schema paths.
+For example, =schema/gpridge.capnp= gives =rgconf::gpridge_capnp=.
+Cargo keeps the generated files in =OUT_DIR=.
 
 - =rgconf::band_capnp=
 - =rgconf::common_capnp=

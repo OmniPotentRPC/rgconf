@@ -2,8 +2,8 @@
 #+TITLE: Usage & Adoption Statistics
 #+AUTHOR: Rohit Goswami
 
-Public, aggregate adoption and distribution metrics for ~rgconf~ are refreshed automatically each week from public registry and scholarly APIs.
-Machine-readable snapshot (including longitudinal history): [[https://rgconf.rgoswami.me/_static/stats.json][stats.json]].
+Public, aggregate adoption and distribution metrics for =rgconf= are refreshed automatically each week from public registry and scholarly APIs.
+Machine-readable snapshot (including longitudinal history): [[https://rgconf.rgoswami.me/_static/stats.json][stats.json]] / [[https://rgconf.rgoswami.me/_static/stats.capnp.bin][stats.capnp.bin]].
 
 #+begin_export rst
 .. note::
@@ -18,52 +18,94 @@ Machine-readable snapshot (including longitudinal history): [[https://rgconf.rgo
      - Value
      - Scope
    * - **Total Downloads**
-     - **8,076**
+     - **16,902**
      - crates.io + PyPI + GitHub
    * - **GitHub Community**
      - **0 stars | 1 forks**
-     - 2 releases (v0.3.0)
+     - 3 releases (v0.9.0)
    * - **Scholarly Citations**
      - **0**
      - 0 tracked DOI(s)
-   * - **Docs Traffic (30d)**
-     - **179 views**
-     - 65 visitor-days (Antics)
+   * - **Codebase (tokei)**
+     - **24,971 SLOC**
+     - 117 files across 12 languages
 
 .. figure:: /_static/adoption_summary.svg
    :alt: Bar chart of rgconf cumulative downloads by distribution channel
    :align: center
    :width: 100%
 
-   Cumulative tracked downloads as of 2026-12-21 UTC (updated weekly via GitHub Actions).
+   Cumulative tracked downloads as of 2026-12-28 UTC (updated weekly via GitHub Actions).
 #+end_export
 
 * Package Registries & Releases
 
 | Channel | Package / Artifact | Latest | Total Downloads | Recent / Notes |
 |---------+--------------------+--------+-----------------+----------------|
-| [[https://crates.io/crates/rgconf][crates.io]] | =rgconf= | =0.6.0= | 1,844 | 1,844 (90d), 6 versions |
-| [[https://crates.io/crates/rgconf-cli][crates.io]] | =rgconf-cli= | =0.6.0= | 16 | 16 (90d), 6 versions |
-| [[https://crates.io/crates/rgconf-c-abi][crates.io]] | =rgconf-c-abi= | =0.6.0= | 18 | 18 (90d), 6 versions |
-| [[https://pypi.org/project/rgconf/][PyPI]] | =rgconf= | =0.6.0= | 6,198 | 6,198 (30d), 6 releases |
-| [[https://github.com/OmniPotentRPC/rgconf/releases][GitHub Releases]] | =Release assets & installers= | =v0.3.0= | 0 | 2 tagged releases |
+| [[https://crates.io/crates/rgconf][crates.io]] | =rgconf= | =0.6.0= | 6,342 | 6,342 (90d), 6 versions, 4 dependents |
+| [[https://crates.io/crates/rgconf-c-abi][crates.io]] | =rgconf-c-abi= | =0.6.0= | 19 | 19 (90d), 6 versions |
+| [[https://crates.io/crates/rgconf-cli][crates.io]] | =rgconf-cli= | =0.6.0= | 18 | 18 (90d), 6 versions |
+| [[https://pypi.org/project/rgconf/][PyPI]] | =rgconf= | =0.9.0= | 10,490 | 10,490 (30d), 9 releases, 4 dependents |
+| [[https://github.com/OmniPotentRPC/rgconf/releases][GitHub Releases]] | =Release assets & installers= | =v0.9.0= | 33 | 3 tagged releases |
+
+* Codebase Composition (tokei)
+
+Measured natively with =tokei=: *24,971* source lines of code across *117* files (647 comments, 2,450 blanks).
+
+| Language | Files | Code | Comments | Blanks | Share |
+|----------+-------+------+----------+--------+-------|
+| Rust | 55 | 20,050 | 260 | 1,438 | 80.3% |
+| Org | 18 | 1,890 | 10 | 497 | 7.6% |
+| Python | 10 | 1,850 | 12 | 299 | 7.4% |
+| TOML | 15 | 377 | 23 | 51 | 1.5% |
+| SVG | 6 | 281 | 6 | 1 | 1.1% |
+| JSON | 3 | 218 | 0 | 0 | 0.9% |
+| Meson | 1 | 169 | 1 | 14 | 0.7% |
+| C | 1 | 72 | 1 | 7 | 0.3% |
+| C Header | 1 | 37 | 31 | 21 | 0.1% |
+| INI | 1 | 27 | 3 | 2 | 0.1% |
+
+Repository health: *255* commits (255 in the last 90d, 255 in 365d), *2* authors, *11* tags (latest =v0.9.0=), *6* CI workflow(s), license =MIT=.
+
+* CHAOSS Sustainability & Security
+
+| Metric | Value | Source |
+|--------+-------+--------|
+| CHAOSS Bus Factor (50% commit share) | 1 | Local git log |
+| New Contributors (90d / 365d) | 2 / 2 | Local git log |
+
+* FAIR4RS Readiness (7/8)
+
+| Check | Status | Detail |
+|-------+--------+--------|
+| FRSM-01 (Persistent Identifier (DOI / SWHID)) | MISSING | Add Zenodo/paper DOI or archive in Software Heritage |
+| FRSM-02 (Citation Metadata (CITATION.cff / citations.toml)) | PASS | Both CITATION.cff and citations.toml present |
+| FRSM-03 (Software Metadata (codemeta.json / package manifest)) | PASS | codemeta.json present |
+| FRSM-04 (Open-Source License (SPDX)) | PASS | Detected license: MIT |
+| FRSM-05 (Documentation (README & docs/)) | PASS | README and docs/ directory present |
+| FRSM-06 (Versioned Releases (Git tags)) | PASS | 11 version tag(s) detected |
+| FRSM-07 (Automated Testing / CI) | PASS | 6 GitHub Actions workflow(s) |
+| FRSM-08 (Reproducible Lockfile / SBOM Readiness) | PASS | Present: Cargo.lock, pixi.lock |
 
 * Documentation Traffic
 
-Documentation pages on =rgconf.rgoswami.me= use cookieless, privacy-respecting [[https://antics.turtletech.us/][Antics]] analytics. View the live read-only public dashboard: [[https://antics.turtletech.us/share/5ac462bf-08f2-4287-a936-c76936fe96a6][Antics public dashboard]].
+Documentation pages on =rgconf.rgoswami.me= use cookieless, privacy-respecting [[https://antics.turtletech.us/][Antics]] analytics.
+View the live read-only public dashboard: [[https://antics.turtletech.us/share/5ac462bf-08f2-4287-a936-c76936fe96a6][Antics public dashboard]].
 
 | Metric (30d snapshot) | Count |
 |---+---|
-| Visitor-days | 65 |
-| Pageviews | 179 |
+| Visitor-days | 97 |
+| Pageviews | 218 |
 
 | Top Documentation Pages | Visitor-days | Pageviews |
 |---+---+---|
-| =Crawler= | 33 | 133 |
-| =/= | 21 | 44 |
+| =Crawler= | 47 | 153 |
+| =/= | 31 | 60 |
 | =/home.html= | 1 | 2 |
+| =/changelog.html= | 1 | 1 |
+| =/index.html= | 1 | 1 |
 
 * Updating These Statistics
 
 This page and =docs/source/_static/stats.json= are regenerated automatically each week by =.github/workflows/update_stats.yml= using =TurtleTech-ehf/meerkat=.
-Last updated: *2026-12-21T14:04:45Z*.
+Last updated: *2026-12-28T15:28:15Z*.

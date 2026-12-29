@@ -2,6 +2,23 @@
 
 <!-- towncrier release notes start -->
 
+## [0.10.0] - 2026-12-29
+
+### Added
+
+- `LennardJonesParams` has a `tailCorrection` field at ordinal 4, off by default,
+  so the Lennard-Jones tail correction can travel in the potential schema.
+- `PotentialResult.engineMessage` carries what an engine library said with a successful result, one line `<engine>: <message>` per message, so a client on another host can show it. It is empty when the engine said nothing and in a result of an older server.
+
+### Changed
+
+- The Rust build exports one module for each schema passed to the Cap'n Proto compiler. Adding a schema no longer requires a second entry in the library.
+
+### Fixed
+
+- On macOS, `rgconf steer` and `rgconf::steer::Client` say that the run has closed the connection also when the run hangs up at once, for example on a caller too many. Before, they could say `Socket is not connected (os error 57)`.
+
+
 ## [0.9.0] - 2026-12-25
 
 ### Added
