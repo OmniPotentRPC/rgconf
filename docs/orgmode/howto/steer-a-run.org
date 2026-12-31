@@ -23,8 +23,8 @@ cargo install --locked rgconf-cli --features steer
 * Start a program
 
 The repository has an example that relaxes 13 Lennard-Jones atoms. The
-parameter =serve.controlUnixSocket= says where it listens. Without a path a run
-cannot be steered.
+parameter =serve.controlUnixSocket= says where it listens. Without a socket
+path, the run disables steering.
 
 #+BEGIN_SRC bash
 openssl genpkey -algorithm ed25519 -out run.pem
@@ -64,8 +64,8 @@ serve.controlUnixSocket=/work/lj13/run.sock
 #+END_SRC
 
 The list has the parameters that differ from the default of the schema.
-=snapshot= with the names of parameters shows these and nothing else. A
-snapshot shows the last step boundary and does not wait for the next one.
+=snapshot= with the names of parameters shows only those parameters. A
+snapshot returns the last step boundary immediately.
 
 * Change parameters
 
@@ -80,7 +80,7 @@ step 0.0 after 1 force evaluation: processSearch.minimizationOffsetAngstrom from
 #+END_SRC
 
 The second parameter follows from the first one, so it changes too. =set= takes
-several ~KEY=VALUE~ pairs and changes all of them or none. =unset KEY= takes a
+one or more ~KEY=VALUE~ pairs and changes all of them or none. =unset KEY= takes a
 parameter back to its default, or to the value that follows from the others.
 
 A change that is refused leaves the run as it was, and the command ends with
@@ -117,7 +117,7 @@ and comes to the same energy, to the last digit, as the run that went on.
 | =--reason TEXT= | Why the parameters change. It goes into the log. For =set= and =unset=. |
 | =--at ITERATION= | Waits for this outer iteration before the change. For =set= and =unset=. |
 | =--wait SECONDS= | Gives up after this time and takes the request back. Otherwise the command waits for as long as a step takes. |
-| =--key LINE= | A key that may sign the log of the run. Without one, the command believes the key that the run names. |
+| =--key LINE= | A key that may sign the log of the run. Without one, the command accepts the key that the run names. |
 
 * Make a program steerable
 
@@ -196,8 +196,9 @@ fn compute(
 * Call it from another language
 
 What goes over the socket is the interface =RuntimeControl= in
-=provenance.capnp=, so every language with Cap'n Proto RPC can call it. In
-Python with =pycapnp=, and with the schemas of an installed =rgconf=:
+=provenance.capnp=, so every language with Cap'n Proto remote procedure call (RPC)
+support can call it. In Python with =pycapnp=, and with the schemas of
+an installed =rgconf=:
 
 #+BEGIN_SRC python
 import asyncio
@@ -236,10 +237,11 @@ async def main():
 asyncio.run(capnp.run(main()))
 #+END_SRC
 
-A parameter that has no member of its own in =RgConfPatch= is set through its
-key in =RgConfPatch.assignments=. The Rust client =rgconf::steer::Client= also
-checks what the run says about its log: the signature, that the log has only
-grown, and that the change is in it.
+When calling over Cap'n Proto RPC from Python or Rust, set any parameter that
+has no member of its own in =RgConfPatch= through its key in
+=RgConfPatch.assignments=. The Rust client =rgconf::steer::Client= also checks
+what the run says about its log: the signature, that the log has only grown,
+and that the change is in it.
 
 * Limits
 
@@ -251,5 +253,5 @@ grown, and that the change is in it.
 - The path of a socket has room for about 100 characters.
 - A run that was killed leaves its socket file. The next run with the same path
   replaces it.
-- The part of the program is in the Rust crate only. The C ABI and the Python
-  module do not have it.
+- Steering lives in the Rust crate only; the C ABI and the Python module omit
+  it.
