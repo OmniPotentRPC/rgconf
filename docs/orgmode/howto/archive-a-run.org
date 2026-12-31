@@ -2,31 +2,29 @@
 #+OPTIONS: toc:nil num:nil
 
 The archive of a run says what the run computed with, and what changed on the
-way. Everything in it is an entry of one append-only log after RFC 9162, and
-the run signs the log. A part that somebody changes, removes or adds later
-does not fit the signature any more.
+way. Everything in it is an entry of one append-only log following Request for
+Comments (RFC) 9162, and the run signs the log. Any later edit, deletion, or
+addition invalidates the signature.
 
 * What is in it
 
-- Every parameter, with the layer, the file and the line that its value comes
-  from.
-- Every change of a parameter while the program ran: the step, the old and the
-  new value, who asked for it and why, what the program did for it, and the
-  state after it when the program gives one.
-- The software, the machine and the command line, and the environment variables
-  that begin with =RGCONF_=, =RGPKGS_=, =RGPOT_=, =OMP_=, =MKL_=, =OPENBLAS_=,
-  =CUDA_= and =SLURM_=.
+- Every parameter, along with its source layer, file, and line number.
+- Every parameter change during execution: the step, old and new values,
+  requester and reason, program action, and resulting state when reported.
+- The software, machine, command line, and environment variables starting with
+  =RGCONF_=, =RGPKGS_=, =RGPOT_=, =OMP_=, =MKL_=, =OPENBLAS_=, =CUDA_=, and
+  =SLURM_=.
 - The input files, and the files that each checkpoint can start again from.
 
 The value of a secret, such as a token in the environment, is =redacted=. A
-file goes in as it is, so a file with a password in it does not belong there.
+file goes in verbatim, so omit any file that contains a password.
 
 An archive is a directory:
 
 | Path | Content |
 |------+---------|
 | =repro/.sidecar/pack= | The log, and the bytes of every file up to 64 MiB. |
-| =repro/archive.bin= | All of it in one message, =HydratedRunArchive= in =provenance.capnp=, with a proof for each part. |
+| =repro/archive.bin= | All of it in one message, =HydratedRunArchive= in =provenance.capnp=, with a Merkle inclusion path for each part. |
 | =artifacts/sha256/= | The longer files, each under its SHA-256. |
 
 * Check an archive
@@ -38,8 +36,8 @@ cargo install --locked rgconf-cli --features archive
 rgconf archive verify run --key "$KEY"
 #+END_SRC
 
-=KEY= is the line with the key that the run has shown at its start. The run
-below is the example of @@rst::doc:`/howto/steer-a-run`@@.
+=KEY= is the line with the key that the run has shown at its start. This
+verification trace comes from the example in @@rst::doc:`/howto/steer-a-run`@@.
 
 #+BEGIN_SRC text
 run c41f04fb-253a-4f98-9b66-421e553f45ea
@@ -52,9 +50,9 @@ log rgconf.omnipotent.rpc/run/c41f04fb-253a-4f98-9b66-421e553f45ea with 7 entrie
 key rgconf.omnipotent.rpc/run/c41f04fb-253a-4f98-9b66-421e553f45ea+f38bbaec+AV7Y4T3+hOMQAyC6+oYSlrFlPKLbONqsAO6LPZ9HfXRo
 #+END_SRC
 
-The command looks at the signatures, at the proof of each part, at the hash of
-each file, and whether each change starts from the value before it. It ends
-with exit code 1 when something is wrong:
+The command checks the signatures, the Merkle inclusion paths, and the file
+hashes. It also verifies that each change starts from the prior value, exiting
+with code 1 when something is wrong:
 
 | What happened | Message |
 |---------------+---------|
@@ -79,7 +77,7 @@ rgconf: the log has 3 more entries; `rgconf archive hydrate run` takes them into
 rgconf archive hydrate run
 #+END_SRC
 
-This needs no key, because the log has its own signature.
+This command needs no key. The log carries its own signature.
 
 * Write one from a program
 

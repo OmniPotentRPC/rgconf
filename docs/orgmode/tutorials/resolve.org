@@ -1,9 +1,10 @@
 #+TITLE: Resolve a client file with the CLI
 #+OPTIONS: toc:nil num:nil
 
-This tutorial walks through resolving an eOn INI file, a gpridge TOML file,
-and CLI overrides with the =rgconf= command-line program, then checking the
-RFC 9162 inclusion proof and inspecting parameter metadata.
+Resolve an eOn initialization (INI) file, a gpridge Tom's Obvious Minimal
+Language (TOML) file, and CLI overrides with the =rgconf= command-line
+program, then verify the Request for Comments (RFC) 9162 Merkle inclusion path
+and inspect parameter metadata.
 
 * Install the CLI
 
@@ -89,11 +90,11 @@ When a TOML file sets both =[band] max_iterations= and =[run] max_iterations=,
 the =gpridgeLegacyToml= profile gives =[run]= precedence over =[band]= rather
 than raising a same-layer conflict error.
 
-* Ask for an RFC 9162 inclusion proof
+* Ask for an RFC 9162 inclusion check
 
 Run =rgconf explain= to emit all 1,803 resolved fields (including untouched
 =defaultValue= entries), append them to an in-memory =rfc9162_log::Store=,
-and verify the Merkle inclusion proof of the first leaf:
+and verify the Merkle inclusion path of the first leaf:
 
 #+BEGIN_SRC bash
 rgconf explain --profile eonLegacyIni --ini client.ini
@@ -126,5 +127,5 @@ rgconf describe lineb.imageHessianStep
   @@rst::doc:`/tutorials/getting-started-rust`@@.
 - Call the Python bindings or the C11 ABI 0.2.0:
   @@rst::doc:`/tutorials/getting-started-python-c`@@.
-- Walk through fixed-energy tunneling paths:
+- Run fixed-energy tunneling paths:
   @@rst::doc:`/tutorials/fixed-energy-lineb`@@.
